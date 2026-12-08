@@ -1,0 +1,325 @@
+import 'package:intl/intl.dart';
+
+import '../../core/ui.dart';
+import '../../data/mock.dart';
+import '../../data/models.dart';
+import '../../state/session.dart';
+import '../advocate/advocate_shell.dart';
+import '../cases/case_detail_screen.dart';
+import '../cases/cases_screen.dart' show CaseCard, relativeDay;
+import '../chat/chat_screen.dart';
+import '../onboarding/welcome_screen.dart';
+import '../profile/nearby_screen.dart';
+
+class ClientShell extends StatefulWidget {
+  const ClientShell({super.key, this.initial = 0});
+  final int initial;
+  @override
+  State<ClientShell> createState() => _ClientShellState();
+}
+
+class _ClientShellState extends State<ClientShell> {
+  late int index = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBody: true,
+      body: IndexedStack(index: index, children: [
+        ClientHome(onNavigate: (i) => setState(() => index = i)),
+        const FindAdvocatesView(),
+        const _ClientCases(),
+        const MessagesScreen(
+          showBack: false,
+          threads: [
+            ChatThread('Adv. Meera Kulkarni', 'Yes. It is listed as item 18 in Hall 12…', '9:04', unread: 1, subtitle: 'Your advocate'),
+            ChatThread('Adv. Vikram Patil', 'Request received. I can see you on Friday.', 'Mon', subtitle: 'Consultation request'),
+          ],
+        ),
+        const _ClientAccount(),
+      ]),
+      bottomNavigationBar: AppTabBar(
+        index: index,
+        onTap: (i) => setState(() => index = i),
+        items: const [
+          (LucideIcons.house, 'Home'),
+          (LucideIcons.search, 'Find'),
+          (LucideIcons.briefcase, 'My cases'),
+          (LucideIcons.messageCircle, 'Messages'),
+          (LucideIcons.circleUser, 'Account'),
+        ],
+      ),
+    );
+  }
+}
+
+class ClientHome extends StatelessWidget {
+  const ClientHome({super.key, required this.onNavigate});
+  final ValueChanged<int> onNavigate;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Mock.cases.first;
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: Space.dock),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+            child: Row(children: [
+              const Avatar('Kunal Bhosale', size: 46, hue: 3),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Welcome back', style: AppText.caption.copyWith(fontSize: 13)),
+                  const SizedBox(height: 2),
+                  Text('Kunal Bhosale', style: AppText.title.copyWith(fontSize: 18)),
+                ]),
+              ),
+              const CircleIconButton(LucideIcons.bell, size: 44, badge: true),
+            ]),
+          ),
+          const SizedBox(height: Space.xl),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: Pressable(
+              onTap: () => push(context, CaseDetailScreen(c: c, clientView: true)),
+              scale: 0.985,
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: AppColors.navy,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.28), blurRadius: 30, offset: const Offset(0, 14))],
+                ),
+                child: Stack(children: [
+                  Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
+                  Positioned(right: -26, bottom: -18, child: Opacity(opacity: 0.16, child: Image.asset('assets/images/scales.png', width: 160))),
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Your next hearing', style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.6), fontSize: 13)),
+                      const SizedBox(height: 12),
+                      Text('${relativeDay(c.nextHearing!)}, ${DateFormat('h:mm a').format(c.nextHearing!)}', style: AppText.h2.copyWith(color: Colors.white, fontSize: 27)),
+                      const SizedBox(height: 4),
+                      Text('${c.court} · ${c.courtroom}', style: AppText.bodySm.copyWith(color: Colors.white.withValues(alpha: 0.65))),
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white.withValues(alpha: 0.1))),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(LucideIcons.clock, size: 13, color: Color(0xFFE6CD98)),
+                          const SizedBox(width: 6),
+                          Text('Reach by 10:45 AM', style: AppText.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          const SectionHeader('Your advocate'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              child: Row(children: [
+                const Avatar('Meera Kulkarni', size: 48, verified: true, hue: 5),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(Mock.me.name, style: AppText.titleSm),
+                    Text('Criminal & Civil · Pune District Court', style: AppText.caption),
+                  ]),
+                ),
+                CircleIconButton(
+                  LucideIcons.messageCircle,
+                  onTap: () => push(context, const ChatScreen(thread: ChatThread('Adv. Meera Kulkarni', '', '', subtitle: 'Your advocate'))),
+                ),
+                const SizedBox(width: 8),
+                const CircleIconButton(LucideIcons.phone),
+              ]),
+            ),
+          ),
+          SectionHeader('Shared with you', action: 'All', onAction: () => onNavigate(2)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (final (i, d) in c.docs.where((d) => d.access == DocAccess.client).indexed) ...[
+                  if (i > 0) const Hairline(indent: 68),
+                  ListRow(
+                    leading: const IconTile(LucideIcons.fileText, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+                    title: d.name,
+                    subtitle: '${d.pages} pages · shared ${DateFormat('d MMM').format(d.date)}',
+                    onTap: () => push(context, CaseDetailScreen(c: c, clientView: true, initialTab: 2)),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+          const SectionHeader('Need another advocate?'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              onTap: () => onNavigate(1),
+              child: Row(children: [
+                const IconTile(LucideIcons.userSearch, bg: AppColors.navySoft, fg: AppColors.navy, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Find a verified advocate', style: AppText.titleSm),
+                    Text('Every advocate is checked against the Bar Council roll', style: AppText.caption),
+                  ]),
+                ),
+                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class FindAdvocatesView extends StatefulWidget {
+  const FindAdvocatesView({super.key});
+  @override
+  State<FindAdvocatesView> createState() => _FindAdvocatesViewState();
+}
+
+class _FindAdvocatesViewState extends State<FindAdvocatesView> {
+  int area = 0;
+  static const areas = ['All', 'Criminal', 'Family', 'Property', 'Consumer', 'Labour'];
+
+  @override
+  Widget build(BuildContext context) {
+    final list = Mock.advocates.where((a) => area == 0 || a.practice.contains(areas[area]) || a.areas.contains(areas[area])).toList();
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: Space.dock),
+        children: [
+          PageHeading(
+            'Find an advocate',
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+            trailing: CircleIconButton(LucideIcons.map, onTap: () => push(context, const NearbyScreen(title: 'Near you'))),
+          ),
+          const SizedBox(height: Space.md),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: SearchField(hint: 'Name, court or type of case', trailing: Icon(LucideIcons.slidersHorizontal, size: 17, color: AppColors.ink2)),
+          ),
+          const SizedBox(height: Space.md),
+          ChipRow(labels: areas, selected: area, onSelect: (i) => setState(() => area = i)),
+          const SizedBox(height: Space.md),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+            child: Row(children: [
+              const Icon(LucideIcons.mapPin, size: 13, color: AppColors.ink3),
+              const SizedBox(width: 6),
+              Text('Shivajinagar, Pune · ${list.length} verified advocates', style: AppText.caption),
+            ]),
+          ),
+          for (final a in list) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: AdvocateTile(a: a)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClientCases extends StatelessWidget {
+  const _ClientCases();
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: Space.dock),
+        children: [
+          const PageHeading('My cases', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
+          const SizedBox(height: Space.lg),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: CaseCard(c: Mock.cases.first, clientView: true)),
+          const SectionHeader('Requests'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              child: Row(children: [
+                Avatar(Mock.advocates[2].name, size: 40, verified: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Property consultation', style: AppText.titleSm),
+                    Text('${Mock.advocates[2].name} · sent Monday', style: AppText.caption),
+                  ]),
+                ),
+                const Pill('Accepted', tone: Tone.green),
+              ]),
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: NoteBox('Shared by your advocate. Notes stay private.', icon: LucideIcons.lock),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClientAccount extends StatelessWidget {
+  const _ClientAccount();
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: Space.dock),
+        children: [
+          const PageHeading('Account', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
+          const SizedBox(height: Space.lg),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              child: Row(children: [
+                const Avatar('Kunal Bhosale', size: 52),
+                const SizedBox(width: 14),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Kunal Bhosale', style: AppText.title),
+                  Text('+91 98220 41187', style: AppText.caption),
+                ]),
+              ]),
+            ),
+          ),
+          const SizedBox(height: Space.md),
+          GroupedList(inset: 52, children: [
+            const ListRow(leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications'),
+            const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy'),
+            const ListRow(leading: Icon(LucideIcons.circleHelp, size: 20, color: AppColors.ink2), title: 'Help'),
+            ListRow(
+              leading: const Icon(LucideIcons.repeat, size: 20, color: AppColors.ink2),
+              title: 'Switch to advocate view (demo)',
+              onTap: () {
+                Session.instance.setRole(Role.advocate);
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const AdvocateShell()),
+                  (_) => false,
+                );
+              },
+            ),
+            ListRow(
+              leading: const Icon(LucideIcons.logOut, size: 20, color: AppColors.oxblood),
+              title: 'Sign out',
+              titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
+              chevron: false,
+              onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (_) => false),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
