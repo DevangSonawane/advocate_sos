@@ -299,7 +299,7 @@ class _ToolGrid extends StatelessWidget {
                 Container(
                   width: 46,
                   height: 46,
-                  decoration: const BoxDecoration(color: AppColors.surfaceSunk, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, border: Border.all(color: AppColors.line), boxShadow: Shadows.soft),
                   child: Icon(t.icon, size: 19, color: AppColors.ink),
                 ),
                 const SizedBox(height: 7),

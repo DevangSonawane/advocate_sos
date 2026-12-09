@@ -24,41 +24,43 @@ class _CareersViewState extends State<CareersView> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: Row(children: [
-            Expanded(
-              child: AppCard(
-                onTap: () => push(context, const ResumeScreen()),
-                padding: const EdgeInsets.all(14),
-                child: Row(children: [
-                  const IconTile(LucideIcons.fileUser, size: 36),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('My résumé', style: AppText.label),
-                      Text('Visible to verified', style: AppText.caption),
-                    ]),
-                  ),
-                ]),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: AppCard(
+                  onTap: () => push(context, const ResumeScreen()),
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    const IconTile(LucideIcons.fileUser, size: 36),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('My résumé', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label),
+                        Text('Visible to verified', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
-            ),
-            const SizedBox(width: Space.sm),
-            Expanded(
-              child: AppCard(
-                onTap: () => push(context, const PostJobScreen(), fullscreen: true),
-                padding: const EdgeInsets.all(14),
-                child: Row(children: [
-                  const IconTile(LucideIcons.briefcaseBusiness, size: 36),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Post opening', style: AppText.label),
-                      Text('Job or internship', style: AppText.caption),
-                    ]),
-                  ),
-                ]),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: AppCard(
+                  onTap: () => push(context, const PostJobScreen(), fullscreen: true),
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    const IconTile(LucideIcons.briefcaseBusiness, size: 36),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Post opening', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label),
+                        Text('Job or internship', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
         const SizedBox(height: Space.md),
         ChipRow(labels: const ['All', 'Jobs', 'Internships'], selected: filter, onSelect: (i) => setState(() => filter = i)),

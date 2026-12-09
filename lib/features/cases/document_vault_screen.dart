@@ -53,6 +53,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
               mainAxisSpacing: Space.sm,
               crossAxisSpacing: Space.sm,
               childAspectRatio: 1.9,
@@ -71,7 +72,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
               ],
             ),
           ),
-          const SectionHeader('Recent files'),
+          const SectionHeader('Recent files', padding: EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, Space.sm)),
           ChipRow(labels: const ['All', 'Shared with client', 'Evidence', 'Private'], selected: filter, onSelect: (i) => setState(() => filter = i)),
           const SizedBox(height: Space.md),
           for (final d in docs)

@@ -35,7 +35,6 @@ class _CasesScreenState extends State<CasesScreen> {
   @override
   Widget build(BuildContext context) {
     final active = Mock.cases.where((c) => !c.disposed).length;
-    final outstanding = Mock.cases.fold<int>(0, (a, c) => a + c.feeTotal - c.feeReceived);
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -60,15 +59,6 @@ class _CasesScreenState extends State<CasesScreen> {
             ]),
           ),
           const SizedBox(height: Space.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Row(children: [
-              const _Metric(value: '4', label: 'Hearings this week', icon: LucideIcons.gavel),
-              const SizedBox(width: Space.sm),
-              _Metric(value: inr(outstanding), label: 'Fees outstanding', icon: LucideIcons.indianRupee),
-            ]),
-          ),
-          const SizedBox(height: Space.md),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: Space.gutter),
             child: SearchField(hint: 'Search by party, case no. or CNR'),
@@ -111,26 +101,6 @@ class _CasesScreenState extends State<CasesScreen> {
       ),
     );
   }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.value, required this.label, required this.icon});
-  final String value;
-  final String label;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: AppCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 16, color: AppColors.ink3),
-            const SizedBox(height: 14),
-            Text(value, style: AppText.numeral(26)),
-            const SizedBox(height: 4),
-            Text(label, style: AppText.caption),
-          ]),
-        ),
-      );
 }
 
 class CaseCard extends StatelessWidget {
