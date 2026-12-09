@@ -100,7 +100,7 @@ class _CapsuleBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: AppColors.line.withValues(alpha: 0.8)),
           boxShadow: const [
-            BoxShadow(color: Color(0x1A1B2A4A), blurRadius: 30, offset: Offset(0, 12)),
+            BoxShadow(color: Color(0x1A0B1F44), blurRadius: 30, offset: Offset(0, 12)),
             BoxShadow(color: Color(0x0A15181F), blurRadius: 4, offset: Offset(0, 1)),
           ],
         ),

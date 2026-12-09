@@ -165,7 +165,7 @@ class DigitalIdScreen extends StatelessWidget {
         children: [
           const DigitalIdCard(),
           const SizedBox(height: Space.lg),
-          Text('Anyone can scan the code to confirm your enrolment status on AdvocateSOS.', textAlign: TextAlign.center, style: AppText.bodySm),
+          Text('Anyone can scan the code to confirm your enrolment status on Advo360.', textAlign: TextAlign.center, style: AppText.bodySm),
         ],
       ),
       bottomNavigationBar: BottomActionBar(

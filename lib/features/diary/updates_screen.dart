@@ -19,7 +19,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
-          const PageHeading('Legal updates', subtitle: 'Edited by the AdvocateSOS desk and your Bar Association.'),
+          const PageHeading('Legal updates', subtitle: 'Edited by the Advo360 desk and your Bar Association.'),
           const SizedBox(height: Space.md),
           ChipRow(labels: const ['All', 'Supreme Court', 'High Court', 'New Criminal Laws', 'Practice'], selected: filter, onSelect: (i) => setState(() => filter = i)),
           const SizedBox(height: Space.lg),
@@ -35,7 +35,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                   decoration: BoxDecoration(color: AppColors.navy, borderRadius: Radii.rLg),
                   child: Stack(children: [
                     Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
-                    Positioned(right: 18, top: 14, bottom: 14, child: Opacity(opacity: 0.85, child: Image.asset('assets/images/scales.png'))),
+                    Positioned(right: 14, top: 18, bottom: 18, child: Opacity(opacity: 0.9, child: Monogram())),
                     Padding(
                       padding: const EdgeInsets.all(Space.md),
                       child: Align(alignment: Alignment.bottomLeft, child: Text('SUPREME COURT', style: AppText.overline.copyWith(color: AppColors.brass))),
@@ -96,7 +96,7 @@ class ArticleScreen extends StatelessWidget {
           Text(u.title, style: AppText.serifTitle.copyWith(fontSize: 30)),
           const SizedBox(height: Space.md),
           Row(children: [
-            const Avatar('AdvocateSOS Desk', size: 32, hue: 1),
+            const Avatar('Advo360 Desk', size: 32, hue: 1),
             const SizedBox(width: 10),
             Text('${u.source} · ${u.date} · ${u.readMins} min read', style: AppText.caption),
           ]),

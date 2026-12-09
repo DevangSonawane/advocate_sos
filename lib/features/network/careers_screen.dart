@@ -175,7 +175,7 @@ class _ResumeScreenState extends State<ResumeScreen> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
-          const PageHeading('My résumé', subtitle: 'Share it with chambers and firms on AdvocateSOS.'),
+          const PageHeading('My résumé', subtitle: 'Share it with chambers and firms on Advo360.'),
           const SizedBox(height: Space.lg),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -215,7 +215,7 @@ class _ResumeScreenState extends State<ResumeScreen> {
           const SizedBox(height: Space.md),
           GroupedList(children: [
             ListRow(title: 'Open to opportunities', subtitle: 'Shows a badge on your profile', trailing: AppSwitch(value: open, onChanged: (v) => setState(() => open = v))),
-            const ListRow(title: 'Copy share link', subtitle: 'advocatesos.in/r/meera-k', trailing: Icon(LucideIcons.link, size: 17, color: AppColors.ink3)),
+            const ListRow(title: 'Copy share link', subtitle: 'advo360.in/r/meera-k', trailing: Icon(LucideIcons.link, size: 17, color: AppColors.ink3)),
           ]),
         ],
       ),

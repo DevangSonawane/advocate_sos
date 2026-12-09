@@ -32,7 +32,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
           const SizedBox(height: Space.sm),
           const Icon(LucideIcons.crown, size: 30, color: AppColors.brass),
           const SizedBox(height: Space.md),
-          Text('AdvocateSOS\nPremium', style: AppText.display.copyWith(color: Colors.white)),
+          Text('Advo360\nPremium', style: AppText.display.copyWith(color: Colors.white)),
           const SizedBox(height: 10),
           Text('For advocates who publish, broadcast and run a busy chamber.', style: AppText.body.copyWith(color: Colors.white70)),
           const SizedBox(height: Space.xl),

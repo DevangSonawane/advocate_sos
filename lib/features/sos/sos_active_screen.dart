@@ -301,7 +301,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SingleTickerProv
     showAppSheet(
       context,
       title: 'Police assistance',
-      subtitle: 'AdvocateSOS does not dispatch police. Use these to reach them directly.',
+      subtitle: 'Advo360 does not dispatch police. Use these to reach them directly.',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(0, 0, 0, Space.md),
         child: GroupedList(inset: 68, children: [

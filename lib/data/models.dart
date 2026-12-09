@@ -280,7 +280,7 @@ class Message {
 }
 
 class LegalUpdate {
-  const LegalUpdate(this.title, this.category, this.date, this.readMins, this.excerpt, {this.source = 'AdvocateSOS Editorial'});
+  const LegalUpdate(this.title, this.category, this.date, this.readMins, this.excerpt, {this.source = 'Advo360 Editorial'});
   final String title;
   final String category;
   final String date;

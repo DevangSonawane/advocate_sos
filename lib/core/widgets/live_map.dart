@@ -117,7 +117,7 @@ class _LiveMapState extends State<LiveMap> with SingleTickerProviderStateMixin {
                     color: AppColors.navy,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [BoxShadow(color: Color(0x261B2A4A), blurRadius: 6, offset: Offset(0, 2))],
+                    boxShadow: const [BoxShadow(color: Color(0x260B1F44), blurRadius: 6, offset: Offset(0, 2))],
                   ),
                 )
               : Row(mainAxisSize: MainAxisSize.min, children: [

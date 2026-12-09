@@ -22,7 +22,7 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
-          const PageHeading('Client requests', subtitle: 'People who found you on AdvocateSOS and asked for a consultation.'),
+          const PageHeading('Client requests', subtitle: 'People who found you on Advo360 and asked for a consultation.'),
           const SizedBox(height: Space.lg),
           for (var i = 0; i < requests.length; i++)
             Padding(

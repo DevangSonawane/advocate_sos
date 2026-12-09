@@ -621,7 +621,7 @@ class _ReviewBadgeState extends State<_ReviewBadge> with SingleTickerProviderSta
             ),
             child: Stack(fit: StackFit.expand, children: [
               Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover),
-              Padding(padding: const EdgeInsets.all(26), child: Image.asset('assets/images/scales.png')),
+              const Padding(padding: EdgeInsets.all(20), child: Center(child: Monogram())),
             ]),
           ),
           AnimatedBuilder(

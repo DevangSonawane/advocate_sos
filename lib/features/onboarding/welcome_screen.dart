@@ -6,7 +6,7 @@ import '../../core/ui.dart';
 import '../../state/session.dart';
 import 'auth_screen.dart';
 
-/// First screen. The engraved scales float over navy cloth; a curved paper
+/// First screen. The Advo360 monogram floats over navy cloth; a curved paper
 /// panel holds the promise and a single way in.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -16,16 +16,17 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateMixin {
   /// Launch sequence. Frame one is pixel-identical to the native splash
-  /// (flat navy, scales centred at 140dp); then the cloth fades in, the
-  /// scales glide up into place and grow, and the paper panel rises.
-  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  /// (flat navy, monogram centred at 150dp wide); a gold light runs across
+  /// the monogram, then the cloth fades in, the monogram glides up into
+  /// place and grows, and the paper panel rises.
+  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
   late final AnimationController _sway = AnimationController(vsync: this, duration: const Duration(milliseconds: 5200))..repeat();
   final _slot = GlobalKey();
   Rect? _target;
 
-  static const splashNavy = Color(0xFF061C35);
-  static const _splashH = 140.0; // matches the native splash art
-  static const _aspect = 520 / 592;
+  static const splashNavy = AppColors.navy;
+  static const _splashW = 150.0; // matches the native splash art
+  static const _aspect = monogramAspect;
 
   @override
   void initState() {
@@ -38,7 +39,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
   void _tryStart() {
     if (!mounted) return;
     if (_measure()) {
-      Future.delayed(const Duration(milliseconds: 180), () {
+      Future.delayed(const Duration(milliseconds: 120), () {
         if (mounted) _intro.forward();
       });
     } else {
@@ -82,14 +83,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
           builder: (context, _) {
             if (_intro.isCompleted) WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
             final t = _intro.value;
-            final bgT = _seg(t, 0.0, 0.5, Curves.easeOut);
-            final moveT = _seg(t, 0.08, 0.68, Curves.easeInOutCubic);
-            final panelT = _seg(t, 0.42, 1.0);
-            final markT = _seg(t, 0.6, 0.95);
-            final settled = _seg(t, 0.7, 1.0);
+            final glint = t < 0.36 ? t / 0.36 : null;
+            final bgT = _seg(t, 0.26, 0.66, Curves.easeOut);
+            final moveT = _seg(t, 0.3, 0.76, Curves.easeInOutCubic);
+            final panelT = _seg(t, 0.52, 1.0);
+            final markT = _seg(t, 0.68, 0.96);
+            final settled = _seg(t, 0.76, 1.0);
 
-            // Scales: splash rect → its resting slot above the panel.
-            final splashRect = Rect.fromCenter(center: size.center(Offset.zero), width: _splashH * _aspect, height: _splashH);
+            // Monogram: splash rect → its resting slot above the panel.
+            final splashRect = Rect.fromCenter(center: size.center(Offset.zero), width: _splashW, height: _splashW / _aspect);
             final target = _target ?? splashRect;
             final rect = Rect.lerp(splashRect, target, moveT)!;
             final sw = math.sin(_sway.value * 2 * math.pi) * settled;
@@ -113,7 +115,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                         builder: (context, box) {
                           // Same proportion of the screen on every device: bounded
                           // by width and by the space left above the panel.
-                          final w = math.min(math.min(box.maxWidth * 0.56, 250.0), box.maxHeight * 0.78 * 520 / 592);
+                          final w = math.min(math.min(box.maxWidth * 0.66, 290.0), box.maxHeight * 0.74 * _aspect);
                           return Center(
                             child: SizedBox(key: _slot, width: w, height: w / _aspect),
                           );
@@ -128,8 +130,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                 ),
                 Positioned.fromRect(
                   rect: rect.translate(0, 5 * sw),
-                  child: Transform.rotate(
-                    angle: 0.012 * sw,
+                  child: Hero(
+                    tag: 'monogram',
                     child: Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
@@ -149,9 +151,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                             ),
                           ),
                         ),
-                        Positioned.fill(
-                          child: Image.asset('assets/images/scales.png', fit: BoxFit.contain, filterQuality: FilterQuality.high),
-                        ),
+                        Positioned.fill(child: Monogram(glint: glint)),
                       ],
                     ),
                   ),
@@ -168,20 +168,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
 class _Mark extends StatelessWidget {
   const _Mark();
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(
-          text: 'ADVOCATE',
-          style: AppText.overline.copyWith(color: Colors.white.withValues(alpha: 0.82), letterSpacing: 4, fontSize: 11.5),
-        ),
-        TextSpan(
-          text: '  SOS',
-          style: AppText.overline.copyWith(color: const Color(0xFFD2B47A), letterSpacing: 4, fontSize: 11.5),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) => const Advo360Wordmark(size: 24, onDark: true);
 }
 
 class _Panel extends StatelessWidget {
@@ -293,30 +280,9 @@ class Wordmark extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          border: Border.all(color: AppColors.brass, width: 1.2),
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: const Icon(LucideIcons.scale, color: AppColors.brass, size: 16),
-      ),
-      const SizedBox(width: 10),
-      RichText(
-        text: TextSpan(
-          children: [
-            TextSpan(
-              text: 'Advocate',
-              style: AppText.serifTitle.copyWith(color: dark ? Colors.white : AppColors.ink, fontSize: 20),
-            ),
-            TextSpan(
-              text: 'SOS',
-              style: AppText.serifTitle.copyWith(color: AppColors.brass, fontSize: 20, fontStyle: FontStyle.italic),
-            ),
-          ],
-        ),
-      ),
+      const Monogram(height: 26),
+      const SizedBox(width: 8),
+      Advo360Wordmark(size: 21, onDark: dark),
     ],
   );
 }
@@ -393,7 +359,7 @@ class _SealPainter extends CustomPainter {
     }
 
     // Rim text
-    const text = 'ADVOCATE SOS  ·  VERIFIED BY THE BAR  ·  EMERGENCY RESPONSE  ·  ';
+    const text = 'ADVO360  ·  VERIFIED BY THE BAR  ·  EMERGENCY RESPONSE  ·  ';
     final style = AppText.overline.copyWith(color: color.withValues(alpha: 0.55), fontSize: 10.5, letterSpacing: 0);
     final textR = r - 22;
     final step = 2 * math.pi / text.length;

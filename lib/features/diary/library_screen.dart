@@ -112,7 +112,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Pune Bar Association', style: AppText.titleSm),
-                  Text('3,412 members · 1,206 on AdvocateSOS', style: AppText.caption),
+                  Text('3,412 members · 1,206 on Advo360', style: AppText.caption),
                 ]),
               ),
             ]),

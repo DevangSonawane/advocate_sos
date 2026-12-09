@@ -100,11 +100,11 @@ class _AuthScreenState extends State<AuthScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: appOverlayStyle.copyWith(statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark),
       child: Scaffold(
-        backgroundColor: const Color(0xFF061C35),
+        backgroundColor: AppColors.navy,
         resizeToAvoidBottomInset: false,
         body: Stack(children: [
           Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
-          // Header: back, mark and the scales (flown in from Welcome).
+          // Header: back, wordmark and the monogram (flown in from Welcome).
           Positioned(
             top: pad.top + 6,
             left: 12,
@@ -112,10 +112,7 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Row(children: [
               _GlassButton(icon: LucideIcons.chevronLeft, onTap: () => Navigator.of(context).maybePop()),
               const Spacer(),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: 'ADVOCATE', style: AppText.overline.copyWith(color: Colors.white.withValues(alpha: 0.82), letterSpacing: 4, fontSize: 11)),
-                TextSpan(text: '  SOS', style: AppText.overline.copyWith(color: const Color(0xFFD2B47A), letterSpacing: 4, fontSize: 11)),
-              ])),
+              const Advo360Wordmark(size: 21, onDark: true),
               const Spacer(),
               const SizedBox(width: 44),
             ]),
@@ -127,8 +124,8 @@ class _AuthScreenState extends State<AuthScreen> {
             height: headerH - pad.top - 56 + 20,
             child: Center(
               child: Hero(
-                tag: 'scales',
-                child: Image.asset('assets/images/scales.png', height: math.min(110, headerH - pad.top - 70), filterQuality: FilterQuality.high),
+                tag: 'monogram',
+                child: Monogram(height: math.min(104, headerH - pad.top - 70)),
               ),
             ),
           ),

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+ system splash: navy with the scales, no icon circle. -->
+    <!-- Android 12+ system splash: navy with the Advo360 monogram, no icon circle. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowSplashScreenBackground">@color/splash_navy</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>

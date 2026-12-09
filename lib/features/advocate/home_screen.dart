@@ -229,7 +229,7 @@ class _NextHearingCard extends StatelessWidget {
         ),
         child: Stack(children: [
           Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
-          Positioned(right: -18, top: -6, child: Opacity(opacity: 0.12, child: Image.asset('assets/images/scales.png', width: 130))),
+          Positioned(right: -18, top: -6, child: Opacity(opacity: 0.14, child: Monogram(width: 150))),
           Padding(
             padding: const EdgeInsets.all(18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

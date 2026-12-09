@@ -95,7 +95,7 @@ class ClientHome extends StatelessWidget {
                 ),
                 child: Stack(children: [
                   Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
-                  Positioned(right: -26, bottom: -18, child: Opacity(opacity: 0.16, child: Image.asset('assets/images/scales.png', width: 160))),
+                  Positioned(right: -26, bottom: -18, child: Opacity(opacity: 0.18, child: Monogram(width: 180))),
                   Padding(
                     padding: const EdgeInsets.all(22),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

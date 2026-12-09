@@ -20,9 +20,12 @@ abstract final class AppColors {
   static const ink4 = Color(0xFFB3B5BB);
 
   // Brand
-  static const navy = Color(0xFF1B2A4A);
-  static const navySoft = Color(0xFFE6E9F0);
-  static const navyDeep = Color(0xFF111C33);
+  /// Advo360 navy, from the client's brand sheet.
+  static const navy = Color(0xFF0B1F44);
+  static const navySoft = Color(0xFFE4E8F1);
+  static const navyDeep = Color(0xFF07152F);
+  /// Advo360 royal gold: logo and brand moments, not body text on white.
+  static const gold = Color(0xFFD4AF37);
 
   // Emergency
   static const oxblood = Color(0xFF9B1C1C);
@@ -71,7 +74,7 @@ abstract final class Radii {
 
 abstract final class Shadows {
   static const soft = [
-    BoxShadow(color: Color(0x0F1B2A4A), blurRadius: 24, offset: Offset(0, 8)),
+    BoxShadow(color: Color(0x0F0B1F44), blurRadius: 24, offset: Offset(0, 8)),
     BoxShadow(color: Color(0x0815181F), blurRadius: 2, offset: Offset(0, 1)),
   ];
   static const lifted = [

@@ -16,7 +16,7 @@ class DigitalIdCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.navyDeep,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: const [BoxShadow(color: Color(0x33111C33), blurRadius: 40, offset: Offset(0, 20))],
+          boxShadow: const [BoxShadow(color: Color(0x3307152F), blurRadius: 40, offset: Offset(0, 20))],
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(

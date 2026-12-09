@@ -5,6 +5,7 @@ export 'theme/app_theme.dart';
 export 'theme/tokens.dart';
 export 'theme/typography.dart';
 export 'widgets/badges.dart';
+export 'widgets/brand.dart';
 export 'widgets/buttons.dart';
 export 'widgets/inputs.dart';
 export 'widgets/live_map.dart';

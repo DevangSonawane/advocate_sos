@@ -71,7 +71,7 @@ class _AddCaseScreenState extends State<AddCaseScreen> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Invite client to AdvocateSOS', style: AppText.titleSm),
+                  Text('Invite client to Advo360', style: AppText.titleSm),
                   Text('They\'ll see hearings and shared documents only', style: AppText.caption),
                 ]),
               ),

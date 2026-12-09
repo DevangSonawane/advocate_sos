@@ -104,6 +104,7 @@ void main() {
       final ctx = tester.element(find.byType(MaterialApp));
       await precacheImage(const AssetImage('assets/images/welcome_bg.jpg'), ctx);
       await precacheImage(const AssetImage('assets/images/scales.png'), ctx);
+      await precacheImage(const AssetImage('assets/images/monogram.png'), ctx);
     });
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
