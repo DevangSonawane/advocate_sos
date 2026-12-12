@@ -7,10 +7,10 @@ import '../cases/case_detail_screen.dart';
 import '../cases/cases_screen.dart' show relativeDay;
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
-import '../cases/limitation_screen.dart';
 import '../diary/display_board_screen.dart';
 import '../diary/library_screen.dart';
 import '../diary/updates_screen.dart';
+import '../network/careers_screen.dart';
 import '../network/proxy_screen.dart';
 import '../premium/broadcast_screen.dart';
 import '../profile/nearby_screen.dart';
@@ -85,15 +85,15 @@ class HomeScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
               padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
-              child: _ToolGrid(tools: [
-                _Tool(LucideIcons.calculator, 'Limitation', () => push(context, const LimitationScreen())),
-                _Tool(LucideIcons.fileSearch, 'CNR', () => push(context, const CnrLookupScreen())),
-                _Tool(LucideIcons.monitor, 'Board', () => push(context, const DisplayBoardScreen())),
-                _Tool(LucideIcons.bookOpen, 'Bare Acts', () => push(context, const LibraryScreen())),
-                _Tool(LucideIcons.handshake, 'Proxy', () => push(context, const ProxyScreen())),
-                _Tool(LucideIcons.mapPin, 'Nearby', () => push(context, const NearbyScreen())),
-                _Tool(LucideIcons.newspaper, 'Updates', () => push(context, const UpdatesScreen())),
-                _Tool(LucideIcons.megaphone, 'Broadcast', () => push(context, const BroadcastScreen())),
+              child: ToolGrid(tools: [
+                QuickTool(LucideIcons.fileSearch, 'CNR', () => push(context, const CnrLookupScreen())),
+                QuickTool(LucideIcons.monitor, 'Board', () => push(context, const DisplayBoardScreen())),
+                QuickTool(LucideIcons.bookOpen, 'Bare Acts', () => push(context, const LibraryScreen())),
+                QuickTool(LucideIcons.handshake, 'Proxy', () => push(context, const ProxyScreen())),
+                QuickTool(LucideIcons.mapPin, 'Nearby', () => push(context, const NearbyScreen())),
+                QuickTool(LucideIcons.newspaper, 'Updates', () => push(context, const UpdatesScreen())),
+                QuickTool(LucideIcons.megaphone, 'Broadcast', () => push(context, const BroadcastScreen())),
+                QuickTool(LucideIcons.briefcaseBusiness, 'Careers', () => push(context, const CareersScreen())),
               ]),
             ),
           ),
@@ -130,7 +130,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(999)),
                   child: Text('Review', style: AppText.label.copyWith(color: Colors.white)),
                 ),
               ]),
@@ -241,7 +241,7 @@ class _NextHearingCard extends StatelessWidget {
                   child: Column(children: [
                     Text(DateFormat('MMM').format(h).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.oxblood, fontSize: 10)),
                     const SizedBox(height: 2),
-                    Text(DateFormat('d').format(h), style: AppText.h2.copyWith(fontSize: 22, height: 1)),
+                    Text(DateFormat('d').format(h), style: AppText.h2.copyWith(fontSize: 22, height: 1, color: AppColors.navyDeep)),
                   ]),
                 ),
                 const SizedBox(width: 14),
@@ -275,16 +275,18 @@ class _NextHearingCard extends StatelessWidget {
   }
 }
 
-class _Tool {
-  const _Tool(this.icon, this.label, this.onTap);
+class QuickTool {
+  const QuickTool(this.icon, this.label, this.onTap, {this.badge});
   final IconData icon;
+  /// Small count shown on the icon (e.g. new leads).
+  final int? badge;
   final String label;
   final VoidCallback onTap;
 }
 
-class _ToolGrid extends StatelessWidget {
-  const _ToolGrid({required this.tools});
-  final List<_Tool> tools;
+class ToolGrid extends StatelessWidget {
+  const ToolGrid({super.key, required this.tools});
+  final List<QuickTool> tools;
   @override
   Widget build(BuildContext context) {
     return Wrap(
@@ -296,11 +298,30 @@ class _ToolGrid extends StatelessWidget {
             child: Pressable(
               onTap: t.onTap,
               child: Column(children: [
-                Container(
+                SizedBox(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, border: Border.all(color: AppColors.line), boxShadow: Shadows.soft),
-                  child: Icon(t.icon, size: 19, color: AppColors.ink),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, border: Border.all(color: AppColors.line), boxShadow: Shadows.soft),
+                      child: Icon(t.icon, size: 19, color: AppColors.ink),
+                    ),
+                    if (t.badge != null && t.badge! > 0)
+                      Positioned(
+                        right: -4,
+                        top: -3,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 18),
+                          height: 18,
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: AppColors.oxblood, borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white, width: 1.5)),
+                          child: Text('${t.badge}', style: AppText.caption.copyWith(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, height: 1)),
+                        ),
+                      ),
+                  ]),
                 ),
                 const SizedBox(height: 7),
                 Text(t.label, textAlign: TextAlign.center, style: AppText.caption.copyWith(color: AppColors.ink2, fontWeight: FontWeight.w500)),

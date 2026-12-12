@@ -120,9 +120,9 @@ class _LimitationScreenState extends State<LimitationScreen> {
                   width: 20,
                   height: 20,
                   decoration: BoxDecoration(
-                    color: reviewed ? AppColors.ink : AppColors.surface,
+                    color: reviewed ? AppColors.navy : AppColors.surface,
                     borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: reviewed ? AppColors.ink : AppColors.lineStrong, width: 1.4),
+                    border: Border.all(color: reviewed ? AppColors.navy : AppColors.lineStrong, width: 1.4),
                   ),
                   child: reviewed ? const Icon(LucideIcons.check, size: 13, color: Colors.white) : null,
                 ),

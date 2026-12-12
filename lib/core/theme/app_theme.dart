@@ -1,16 +1,25 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'tokens.dart';
 import 'typography.dart';
 
 abstract final class AppTheme {
-  static ThemeData get light {
-    final base = ThemeData(useMaterial3: true, brightness: Brightness.light);
+  static ThemeData get light => _build(Brightness.light);
+  static ThemeData get dark => _build(Brightness.dark);
+
+  /// Theme for whichever palette is active ([appDark]).
+  static ThemeData get current => appDark ? dark : light;
+
+  static ThemeData _build(Brightness brightness) {
+    final base = ThemeData(useMaterial3: true, brightness: brightness);
+    final scheme = brightness == Brightness.dark ? const ColorScheme.dark() : const ColorScheme.light();
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.paper,
-      colorScheme: const ColorScheme.light(
+      colorScheme: scheme.copyWith(
         primary: AppColors.navy,
         onPrimary: Colors.white,
         secondary: AppColors.brass,
@@ -19,6 +28,8 @@ abstract final class AppTheme {
         onSurface: AppColors.ink,
         outline: AppColors.line,
       ),
+      canvasColor: AppColors.paper,
+      cardColor: AppColors.surface,
       textTheme: base.textTheme.apply(fontFamily: GoogleFonts.inter().fontFamily, bodyColor: AppColors.ink, displayColor: AppColors.ink),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
@@ -44,6 +55,39 @@ abstract final class AppTheme {
       textSelectionTheme: const TextSelectionThemeData(cursorColor: AppColors.navy),
     );
   }
+}
+
+/// Repaints every mounted screen after [appDark] changes, keeping navigation
+/// and scroll state. Colours are [AdaptiveColor]s that read the flag when
+/// painted, so the tree only has to be rebuilt, relaid out and repainted;
+/// cached text paragraphs and box paints are dropped so they pick up the new
+/// values too.
+void repaintForTheme() {
+  SystemChrome.setSystemUIOverlayStyle(appOverlayStyle);
+  final binding = WidgetsBinding.instance;
+  final root = binding.rootElement;
+  if (root == null) return;
+
+  // Box decorations cache their Paint; swap each one out and back in.
+  void resetPaints(RenderObject r) {
+    if (r is RenderDecoratedBox) {
+      final d = r.decoration;
+      r.decoration = const BoxDecoration();
+      r.decoration = d;
+    }
+    r.visitChildren(resetPaints);
+  }
+
+  for (final view in binding.renderViews) {
+    resetPaints(view);
+  }
+  // Paragraphs bake their colours in; a font-change message rebuilds them.
+  PaintingBinding.instance.handleSystemMessage(const {'type': 'fontsChange'});
+  binding.buildOwner!.reassemble(root);
+  for (final view in binding.renderViews) {
+    view.reassemble();
+  }
+  binding.scheduleFrame();
 }
 
 /// iOS-style push used throughout the app.

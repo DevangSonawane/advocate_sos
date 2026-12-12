@@ -82,7 +82,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                     child: Column(children: [
                       Text(DateFormat('MMM').format(c.nextHearing!).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.oxblood, fontSize: 9.5)),
                       const SizedBox(height: 2),
-                      Text(DateFormat('d').format(c.nextHearing!), style: AppText.h2.copyWith(fontSize: 21, height: 1)),
+                      Text(DateFormat('d').format(c.nextHearing!), style: AppText.h2.copyWith(fontSize: 21, height: 1, color: AppColors.navyDeep)),
                     ]),
                   ),
                   const SizedBox(width: 14),

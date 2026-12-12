@@ -210,7 +210,7 @@ class _Option extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: Radii.rMd,
-            border: Border.all(color: on ? AppColors.ink : AppColors.line, width: on ? 1.5 : 1),
+            border: Border.all(color: on ? AppColors.navy : AppColors.line, width: on ? 1.5 : 1),
           ),
           child: Row(children: [
             Expanded(

@@ -61,9 +61,9 @@ class ChoiceChipX extends StatelessWidget {
         height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: selected ? AppColors.ink : AppColors.surface,
+          color: selected ? AppColors.navy : AppColors.surface,
           borderRadius: BorderRadius.circular(Radii.pill),
-          border: Border.all(color: selected ? AppColors.ink : AppColors.line),
+          border: Border.all(color: selected ? AppColors.navy : AppColors.line),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

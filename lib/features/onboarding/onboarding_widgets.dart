@@ -97,13 +97,13 @@ class StepProgress extends StatelessWidget {
                   height: 3,
                   child: Stack(children: [
                     Container(color: AppColors.line),
-                    if (i < step) Container(color: AppColors.ink),
+                    if (i < step) Container(color: AppColors.navy),
                     if (i == step)
                       TweenAnimationBuilder<double>(
                         tween: Tween(begin: 0, end: 1),
                         duration: const Duration(milliseconds: 700),
                         curve: Curves.easeOutCubic,
-                        builder: (_, v, _) => FractionallySizedBox(widthFactor: v, child: Container(color: AppColors.ink)),
+                        builder: (_, v, _) => FractionallySizedBox(widthFactor: v, child: Container(color: AppColors.navy)),
                       ),
                   ]),
                 ),

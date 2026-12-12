@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'features/onboarding/welcome_screen.dart';
+import 'state/session.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,11 +21,15 @@ class AdvocateSosApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Advo360',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      home: home ?? const WelcomeScreen(),
+    return ListenableBuilder(
+      listenable: Session.instance,
+      builder: (context, _) => MaterialApp(
+        title: 'Advo360',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.current,
+        themeAnimationDuration: Duration.zero,
+        home: home ?? const WelcomeScreen(),
+      ),
     );
   }
 }

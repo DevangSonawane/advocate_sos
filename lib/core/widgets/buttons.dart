@@ -64,7 +64,7 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final (bg, fg, border) = switch (tone) {
       ButtonTone.primary => (AppColors.navy, Colors.white, AppColors.navy),
-      ButtonTone.dark => (AppColors.ink, Colors.white, AppColors.ink),
+      ButtonTone.dark => (AppColors.navy, Colors.white, AppColors.navy),
       ButtonTone.danger => (AppColors.oxblood, Colors.white, AppColors.oxblood),
       ButtonTone.secondary => (AppColors.surface, AppColors.ink, AppColors.line),
       ButtonTone.ghost => (Colors.transparent, AppColors.navy, Colors.transparent),

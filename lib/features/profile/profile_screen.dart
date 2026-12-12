@@ -1,3 +1,4 @@
+import 'appearance_setting.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
 import '../../state/session.dart';
@@ -113,6 +114,8 @@ class ProfileScreen extends StatelessWidget {
             ListRow(leading: const Icon(LucideIcons.siren, size: 20, color: AppColors.ink2), title: 'SOS settings', onTap: () => push(context, const SosSettingsScreen())),
             ListRow(leading: const Icon(LucideIcons.history, size: 20, color: AppColors.ink2), title: 'SOS history', onTap: () => push(context, const SosHistoryScreen())),
           ]),
+          const SectionHeader('Appearance'),
+          const AppearanceSetting(),
           const SectionHeader('Account'),
           GroupedList(inset: 52, children: [
             ListRow(leading: const Icon(LucideIcons.fileUser, size: 20, color: AppColors.ink2), title: 'Résumé & visibility', onTap: () => push(context, const ResumeScreen())),

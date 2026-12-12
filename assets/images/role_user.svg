@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath>
+    <linearGradient id="sweater" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5A7FD6"/>
+      <stop offset="1" stop-color="#3A5CB0"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8C65C"/>
+      <stop offset="1" stop-color="#B98F2E"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#c)">
+    <!-- shoulders -->
+    <path d="M12 122 C12 97 33 82 60 82 C87 82 108 97 108 122 Z" fill="url(#sweater)"/>
+    <path d="M47 84 Q60 95 73 84" fill="none" stroke="#2F4C94" stroke-width="3" stroke-linecap="round"/>
+    <!-- neck -->
+    <rect x="52" y="62" width="16" height="23" rx="7" fill="#E2A97F"/>
+    <!-- ears -->
+    <circle cx="43.5" cy="50" r="4.2" fill="#E9B48A"/>
+    <circle cx="76.5" cy="50" r="4.2" fill="#E9B48A"/>
+    <!-- head -->
+    <ellipse cx="60" cy="48" rx="16.5" ry="18.5" fill="#EDBE96"/>
+    <!-- hair -->
+    <path d="M43 47 C40 30 51 24 61 24 C72 24 81 31 77 47 C75 40 70 35.5 63 35 C56 38 48 39.5 43 47 Z" fill="#3B2A22"/>
+    <path d="M58 25 C64 27 69 30 72 36 C66 33 61 32 56 33 Z" fill="#4B372D"/>
+    <!-- face -->
+    <path d="M50.5 44.5 Q54 42.8 57 44.2" fill="none" stroke="#3B2A22" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M63 44.2 Q66 42.8 69.5 44.5" fill="none" stroke="#3B2A22" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="54" cy="49.5" r="1.9" fill="#2B1F1A"/>
+    <circle cx="66" cy="49.5" r="1.9" fill="#2B1F1A"/>
+    <circle cx="50.5" cy="55.5" r="2.8" fill="#F29C82" opacity="0.45"/>
+    <circle cx="69.5" cy="55.5" r="2.8" fill="#F29C82" opacity="0.45"/>
+    <path d="M55.5 57 Q60 61 64.5 57" fill="none" stroke="#9A5236" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <!-- speech bubble with question -->
+  <path d="M86 35 L82 43 L93 36 Z" fill="#B98F2E"/>
+  <rect x="79" y="11" width="32" height="26" rx="10" fill="url(#bubble)" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M91 20.5 C91 16.8 99.5 16.8 99.5 20.8 C99.5 24 95.2 24 95.2 27.2" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="95.2" cy="31.2" r="1.6" fill="#FFFFFF"/>
+</svg>

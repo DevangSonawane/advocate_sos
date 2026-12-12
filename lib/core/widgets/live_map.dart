@@ -165,7 +165,7 @@ class _Tag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: strong ? AppColors.ink : Colors.white,
+          color: strong ? AppColors.navy : AppColors.surface,
           borderRadius: BorderRadius.circular(999),
           boxShadow: const [BoxShadow(color: Color(0x1A15181F), blurRadius: 8, offset: Offset(0, 2))],
         ),
@@ -213,15 +213,15 @@ class _CityPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFF8F5F0));
+    canvas.drawRect(Offset.zero & s, Paint()..color = const AdaptiveColor(0xFFF8F5F0, 0xFF1A1D23));
     final v = cam.visibleKm;
     final z = cam.zoom;
     final cellPx = _cell * z;
     final gap = (cellPx * 0.14).clamp(1.2, 7.0);
 
-    final blockA = Paint()..color = const Color(0xFFEAE5DC);
-    final blockB = Paint()..color = const Color(0xFFE5DFD4);
-    final park = Paint()..color = const Color(0xFFDDE7D5);
+    final blockA = Paint()..color = const AdaptiveColor(0xFFEAE5DC, 0xFF22262D);
+    final blockB = Paint()..color = const AdaptiveColor(0xFFE5DFD4, 0xFF262A31);
+    final park = Paint()..color = const AdaptiveColor(0xFFDDE7D5, 0xFF1B2A22);
 
     final i0 = (v.left / _cell).floor() - 1, i1 = (v.right / _cell).ceil() + 1;
     final j0 = (v.top / _cell).floor() - 1, j1 = (v.bottom / _cell).ceil() + 1;
@@ -261,7 +261,7 @@ class _CityPainter extends CustomPainter {
       }
     }
     canvas.drawPath(river, Paint()
-      ..color = const Color(0xFFD1DFE8)
+      ..color = const AdaptiveColor(0xFFD1DFE8, 0xFF1B2A3A)
       ..style = PaintingStyle.stroke
       ..strokeWidth = (0.32 * z).clamp(6, 30)
       ..strokeCap = StrokeCap.round
@@ -270,12 +270,12 @@ class _CityPainter extends CustomPainter {
     // Arterial roads
     final w = (0.09 * z).clamp(3.0, 8.0);
     final casing = Paint()
-      ..color = const Color(0xFFE2DACB)
+      ..color = const AdaptiveColor(0xFFE2DACB, 0xFF2A2E36)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w + 2
       ..strokeCap = StrokeCap.round;
     final road = Paint()
-      ..color = Colors.white
+      ..color = const AdaptiveColor(0xFFFFFFFF, 0xFF363B45)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w
       ..strokeCap = StrokeCap.round;

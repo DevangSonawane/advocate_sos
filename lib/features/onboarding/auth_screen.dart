@@ -266,9 +266,9 @@ class _ModeSwitch extends StatelessWidget {
           child: Container(
             width: (w - 8) / 2,
             decoration: BoxDecoration(
-              color: AppColors.navyDeep,
+              color: AppColors.navy,
               borderRadius: BorderRadius.circular(999),
-              boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 4))],
+              boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 4))],
             ),
           ),
         ),

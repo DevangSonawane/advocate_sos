@@ -22,7 +22,9 @@ import 'package:advocate_sos/features/chat/chat_screen.dart';
 import 'package:advocate_sos/features/client/advocate_profile_screen.dart';
 import 'package:advocate_sos/features/client/client_shell.dart';
 import 'package:advocate_sos/features/diary/display_board_screen.dart';
+import 'package:advocate_sos/features/diary/leads_screen.dart';
 import 'package:advocate_sos/features/diary/library_screen.dart';
+import 'package:advocate_sos/features/diary/notes_screen.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
 import 'package:advocate_sos/features/network/careers_screen.dart';
 import 'package:advocate_sos/features/network/compose_post_screen.dart';
@@ -49,8 +51,10 @@ import 'package:advocate_sos/features/sos/sos_settings_screen.dart';
 import 'package:advocate_sos/features/sos/trusted_contacts_screen.dart';
 import 'package:advocate_sos/data/models.dart';
 import 'package:advocate_sos/main.dart';
+import 'package:advocate_sos/core/theme/tokens.dart' show appDark;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -88,7 +92,9 @@ void main() {
     await _loadFonts();
   });
 
-  Future<void> shot(WidgetTester tester, String name, Widget screen, {Future<void> Function(WidgetTester t)? act, Size size = _size}) async {
+  Future<void> shot(WidgetTester tester, String name, Widget screen, {Future<void> Function(WidgetTester t)? act, Size size = _size, bool dark = false}) async {
+    appDark = dark;
+    addTearDown(() => appDark = false);
     tester.view.physicalSize = size * _dpr;
     tester.view.devicePixelRatio = _dpr;
     tester.view.padding = const FakeViewPadding(top: 47 * _dpr, bottom: 34 * _dpr);
@@ -105,6 +111,10 @@ void main() {
       await precacheImage(const AssetImage('assets/images/welcome_bg.jpg'), ctx);
       await precacheImage(const AssetImage('assets/images/scales.png'), ctx);
       await precacheImage(const AssetImage('assets/images/monogram.png'), ctx);
+      for (final a in ['assets/images/role_user.svg', 'assets/images/role_advocate.svg']) {
+        final loader = SvgAssetLoader(a);
+        await svg.cache.putIfAbsent(loader.cacheKey(null), () => loader.loadBytes(null));
+      }
     });
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -206,11 +216,31 @@ void main() {
       }
     ),
     '51_client_requests': (const ClientRequestsScreen(), null),
+    '52_leads': (const LeadsScreen(), null),
+    '53_lead_detail': (LeadDetailScreen(lead: mockLeads[4]), null),
+    '54_notes': (const NotesScreen(), null),
+    '55_note_editor': (NoteEditorScreen(note: mockNotes[1]), null),
+    '01i_welcome_role_picked': (
+      const WelcomeScreen(),
+      (t) async {
+        await t.pump(const Duration(seconds: 3));
+        await t.tap(find.text('Advocate'));
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    ),
   };
 
   for (final e in screens.entries) {
     testWidgets(e.key, (t) => shot(t, e.key, e.value.$1, act: e.value.$2));
+    testWidgets('dark/${e.key}', (t) => shot(t, 'dark/${e.key}', e.value.$1, act: e.value.$2, dark: true));
   }
+  // Live switch: start light, tap Dark in settings, everything repaints.
+  testWidgets('dark/38b_profile_switched_live', (t) => shot(t, 'dark/38b_profile_switched_live', const ProfileScreen(), act: (t) async {
+        await t.scrollUntilVisible(find.text('Dark'), 200, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.text('Dark'));
+        await t.pump(const Duration(milliseconds: 300));
+      }));
+  testWidgets('18b_diary_full', (t) => shot(t, '18b_diary_full', const AdvocateShell(initial: 1), size: const Size(390, 1400)));
   testWidgets('09b_home_full', (t) => shot(t, '09b_home_full', const AdvocateShell(), size: const Size(390, 1500)));
   testWidgets('45b_client_home_full', (t) => shot(t, '45b_client_home_full', const ClientShell(), size: const Size(390, 1400)));
   testWidgets('01b_welcome_iphone_se', (t) => shot(t, '01b_welcome_iphone_se', const WelcomeScreen(), size: const Size(375, 667)));

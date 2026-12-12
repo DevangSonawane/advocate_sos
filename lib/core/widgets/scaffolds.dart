@@ -185,9 +185,9 @@ class UnderlineTabs extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: i == index ? AppColors.ink : Colors.transparent,
+              color: i == index ? AppColors.navy : Colors.transparent,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: i == index ? AppColors.ink : AppColors.line),
+              border: Border.all(color: i == index ? AppColors.navy : AppColors.line),
             ),
             child: Text(items[i], style: AppText.label.copyWith(color: i == index ? Colors.white : AppColors.ink2, fontWeight: i == index ? FontWeight.w600 : FontWeight.w500)),
           ),
@@ -240,7 +240,7 @@ void showToast(BuildContext context, String message, {IconData icon = LucideIcon
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.ink,
+      backgroundColor: AppColors.navy,
       elevation: 0,
       margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
       shape: RoundedRectangleBorder(borderRadius: Radii.rMd),

@@ -151,11 +151,11 @@ class _TipPainter extends CustomPainter {
 class _StreetsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFEDE9E1));
+    canvas.drawRect(Offset.zero & s, Paint()..color = const AdaptiveColor(0xFFEDE9E1, 0xFF1A1D23));
 
     final rnd = math.Random(7);
     // City blocks
-    final block = Paint()..color = const Color(0xFFE4DFD5);
+    final block = Paint()..color = const AdaptiveColor(0xFFE4DFD5, 0xFF22262D);
     for (double y = 0; y < s.height; y += 46) {
       for (double x = 0; x < s.width; x += 58) {
         final w = 40 + rnd.nextDouble() * 10;
@@ -167,7 +167,7 @@ class _StreetsPainter extends CustomPainter {
     // Park
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(s.width * 0.08, s.height * 0.62, s.width * 0.26, s.height * 0.2), const Radius.circular(10)),
-      Paint()..color = const Color(0xFFDCE5D6),
+      Paint()..color = const AdaptiveColor(0xFFDCE5D6, 0xFF1B2A22),
     );
 
     // River
@@ -175,18 +175,18 @@ class _StreetsPainter extends CustomPainter {
       ..moveTo(s.width * 0.72, -10)
       ..cubicTo(s.width * 0.62, s.height * 0.3, s.width * 0.92, s.height * 0.55, s.width * 0.78, s.height + 10);
     canvas.drawPath(river, Paint()
-      ..color = const Color(0xFFD3DEE6)
+      ..color = const AdaptiveColor(0xFFD3DEE6, 0xFF1B2A3A)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 26
       ..strokeCap = StrokeCap.round);
 
     // Roads
     final road = Paint()
-      ..color = Colors.white
+      ..color = const AdaptiveColor(0xFFFFFFFF, 0xFF363B45)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 7;
     final minor = Paint()
-      ..color = const Color(0xFFF8F6F2)
+      ..color = const AdaptiveColor(0xFFF8F6F2, 0xFF2A2E36)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
     for (double y = 0; y < s.height; y += 46) {

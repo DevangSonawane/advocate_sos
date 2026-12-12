@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/ui.dart';
 import '../../state/session.dart';
@@ -171,11 +172,18 @@ class _Mark extends StatelessWidget {
   Widget build(BuildContext context) => const Advo360Wordmark(size: 24, onDark: true);
 }
 
-class _Panel extends StatelessWidget {
+class _Panel extends StatefulWidget {
   const _Panel({required this.bottom, required this.onAdvocate, required this.onClient});
   final double bottom;
   final VoidCallback onAdvocate;
   final VoidCallback onClient;
+
+  @override
+  State<_Panel> createState() => _PanelState();
+}
+
+class _PanelState extends State<_Panel> {
+  Role? role;
 
   @override
   Widget build(BuildContext context) {
@@ -183,73 +191,53 @@ class _Panel extends StatelessWidget {
       clipper: _ArcClipper(),
       child: Container(
         color: AppColors.paper,
-        padding: EdgeInsets.fromLTRB(28, 52, 28, math.max(bottom, 16) + 14),
+        padding: EdgeInsets.fromLTRB(24, 48, 24, math.max(widget.bottom, 16) + 14),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
+            constraints: const BoxConstraints(maxWidth: 380),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    'When you call,',
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: 'When you call, ', style: AppText.display.copyWith(fontSize: 26, fontWeight: FontWeight.w400, color: AppColors.ink2)),
+                      TextSpan(text: 'the Bar answers.', style: AppText.display.copyWith(fontSize: 26, fontWeight: FontWeight.w600, fontStyle: FontStyle.italic)),
+                    ]),
                     maxLines: 1,
-                    style: AppText.display.copyWith(fontSize: 30, fontWeight: FontWeight.w400, color: AppColors.ink2, height: 1.15),
                   ),
                 ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'the Bar answers.',
-                    maxLines: 1,
-                    style: AppText.display.copyWith(fontSize: 30, fontWeight: FontWeight.w600, fontStyle: FontStyle.italic, height: 1.15),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Verified advocates nearby,\none tap away when it matters.',
-                  textAlign: TextAlign.center,
-                  style: AppText.body.copyWith(color: AppColors.ink3, fontSize: 14.5, height: 1.45),
-                ),
-                const SizedBox(height: 28),
-                Pressable(
-                  onTap: onAdvocate,
-                  child: Container(
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: AppColors.navyDeep,
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.28), blurRadius: 22, offset: const Offset(0, 10))],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text("I'm an advocate", style: AppText.button.copyWith(color: Colors.white, fontSize: 16)),
-                        const SizedBox(width: 10),
-                        const Icon(LucideIcons.arrowRight, color: Colors.white, size: 18),
-                      ],
+                const SizedBox(height: 22),
+                Text('Choose a role', textAlign: TextAlign.center, style: AppText.titleSm.copyWith(color: AppColors.ink)),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(
+                    child: _RoleCard(
+                      art: 'assets/images/role_user.svg',
+                      title: 'User',
+                      caption: 'I need legal help',
+                      selected: role == Role.client,
+                      onTap: () => setState(() => role = Role.client),
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Pressable(
-                  onTap: onClient,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(text: 'Need legal help?  '),
-                          TextSpan(
-                            text: 'Find an advocate',
-                            style: AppText.label.copyWith(color: AppColors.navy, fontSize: 14, decoration: TextDecoration.underline, decorationColor: AppColors.navy.withValues(alpha: 0.4)),
-                          ),
-                        ],
-                      ),
-                      style: AppText.bodySm.copyWith(color: AppColors.ink3, fontSize: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _RoleCard(
+                      art: 'assets/images/role_advocate.svg',
+                      title: 'Advocate',
+                      caption: 'Enrolled with the Bar',
+                      selected: role == Role.advocate,
+                      onTap: () => setState(() => role = Role.advocate),
                     ),
                   ),
+                ]),
+                const SizedBox(height: 20),
+                AppButton(
+                  'Continue',
+                  trailingIcon: LucideIcons.arrowRight,
+                  tone: ButtonTone.dark,
+                  onTap: role == null ? null : (role == Role.advocate ? widget.onAdvocate : widget.onClient),
                 ),
               ],
             ),
@@ -258,6 +246,70 @@ class _Panel extends StatelessWidget {
       ),
     );
   }
+}
+
+class _RoleCard extends StatelessWidget {
+  const _RoleCard({required this.art, required this.title, required this.caption, required this.selected, required this.onTap});
+  /// Illustration (SVG asset), drawn over a soft circle.
+  final String art;
+  final String title;
+  final String caption;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navySoft : AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: selected ? AppColors.navy : AppColors.line, width: selected ? 1.6 : 1),
+            boxShadow: selected ? null : Shadows.soft,
+          ),
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+              AnimatedScale(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                scale: selected ? 1.06 : 1,
+                child: SizedBox(
+                  width: 84,
+                  height: 84,
+                  child: Stack(children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      // Lighter than the card in dark mode so the black coat and hair read.
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: selected ? const AdaptiveColor(0xFFFFFFFF, 0xFF3D4864) : const AdaptiveColor(0xFFF4F3F0, 0xFF353C4B),
+                      ),
+                    ),
+                    Positioned.fill(child: SvgPicture.asset(art)),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(title, style: AppText.titleSm),
+              const SizedBox(height: 2),
+              Text(caption, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+              const SizedBox(width: double.infinity),
+            ]),
+            Positioned(
+              right: -2,
+              top: -8,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 160),
+                opacity: selected ? 1 : 0,
+                child: const Icon(LucideIcons.circleCheck, size: 18, color: AppColors.navy),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// Gentle convex arc along the top edge.

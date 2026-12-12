@@ -1,3 +1,4 @@
+import '../profile/appearance_setting.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
@@ -294,7 +295,9 @@ class _ClientAccount extends StatelessWidget {
               ]),
             ),
           ),
-          const SizedBox(height: Space.md),
+          const SectionHeader('Appearance'),
+          const AppearanceSetting(),
+          const SectionHeader('Settings'),
           GroupedList(inset: 52, children: [
             const ListRow(leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications'),
             const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy'),

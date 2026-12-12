@@ -52,7 +52,7 @@ class _CasesScreenState extends State<CasesScreen> {
                 child: Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: AppColors.navy, shape: BoxShape.circle),
                   child: const Icon(LucideIcons.plus, size: 19, color: Colors.white),
                 ),
               ),
@@ -138,7 +138,7 @@ class CaseCard extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 12),
           decoration: const BoxDecoration(
-            color: Color(0xFFFBFAF7),
+            color: AdaptiveColor(0xFFFBFAF7, 0xFF1C1F27),
             border: Border(top: BorderSide(color: AppColors.line)),
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(Radii.lg)),
           ),

@@ -42,7 +42,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
         child: Container(
           margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
           padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(18), boxShadow: Shadows.lifted),
+          decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(18), boxShadow: Shadows.lifted),
           child: Row(children: [
             for (var i = 0; i < tools.length; i++)
               Expanded(

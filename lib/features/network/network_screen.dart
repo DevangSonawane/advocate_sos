@@ -31,7 +31,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
               child: Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
+                decoration: const BoxDecoration(color: AppColors.navy, shape: BoxShape.circle),
                 child: const Icon(LucideIcons.penLine, size: 17, color: Colors.white),
               ),
             ),

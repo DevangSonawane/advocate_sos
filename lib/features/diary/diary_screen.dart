@@ -3,10 +3,13 @@ import 'package:intl/intl.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
 import '../../data/models.dart';
-import '../advocate/home_screen.dart' show AgendaRow;
+import '../advocate/home_screen.dart' show AgendaRow, QuickTool, ToolGrid;
 import '../cases/case_detail_screen.dart';
+import '../cases/limitation_screen.dart';
 import 'display_board_screen.dart';
+import 'leads_screen.dart';
 import 'library_screen.dart';
+import 'notes_screen.dart';
 
 class DiaryScreen extends StatefulWidget {
   const DiaryScreen({super.key});
@@ -36,7 +39,25 @@ class _DiaryScreenState extends State<DiaryScreen> {
               CircleIconButton(LucideIcons.chevronRight, onTap: () => setState(() => month = DateTime(month.year, month.month + 1))),
             ]),
           ),
-          const SizedBox(height: Space.lg),
+          const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, Space.sm)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
+              child: ToolGrid(tools: [
+                QuickTool(LucideIcons.calendarPlus, 'Add entry', () => _add(context)),
+                QuickTool(LucideIcons.userPlus, 'Leads', () => _open(const LeadsScreen()),
+                    badge: mockLeads.where((l) => l.stage == LeadStage.fresh).length),
+                QuickTool(LucideIcons.notebookPen, 'My notes', () => _open(const NotesScreen())),
+                QuickTool(LucideIcons.calculator, 'Limitation', () => push(context, const LimitationScreen())),
+                QuickTool(LucideIcons.monitor, 'Board', () => push(context, const DisplayBoardScreen())),
+                QuickTool(LucideIcons.landmark, 'Courts', () => push(context, const LibraryScreen(initial: 3))),
+                QuickTool(LucideIcons.contact, 'Bar directory', () => push(context, const LibraryScreen(initial: 2))),
+                QuickTool(LucideIcons.bookOpen, 'Acts & forms', () => push(context, const LibraryScreen())),
+              ]),
+            ),
+          ),
+          SectionHeader(DateFormat('MMMM y').format(month)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
@@ -87,31 +108,15 @@ class _DiaryScreenState extends State<DiaryScreen> {
                     ]),
                   ),
           ),
-          const SectionHeader('Courts'),
-          GroupedList(inset: 68, children: [
-            ListRow(
-              leading: const IconTile(LucideIcons.monitor, bg: AppColors.navySoft, fg: AppColors.navy),
-              title: 'Live display boards',
-              subtitle: 'Track the item running in your courts',
-              trailing: const Pill('Live', tone: Tone.red, dot: true),
-              onTap: () => push(context, const DisplayBoardScreen()),
-            ),
-            ListRow(
-              leading: const IconTile(LucideIcons.landmark),
-              title: 'Court calendars & links',
-              subtitle: 'Supreme Court, High Courts, District Courts',
-              onTap: () => push(context, const LibraryScreen(initial: 3)),
-            ),
-            ListRow(
-              leading: const IconTile(LucideIcons.bookOpen),
-              title: 'Bare Acts & forms',
-              subtitle: 'Including BNS, BNSS and BSA',
-              onTap: () => push(context, const LibraryScreen()),
-            ),
-          ]),
         ],
       ),
     );
+  }
+
+  /// Opens a page and refreshes on return (lead counts may change).
+  Future<void> _open(Widget page) async {
+    await push(context, page);
+    if (mounted) setState(() {});
   }
 
   void _add(BuildContext context) => showAppSheet(
@@ -208,9 +213,9 @@ class _DayCell extends StatelessWidget {
             height: 34,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isSel ? AppColors.ink : Colors.transparent,
+              color: isSel ? AppColors.navy : Colors.transparent,
               shape: BoxShape.circle,
-              border: isToday && !isSel ? Border.all(color: AppColors.ink, width: 1.2) : null,
+              border: isToday && !isSel ? Border.all(color: AppColors.navy, width: 1.2) : null,
             ),
             child: Text(
               '${d.day}',
