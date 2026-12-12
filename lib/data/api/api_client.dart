@@ -86,11 +86,12 @@ class ApiClient {
   Future<void> refresh() {
     final inFlight = _refreshing;
     if (inFlight != null) return inFlight.future;
+    // Never signed in: nothing to end, so don't report a lost session.
+    final rt = tokens.refreshToken;
+    if (rt == null) return Future.error(ApiException('UNAUTHENTICATED', 'Please log in first.', status: 401));
     final c = _refreshing = Completer<void>();
     () async {
       try {
-        final rt = tokens.refreshToken;
-        if (rt == null) throw ApiException('UNAUTHENTICATED', 'Please log in again.', status: 401);
         final j = await _raw('POST', '/v1/auth/refresh', body: {'refreshToken': rt});
         await tokens.save(access: j!['accessToken'] as String, refresh: j['refreshToken'] as String, expiresIn: (j['expiresIn'] as num).toInt());
         c.complete();

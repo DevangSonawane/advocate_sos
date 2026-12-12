@@ -37,6 +37,8 @@ import 'package:advocate_sos/features/onboarding/welcome_screen.dart';
 import 'package:advocate_sos/features/onboarding/auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/email_auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/credentials_screen.dart';
+import 'package:advocate_sos/features/profile/account_security.dart';
+import 'package:advocate_sos/data/api/auth_models.dart';
 import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/state/session.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
@@ -173,6 +175,8 @@ void main() {
       },
     ),
     '01m_forgot_password': (const ForgotPasswordScreen(), null),
+    '38c_devices': (DevicesScreen(load: _fakeDevices), null),
+    '38d_delete_account': (const DeleteAccountScreen(), null),
     '01n_new_password': (const NewPasswordScreen(resetToken: 'x', identifier: '98220 41187'), null),
     '05_enrolment': (const EnrolmentScreen(preset: {VStep.photo, VStep.details}), null),
     '05b_photo_step': (const PhotoStepScreen(), null),
@@ -290,4 +294,13 @@ class _PushHostState extends State<_PushHost> {
 
   @override
   Widget build(BuildContext context) => const ColoredBox(color: Color(0xFFF5F2EC));
+}
+
+Future<List<DeviceSession>> _fakeDevices() async {
+  final now = DateTime.now();
+  return [
+    DeviceSession(id: 'a', platform: 'android', model: 'Samsung Galaxy S24', appVersion: '1.0.0', lastSeenAt: now.subtract(const Duration(days: 3))),
+    DeviceSession(id: 'b', platform: 'ios', model: 'iPhone16,2', appVersion: '1.0.0', lastSeenAt: now, current: true),
+    DeviceSession(id: 'c', platform: 'android', model: 'OnePlus 12', appVersion: '0.9.4', lastSeenAt: now.subtract(const Duration(hours: 5))),
+  ];
 }

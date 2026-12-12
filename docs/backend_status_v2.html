@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Advo360 — Backend Status &amp; Remaining Work v2</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink:#15181F; --ink2:#474C58; --ink3:#878B95; --line:#E4E2DE; --navy:#0B1F44; --navySoft:#E4E8F1; --green:#2E6A4F; --greenSoft:#E2EEE7; --amber:#B0701C; --amberSoft:#F6EBDB; --red:#9B1C1C; --redSoft:#F6E4E1; --sunk:#F6F5F2; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.2pt; line-height: 1.45; margin: 0; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 26pt; color: var(--navy); margin: 0 0 4pt; letter-spacing: -0.3pt; }
+  h2 { font-family: Georgia, serif; font-weight: 400; font-size: 16pt; color: var(--navy); margin: 22pt 0 6pt; padding-top: 6pt; border-top: 1px solid var(--line); break-after: avoid; }
+  h3 { font-size: 11pt; margin: 14pt 0 4pt; color: var(--ink); break-after: avoid; }
+  p { margin: 4pt 0 6pt; }
+  .muted { color: var(--ink3); }
+  .lead { font-size: 11pt; color: var(--ink2); }
+  code, .mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.8pt; background: var(--sunk); padding: 0 3px; border-radius: 3px; }
+  pre { font-family: "SF Mono", Menlo, monospace; font-size: 8.4pt; background: var(--sunk); padding: 8pt 10pt; border-radius: 6px; white-space: pre-wrap; margin: 6pt 0 8pt; break-inside: avoid; line-height: 1.4; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.2pt; break-inside: auto; }
+  th { text-align: left; font-weight: 600; color: var(--ink2); background: var(--sunk); padding: 5pt 6pt; border-bottom: 1px solid var(--line); }
+  td { padding: 5pt 6pt; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr { break-inside: avoid; }
+  td code { font-size: 8.4pt; }
+  .pill { display: inline-block; font-size: 7.8pt; font-weight: 600; padding: 1pt 6pt; border-radius: 99px; white-space: nowrap; }
+  .done { background: var(--greenSoft); color: var(--green); }
+  .part { background: var(--amberSoft); color: var(--amber); }
+  .todo { background: var(--redSoft); color: var(--red); }
+  .new { background: var(--navySoft); color: var(--navy); }
+  .p0 { background: var(--redSoft); color: var(--red); }
+  .p1 { background: var(--amberSoft); color: var(--amber); }
+  .p2 { background: var(--sunk); color: var(--ink2); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 9pt 12pt; margin: 8pt 0; break-inside: avoid; }
+  .warn { border-color: #E9C9C4; background: #FBF3F1; }
+  .ok { border-color: #CFE2D7; background: #F3F8F5; }
+  .cover { border-bottom: 2px solid var(--navy); padding-bottom: 12pt; margin-bottom: 8pt; }
+  .meta td { border: none; padding: 1pt 10pt 1pt 0; font-size: 9.4pt; }
+  .meta td:first-child { color: var(--ink3); width: 120pt; }
+  ul { margin: 4pt 0 8pt 16pt; padding: 0; } li { margin: 2pt 0; }
+  .pb { break-before: page; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8pt; margin: 8pt 0; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8pt 10pt; }
+  .stat b { display: block; font-size: 18pt; font-family: Georgia, serif; font-weight: 400; color: var(--navy); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="muted" style="font-size:9pt; letter-spacing:1px; text-transform:uppercase;">Advo360 · for the backend team</div>
+  <h1>Backend status &amp; remaining work</h1>
+  <p class="lead">Version 2 of the backend specification. It records what is live, what changed since v1, and what is still to build, including two new Digital Diary modules: <b>Leads</b> and <b>My notes</b>.</p>
+  <table class="meta">
+    <tr><td>Date</td><td>12 December 2026</td></tr>
+    <tr><td>Replaces</td><td>“Advo360 — Backend Specification v1” (9 Dec 2026). v1 remains the reference for modules not restated here (section numbers below point to it).</td></tr>
+    <tr><td>Backend reviewed</td><td><code>https://api.advsos360.com</code>, commit <code>abde328</code></td></tr>
+    <tr><td>App package / bundle ID</td><td><code>com.advo360.app</code> (Android and iOS, see §2)</td></tr>
+  </table>
+</div>
+
+<div class="grid">
+  <div class="stat"><b>16 / 16</b>auth &amp; account routes live, all wired into the app</div>
+  <div class="stat"><b>6</b>auth items to finish before launch (§4)</div>
+  <div class="stat"><b>12</b>feature modules still to build, 2 of them new (§5–§8)</div>
+</div>
+
+<h2>1. Summary by module</h2>
+<table>
+  <tr><th style="width:24%">Module</th><th style="width:13%">Backend</th><th style="width:13%">App</th><th style="width:8%">Priority</th><th>Notes</th></tr>
+  <tr><td>Auth: sign-up, login, Google, reset, refresh, logout</td><td><span class="pill done">Live</span></td><td><span class="pill done">Connected</span></td><td><span class="pill p0">P0</span></td><td>See §3. Fixes needed in §4.</td></tr>
+  <tr><td>Sessions, devices, account deletion</td><td><span class="pill done">Live</span></td><td><span class="pill done">Connected</span></td><td><span class="pill p0">P0</span></td><td>New Settings screens: Logged-in devices, Delete account.</td></tr>
+  <tr><td>Apple sign-in</td><td><span class="pill part">Disabled</span></td><td><span class="pill part">“Coming soon”</span></td><td><span class="pill p0">P0</span></td><td>Waiting for the Apple Developer account (D-U-N-S in progress). Required by App Store rule 4.8.</td></tr>
+  <tr><td>Me / profile (<code>GET</code>/<code>PATCH /v1/me</code>)</td><td><span class="pill todo">Missing</span></td><td><span class="pill part">Uses cached user</span></td><td><span class="pill p0">P0</span></td><td>v1 §6.1. Needed for fresh <code>advocateStatus</code>, premium and badge counts.</td></tr>
+  <tr><td>Advocate enrolment &amp; verification, file uploads</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §6.3–6.4, §2 uploads.</td></tr>
+  <tr><td>Emergency SOS + realtime + push/SMS</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §7, §10, §11.</td></tr>
+  <tr><td>Cases, hearings, fees, documents</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §8.1, §8.4.</td></tr>
+  <tr><td>Digital Diary: calendar, CNR, limitation, boards, courts</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §8.2–8.3. Quick-action map in §7.</td></tr>
+  <tr><td><b>Leads</b> (new)</td><td><span class="pill new">New spec</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p1">P1</span></td><td>§5. Not in v1.</td></tr>
+  <tr><td><b>My notes</b> (new)</td><td><span class="pill new">New spec</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p1">P1</span></td><td>§6. Not in v1. Separate from case notes.</td></tr>
+  <tr><td>Client side: nearby advocates, consultations, shared cases</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §6.2, §8.5. Consultations also create Leads (§5.5).</td></tr>
+  <tr><td>Chat</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p0">P0</span></td><td>v1 §9.1, §10.</td></tr>
+  <tr><td>Network, proxy counsel, careers</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p1">P1</span></td><td>v1 §9.2–9.4.</td></tr>
+  <tr><td>Legal updates, bare acts, forms, bar directory</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p1">P1</span></td><td>v1 §9.5 plus two additions in §7.2.</td></tr>
+  <tr><td>Premium, WhatsApp broadcast lists</td><td><span class="pill todo">Not started</span></td><td><span class="pill done">UI ready</span></td><td><span class="pill p1">P1</span></td><td>v1 §9.6.</td></tr>
+</table>
+<p class="muted">“UI ready” means the screen is built and running on mock data; it switches to the API as soon as the route exists.</p>
+
+<h2>2. Decisions since v1</h2>
+<p>These change v1. Where they conflict, this document wins.</p>
+<table>
+  <tr><th style="width:28%">Topic</th><th style="width:32%">v1 said</th><th>Now</th></tr>
+  <tr><td>API host</td><td><code>api.advo360.in/v1</code></td><td><code>api.advsos360.com/v1</code></td></tr>
+  <tr><td>Phone OTP</td><td>Required for every account; OTP login method</td><td>Removed. Sign-up takes email <b>and</b> 10-digit phone; neither is verified yet.</td></tr>
+  <tr><td>Login</td><td>Separate phone / email paths</td><td>One route, <code>identifier</code> = email or phone, plus password.</td></tr>
+  <tr><td>Forgot password</td><td>Emailed link</td><td>Returns a 10-minute <code>resetToken</code> directly (temporary, see §4.2).</td></tr>
+  <tr><td><code>next</code> values</td><td><code>verify_phone | enrolment | permissions | home</code></td><td><code>enrolment | permissions | home</code></td></tr>
+  <tr><td>Welcome screen</td><td>“I’m an advocate” / “Find an advocate”</td><td>“Choose a role”: <b>User</b> (= <code>client</code>) or <b>Advocate</b>. Same API values.</td></tr>
+  <tr><td>App identifiers</td><td>—</td><td>Android package and iOS bundle ID <code>com.advo360.app</code>. Still being decided; <code>com.advsos360.app</code> is under consideration because the team owns advsos360.com. Will be fixed before store submission.</td></tr>
+  <tr><td>Digital Diary</td><td>Calendar + court links</td><td>Adds a quick-action grid: Add entry, <b>Leads</b>, <b>My notes</b>, Limitation, Board, Courts, Bar directory, Acts &amp; forms.</td></tr>
+</table>
+
+<h2>3. Done: auth and account (live)</h2>
+<p>All 16 routes in the backend’s API guide exist and behave as documented. Every app-facing one is now called by the app.</p>
+<table>
+  <tr><th style="width:36%">Route</th><th style="width:30%">App screen</th><th>Status</th></tr>
+  <tr><td><code>POST /v1/auth/signup</code></td><td>Create account</td><td><span class="pill done">Connected</span> field errors shown per <code>details.fields[].path</code></td></tr>
+  <tr><td><code>POST /v1/auth/login</code></td><td>Log in (email or mobile)</td><td><span class="pill done">Connected</span></td></tr>
+  <tr><td><code>POST /v1/auth/google</code></td><td>Continue with Google</td><td><span class="pill done">Connected</span> blocked on client IDs, §4.1</td></tr>
+  <tr><td><code>POST /v1/auth/password/forgot</code> · <code>/reset</code></td><td>Reset password (2 screens)</td><td><span class="pill done">Connected</span></td></tr>
+  <tr><td><code>POST /v1/auth/refresh</code></td><td>Automatic</td><td><span class="pill done">Connected</span> single in-flight refresh, retry once on <code>TOKEN_EXPIRED</code></td></tr>
+  <tr><td><code>POST /v1/auth/logout</code></td><td>Settings → Sign out</td><td><span class="pill done">Connected</span></td></tr>
+  <tr><td><code>GET /v1/auth/sessions</code> · <code>DELETE /v1/auth/sessions/{id}</code></td><td>Settings → Logged-in devices</td><td><span class="pill done">Connected</span></td></tr>
+  <tr><td><code>PUT /v1/me/devices/{deviceId}</code></td><td>After sign-in; Permissions screen; “Update device info”</td><td><span class="pill done">Connected</span> sends appVersion, model, platform, location permission, critical alerts. Push token once FCM is added.</td></tr>
+  <tr><td><code>DELETE /v1/me</code></td><td>Settings → Delete account</td><td><span class="pill done">Connected</span> sends optional reason</td></tr>
+  <tr><td><code>/health</code>, <code>/health/live</code>, JWKS, <code>/docs</code></td><td>—</td><td>Not used by the app (correct)</td></tr>
+</table>
+<p>Verified against the live server: a wrong login returns <code>INVALID_CREDENTIALS</code>, and a reset for an unknown email returns <code>ACCOUNT_NOT_FOUND</code>, in the documented error shape. No test accounts were created; a full sign-up → login → refresh run should be done together once test accounts are agreed.</p>
+
+<h2>4. Auth: to finish before launch</h2>
+
+<h3>4.1 Google client IDs <span class="pill p0">P0 · now</span></h3>
+<p>Add all three to <code>GOOGLE_OAUTH_CLIENT_IDS</code>. Until then every real Google sign-in returns <code>SOCIAL_TOKEN_INVALID</code>. Google Cloud project: <code>adv360sos</code>.</p>
+<table>
+  <tr><th style="width:18%">Client</th><th>Client ID</th></tr>
+  <tr><td>Web (server)</td><td><code>88502904003-sntfl506ieueui7g8jh63p560uq4d1de.apps.googleusercontent.com</code></td></tr>
+  <tr><td>Android</td><td><code>88502904003-31r62brsfvds1nl8dfjqhqm6jk0luoi5.apps.googleusercontent.com</code></td></tr>
+  <tr><td>iOS</td><td><code>88502904003-5sq92amccu9elmaej9a02t2mr6i7k076.apps.googleusercontent.com</code></td></tr>
+</table>
+<p class="muted">The consent screen is in Testing; only listed test users can sign in until it is published.</p>
+
+<h3>4.2 Verification in forgot-password <span class="pill p0">P0 · before launch</span></h3>
+<div class="box warn">Today anyone who knows a user’s email or phone can reset that user’s password. Add an OTP (SMS) or emailed code between <code>/password/forgot</code> and <code>/password/reset</code>. The app will add one “Enter code” screen; please share the request/response shape early.</div>
+
+<h3>4.3 <code>GET /v1/me</code> and <code>PATCH /v1/me</code> <span class="pill p0">P0</span></h3>
+<p>Specified in v1 §6.1, not built. The app currently keeps the <code>user</code> from the last sign-in, so an advocate approved while signed in only sees “Verified” after logging in again. Please also include badge counts the app now shows:</p>
+<pre>GET /v1/me → {
+  "user": { …same as AuthResult.user… },
+  "counts": { "unreadChat": 3, "notifications": 5, "newLeads": 3, "clientRequests": 2 },
+  "storage": { "bytesUsed": 1288490188, "quotaBytes": 5368709120 }
+}</pre>
+
+<h3>4.4 Apple sign-in <span class="pill p0">P0 · when Apple account is ready</span></h3>
+<ul>
+  <li>Re-enable <code>POST /v1/auth/apple</code> <code>{ identityToken, authorizationCode, nonce, fullName?, role?, device }</code>. Verify against Apple’s JWKS with <code>aud</code> = bundle ID.</li>
+  <li>Apple sends the name and email only on the first sign-in: store <code>fullName</code> from that call.</li>
+  <li>Handle private-relay emails; <code>ROLE_REQUIRED</code> exactly like Google.</li>
+  <li>On <code>DELETE /v1/me</code> for an Apple account, call Apple’s token-revoke endpoint (App Store account-deletion rule). Needs the Team ID, Key ID and .p8 key, which will be shared privately.</li>
+</ul>
+
+<h3>4.5 Other launch items</h3>
+<table>
+  <tr><th style="width:34%">Item</th><th>Detail</th></tr>
+  <tr><td>Rate limits</td><td>Drop sign-in limits to 10/min per IP as planned.</td></tr>
+  <tr><td>SMS and email providers</td><td>MSG91 (DLT-registered templates) and Postmark keys; needed for 4.2, SOS SMS and trusted contacts.</td></tr>
+  <tr><td>SOS token exemption</td><td>Accept <code>X-Refresh-Token</code> on <code>POST /v1/sos</code> (v1 §3). The app already stores the refresh token in secure storage.</td></tr>
+  <tr><td>Phone verification</td><td>Decide whether to verify the mobile number at all before SOS goes live, since SOS SMS and trusted contacts depend on it.</td></tr>
+</table>
+
+<h2 class="pb">5. New module: Leads <span class="pill new">New</span> <span class="pill p1">P1</span></h2>
+<p>An advocate’s enquiry pipeline, opened from Digital Diary → Leads. It tracks a prospective client from first contact to a retained case. The badge on the Leads tile shows the number of <b>New</b> leads.</p>
+
+<h3>5.1 Stages</h3>
+<table>
+  <tr><th style="width:16%">API value</th><th style="width:16%">App label</th><th>Meaning / next step shown</th></tr>
+  <tr><td><code>new</code></td><td>New</td><td>Just received. “Call back today”.</td></tr>
+  <tr><td><code>contacted</code></td><td>Contacted</td><td>Advocate called, messaged or chatted.</td></tr>
+  <tr><td><code>consultation</code></td><td>Consultation</td><td>Meeting booked (creates a diary appointment).</td></tr>
+  <tr><td><code>quoted</code></td><td>Fee quoted</td><td>Fee sent, waiting for the client.</td></tr>
+  <tr><td><code>retained</code></td><td>Retained</td><td>Converted into a case (terminal, success).</td></tr>
+  <tr><td><code>closed</code></td><td>Closed</td><td>“Not a fit” / lost / referred (terminal). Can be reopened to <code>contacted</code>.</td></tr>
+</table>
+<p>Allowed moves: forward through <code>new → contacted → consultation → quoted → retained</code>, skipping steps is allowed; any open stage → <code>closed</code>; <code>closed → contacted</code> (reopen). <code>retained</code> is final. Anything else returns <code>422 LEAD_STAGE_INVALID</code>.</p>
+
+<h3>5.2 Tables</h3>
+<pre>leads (
+  advocate_id      uuid not null references users,
+  name             text not null,
+  phone_e164       text,                -- +91XXXXXXXXXX
+  email            citext,
+  matter_type      text,  -- civil|criminal|family|property|consumer|labour|other
+  area             text,                -- locality, e.g. 'Kothrud'
+  source           text not null,  -- client_app|referral|walk_in|phone_call|network|other
+  source_detail    text,                -- e.g. 'Adv. Joshi' for a referral
+  enquiry          text,
+  stage            text not null default 'new',
+  fee_quoted_paise bigint,
+  consultation_at  timestamptz,
+  consultation_mode text,               -- in_person|call|video
+  diary_event_id   uuid references diary_events,
+  follow_up_at     timestamptz,
+  case_id          uuid references cases,     -- set on convert
+  client_user_id   uuid references users,     -- lead came from the client app
+  consultation_request_id uuid references consultation_requests,
+  closed_reason    text,  -- not_a_fit|lost|referred|duplicate|other
+  received_at      timestamptz not null default now()
+)
+lead_activities (
+  lead_id, actor_id, text, data jsonb, at timestamptz,
+  kind text  -- created|called|whatsapp|chat|note|stage_changed|consultation_booked|
+             -- quote_sent|reminder_set|converted|referred|closed|reopened
+)
+index leads (advocate_id, stage, received_at desc)</pre>
+
+<h3>5.3 Endpoints (advocate only; a lead is visible only to its advocate)</h3>
+<table>
+  <tr><th style="width:9%">Method</th><th style="width:31%">Path</th><th>Body → response / notes</th></tr>
+  <tr><td>GET</td><td><code>/v1/leads</code></td><td><code>?stage=open|new|contacted|…&amp;q=&amp;cursor=</code> → <code>{ items, nextCursor }</code>. <code>open</code> = every non-terminal stage. Newest first.</td></tr>
+  <tr><td>GET</td><td><code>/v1/leads/summary</code></td><td><code>{ open, retained, feesQuotedPaise, byStage: { new: 3, … } }</code> for the stats card and pipeline bar.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads</code></td><td><code>{ name, phone?, email?, source, sourceDetail?, matterType?, area?, enquiry? }</code> → Lead. Accepts <code>Idempotency-Key</code>.</td></tr>
+  <tr><td>GET</td><td><code>/v1/leads/:id</code></td><td>Lead with <code>activities[]</code> (timeline, newest first).</td></tr>
+  <tr><td>PATCH</td><td><code>/v1/leads/:id</code></td><td>Edit contact or enquiry fields.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/stage</code></td><td><code>{ stage, reason? }</code>. Used for Mark contacted, Not a fit / Close, Reopen. Logs <code>stage_changed</code>.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/activities</code></td><td><code>{ kind: called|whatsapp|chat|note, text? }</code>. The app logs Call / WhatsApp / Chat taps here; a first contact on a <code>new</code> lead moves it to <code>contacted</code>.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/consultation</code></td><td><code>{ startsAt, durationMin, mode, place? }</code> → creates a diary <code>appointment</code> linked to the lead, stage → <code>consultation</code>.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/quote</code></td><td><code>{ amountPaise, note? }</code> → stage <code>quoted</code>.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/convert</code></td><td><code>{ title?, caseType?, courtId? }</code> → creates a case with the lead’s name and phone as client, stage <code>retained</code>, returns <code>{ caseId }</code>. If <code>client_user_id</code> is set, the case is shared with that client.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/reminder</code></td><td><code>{ at }</code> → diary <code>reminder</code> + push at that time; sets <code>follow_up_at</code>.</td></tr>
+  <tr><td>POST</td><td><code>/v1/leads/:id/refer</code></td><td><code>{ advocateId, note? }</code> → creates a lead for the other advocate (source <code>referral</code>), closes this one with <code>referred</code>.</td></tr>
+  <tr><td>DELETE</td><td><code>/v1/leads/:id</code></td><td>Soft delete.</td></tr>
+</table>
+
+<h3>5.4 Lead object</h3>
+<pre>{
+  "id": "…", "name": "Vikram Rao", "phone": "+919822012345", "email": null,
+  "matterType": "property", "area": "Baner",
+  "source": "client_app", "sourceDetail": null,
+  "enquiry": "Builder delayed possession by 2 years…",
+  "stage": "consultation", "nextStep": "Consultation Fri 15 Dec, 5:00 PM",
+  "feeQuotedPaise": null,
+  "consultationAt": "2026-12-15T11:30:00Z", "consultationMode": "in_person",
+  "followUpAt": null, "caseId": null, "receivedAt": "2026-12-10T06:12:00Z"
+}</pre>
+
+<h3>5.5 Where leads come from</h3>
+<ul>
+  <li><b>Client app:</b> when a client sends a consultation request (v1 §8.5, <code>POST /v1/consultations</code>), create a lead for that advocate with <code>source: client_app</code> and link it. Accepting the request moves the lead to <code>contacted</code>; declining closes it.</li>
+  <li><b>Manual:</b> the “Add lead” sheet (walk-in, referral, phone call, network, other).</li>
+  <li>Push notification <code>lead.new</code> for client-app leads; include <code>newLeads</code> in <code>GET /v1/me</code> counts.</li>
+</ul>
+<p class="muted">Privacy: leads hold personal data of people who are not users (DPDP Act). Keep them private to the advocate, exclude from any analytics export, and purge closed leads after a retention period to be agreed (suggest 24 months).</p>
+
+<h2 class="pb">6. New module: My notes <span class="pill new">New</span> <span class="pill p1">P1</span></h2>
+<p>Private notes for the advocate, opened from Digital Diary → My notes: argument points, to-dos, call notes, research. These are <b>not</b> the case notes in v1 §8.1 (<code>case_notes</code>, which can be shared with a client). My notes are always private to their author and can optionally be linked to a case.</p>
+
+<h3>6.1 Table</h3>
+<pre>notes (
+  owner_id          uuid not null references users,
+  title             text not null default '',
+  body              text not null default '',
+  tag               text not null default 'general',
+                    -- general|arguments|todo|client_call|court|research
+  case_id           uuid references cases,          -- optional "matter"
+  pinned            boolean not null default false,
+  checklist         jsonb not null default '[]',
+                    -- [{ "id": "c1", "text": "Sale deed", "done": true }]
+  voice_file_id     uuid references files,          -- "Voice note"
+  reminder_event_id uuid references diary_events,   -- "Remind"
+  edited_at         timestamptz not null default now(),
+  search            tsvector  -- generated from title || ' ' || body
+)
+index notes (owner_id, pinned desc, edited_at desc); GIN index on search</pre>
+
+<h3>6.2 Endpoints (owner only)</h3>
+<table>
+  <tr><th style="width:9%">Method</th><th style="width:31%">Path</th><th>Body → response / notes</th></tr>
+  <tr><td>GET</td><td><code>/v1/notes</code></td><td><code>?tag=&amp;caseId=&amp;q=&amp;cursor=</code> → <code>{ items, nextCursor }</code>, pinned first then most recently edited. <code>q</code> searches title and body.</td></tr>
+  <tr><td>POST</td><td><code>/v1/notes</code></td><td><code>{ title, body, tag?, caseId?, pinned?, checklist? }</code> → Note. Accepts <code>Idempotency-Key</code>.</td></tr>
+  <tr><td>GET</td><td><code>/v1/notes/:id</code></td><td>Note.</td></tr>
+  <tr><td>PATCH</td><td><code>/v1/notes/:id</code></td><td>Any field, including <code>pinned</code> and the whole <code>checklist</code>. Send <code>ifEditedAt</code>; if the note changed on another device, return <code>409 NOTE_CONFLICT</code> with the current note.</td></tr>
+  <tr><td>DELETE</td><td><code>/v1/notes/:id</code></td><td>Soft delete, restorable for 30 days.</td></tr>
+  <tr><td>POST</td><td><code>/v1/notes/:id/reminder</code></td><td><code>{ at }</code> → diary <code>reminder</code> linked to the note + push.</td></tr>
+  <tr><td>PUT</td><td><code>/v1/notes/:id/voice</code></td><td><code>{ fileId }</code> from the upload flow (purpose <code>note_voice</code>, max 10 min); <code>null</code> removes it.</td></tr>
+</table>
+<pre>{ "id": "…", "title": "Documents to collect", "body": "", "tag": "todo",
+  "case": { "id": "…", "caseNo": "RCS 412/2024", "title": "Deshpande v. Kale" },
+  "pinned": true, "checklist": [{ "id": "c1", "text": "7/12 extract", "done": false }],
+  "voice": null, "reminderAt": null, "editedAt": "2026-12-12T04:40:00Z" }</pre>
+
+<h2 class="pb">7. Digital Diary and Home quick actions → backend</h2>
+<p>Both screens now share the same quick-action grid with custom icons. This is what each tile needs.</p>
+
+<h3>7.1 Digital Diary</h3>
+<table>
+  <tr><th style="width:18%">Tile</th><th style="width:46%">Routes</th><th>Status</th></tr>
+  <tr><td>Add entry</td><td><code>POST /v1/diary/events</code> (hearing, appointment, reminder); calendar <code>GET /v1/diary?from=&amp;to=</code></td><td>v1 §8.2 <span class="pill todo">To build</span></td></tr>
+  <tr><td>Leads</td><td>§5</td><td><span class="pill new">New</span></td></tr>
+  <tr><td>My notes</td><td>§6</td><td><span class="pill new">New</span></td></tr>
+  <tr><td>Limitation</td><td><code>/v1/limitation/rules</code>, <code>/calculate</code>, <code>/calculations</code></td><td>v1 §8.3 <span class="pill todo">To build</span></td></tr>
+  <tr><td>Board</td><td><code>GET /v1/display-boards?courtId=</code>, <code>POST /v1/display-boards/alerts</code></td><td>v1 §8.3 <span class="pill todo">To build</span></td></tr>
+  <tr><td>Courts</td><td><code>GET /v1/courts?q=&amp;district=</code> plus official links (District, High Court, Supreme Court) and court holidays</td><td>v1 §8.3 <span class="pill todo">To build</span></td></tr>
+  <tr><td>Bar directory</td><td><b>Addition:</b> <code>GET /v1/bar-associations?city=</code> and <code>GET /v1/bar-associations/:id/members?q=&amp;cursor=</code>. Members = verified advocates of that association, with name, enrolment year, practice areas, court, contact preference.</td><td><span class="pill new">New route</span> (v1 had the table only)</td></tr>
+  <tr><td>Acts &amp; forms</td><td>Bare acts (v1 §9.5) plus <b>addition</b>: <code>GET /v1/forms?category=&amp;q=</code> for miscellaneous court forms (title, category, court, <code>fileId</code> PDF/DOCX). New table <code>legal_forms (title, category, court_kind, state, file_id, updated_at)</code>.</td><td><span class="pill new">Forms new</span></td></tr>
+</table>
+
+<h3>7.2 Home</h3>
+<table>
+  <tr><th style="width:18%">Tile</th><th style="width:46%">Routes</th><th>Status</th></tr>
+  <tr><td>CNR</td><td><code>POST /v1/cnr/lookup</code>, <code>/v1/cnr/watches</code>, <code>/save-to-diary</code></td><td>v1 §8.3 <span class="pill todo">To build</span></td></tr>
+  <tr><td>Board</td><td>As above</td><td>v1 §8.3</td></tr>
+  <tr><td>Bare Acts</td><td>Library routes</td><td>v1 §9.5</td></tr>
+  <tr><td>Proxy</td><td><code>/v1/proxy-requests</code></td><td>v1 §9.3</td></tr>
+  <tr><td>Nearby</td><td><code>GET /v1/advocates/nearby</code></td><td>v1 §6.2</td></tr>
+  <tr><td>Updates</td><td><code>/v1/updates</code></td><td>v1 §9.5</td></tr>
+  <tr><td>Broadcast</td><td><code>/v1/broadcast-lists</code>, <code>/v1/broadcasts</code> (Premium)</td><td>v1 §9.6</td></tr>
+  <tr><td>Careers</td><td><code>/v1/jobs</code>, résumé</td><td>v1 §9.4</td></tr>
+</table>
+
+<h2>8. Suggested build order</h2>
+<table>
+  <tr><th style="width:15%">Milestone</th><th>Scope</th><th style="width:30%">Unblocks in the app</th></tr>
+  <tr><td><b>M1</b> · now</td><td>§4.1 client IDs, §4.3 <code>/v1/me</code>, file uploads (presigned S3), enrolment submission + admin review (v1 §6.3–6.4)</td><td>Google sign-in, real verification status, advocate onboarding</td></tr>
+  <tr><td><b>M2</b></td><td>Cases, hearings, fees, documents; diary events; courts; limitation (v1 §8)</td><td>The whole Digital Diary and case screens</td></tr>
+  <tr><td><b>M3</b></td><td>SOS + realtime gateway + FCM/APNs + SMS (v1 §7, §10, §11); §4.2 reset verification</td><td>SOS end to end, notifications</td></tr>
+  <tr><td><b>M4</b></td><td>Client side: nearby, consultations (creating leads), shared cases; chat (v1 §6.2, §8.5, §9.1)</td><td>Client app, chat</td></tr>
+  <tr><td><b>M5</b></td><td>Leads (§5), My notes (§6), CNR, display boards</td><td>Diary quick actions</td></tr>
+  <tr><td><b>M6</b></td><td>Network, proxy, careers, updates, bare acts, forms, bar directory, Premium, broadcast; §4.4 Apple</td><td>Remaining tabs, store submission</td></tr>
+</table>
+
+<h2>9. What the app already does on its side</h2>
+<ul>
+  <li>One API client: bearer auth, single refresh at a time with a queue, retry once on <code>TOKEN_EXPIRED</code>, sign-out on refresh 401, network/timeout errors, error parsing by <code>error.code</code> with <code>details.fields</code> shown under form fields and <code>Retry-After</code> for <code>RATE_LIMITED</code>.</li>
+  <li>Stable <code>deviceId</code> per install; tokens in Keychain/Keystore; session restored on launch.</li>
+  <li>Routing by <code>next</code>; the account’s real role decides the home screen.</li>
+  <li>Every module’s screens are built on mock data in the shapes above and in v1, so each route can be connected as soon as it ships.</li>
+</ul>
+<p><b>Please keep:</b> the error shape, <code>{ items, nextCursor }</code> for lists, <code>Idempotency-Key</code> on creates, money in paise, times in UTC ISO 8601, and the OpenAPI spec at <code>/docs/openapi.json</code> updated with every deploy.</p>
+
+<h2>10. Open questions for the backend team</h2>
+<ol>
+  <li>Timeline for §4.2 (reset verification) and which channel: SMS OTP or email code?</li>
+  <li>Will the mobile number be verified before SOS goes live?</li>
+  <li>Can <code>GET /v1/me</code> (§4.3) ship in the next deploy?</li>
+  <li>Source for court display boards and CNR (eCourts scraping, official API, or a vendor)?</li>
+  <li>Who maintains the bar directory and forms content: admin console or an import?</li>
+  <li>Retention period for closed leads (§5.5).</li>
+  <li>A shared test account for each role on the live server, for end-to-end checks.</li>
+</ol>
+
+</body>
+</html>

@@ -1,3 +1,4 @@
+import '../profile/account_security.dart';
 import '../profile/appearance_setting.dart';
 import 'package:intl/intl.dart';
 
@@ -303,6 +304,7 @@ class _ClientAccount extends StatelessWidget {
           GroupedList(inset: 52, children: [
             const ListRow(leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications'),
             const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy'),
+            ListRow(leading: const Icon(LucideIcons.monitorSmartphone, size: 20, color: AppColors.ink2), title: 'Logged-in devices', onTap: () => push(context, const DevicesScreen())),
             const ListRow(leading: Icon(LucideIcons.circleHelp, size: 20, color: AppColors.ink2), title: 'Help'),
             ListRow(
               leading: const Icon(LucideIcons.repeat, size: 20, color: AppColors.ink2),
@@ -321,6 +323,12 @@ class _ClientAccount extends StatelessWidget {
               titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
               chevron: false,
               onTap: () => signOut(context),
+            ),
+            ListRow(
+              leading: const Icon(LucideIcons.trash2, size: 20, color: AppColors.oxblood),
+              title: 'Delete account',
+              titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
+              onTap: () => push(context, const DeleteAccountScreen()),
             ),
           ]),
         ],

@@ -1,3 +1,4 @@
+import 'account_security.dart';
 import 'appearance_setting.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
@@ -130,6 +131,7 @@ class ProfileScreen extends StatelessWidget {
             ListRow(leading: const Icon(LucideIcons.fileUser, size: 20, color: AppColors.ink2), title: 'Résumé & visibility', onTap: () => push(context, const ResumeScreen())),
             const ListRow(leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications', subtitle: 'Critical Alerts on'),
             const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy & blocked members'),
+            ListRow(leading: const Icon(LucideIcons.monitorSmartphone, size: 20, color: AppColors.ink2), title: 'Logged-in devices', onTap: () => push(context, const DevicesScreen())),
             ListRow(
               leading: const Icon(LucideIcons.repeat, size: 20, color: AppColors.ink2),
               title: 'Preview client experience',
@@ -144,6 +146,12 @@ class ProfileScreen extends StatelessWidget {
               titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
               chevron: false,
               onTap: () => signOut(context),
+            ),
+            ListRow(
+              leading: const Icon(LucideIcons.trash2, size: 20, color: AppColors.oxblood),
+              title: 'Delete account',
+              titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
+              onTap: () => push(context, const DeleteAccountScreen()),
             ),
           ]),
         ],

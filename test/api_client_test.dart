@@ -106,6 +106,13 @@ void main() {
     expect(tokens.refreshToken, isNull);
   });
 
+  test('with no session at all, a protected call fails without reporting a lost session', () async {
+    var ended = false;
+    final api = ApiClient(tokens: TokenStore(), baseUrl: 'https://x', client: MockClient((_) async => json(200, {})))..onSessionEnded = () => ended = true;
+    await expectLater(api.get('/v1/auth/sessions'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'UNAUTHENTICATED')));
+    expect(ended, isFalse);
+  });
+
   test('network failures become NETWORK errors', () async {
     final api = ApiClient(tokens: TokenStore(), baseUrl: 'https://x', client: MockClient((_) async => throw const SocketException('down')));
     await expectLater(api.post('/v1/auth/login', body: {}), throwsA(isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', true)));

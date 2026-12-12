@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../../core/ui.dart';
+import '../../data/api/auth_service.dart';
 import 'auth_flow.dart';
 
 /// Explains each permission before iOS asks for it. Location sharing is
@@ -24,6 +25,16 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
   void _toggle(int i) {
     HapticFeedback.selectionClick();
     setState(() => granted.contains(i) ? granted.remove(i) : granted.add(i));
+  }
+
+  /// Tells the server what this device allows (PUT /v1/me/devices/{id}),
+  /// without waiting for it.
+  void _finish() {
+    AuthService.instance.syncDevice(
+      locationPermission: granted.contains(0) ? 'while_in_use' : 'denied',
+      criticalAlertsGranted: granted.contains(1),
+    );
+    goHome(context);
   }
 
   @override
@@ -63,13 +74,13 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AppButton(
             ready ? 'Continue' : 'Allow location to continue',
-            onTap: ready ? () => goHome(context) : null,
+            onTap: ready ? _finish : null,
           ),
           const SizedBox(height: 6),
           AppButton(
             'Set up later',
             tone: ButtonTone.ghost,
-            onTap: () => goHome(context),
+            onTap: _finish,
           ),
         ]),
       ),

@@ -20,6 +20,8 @@ void routeAfterAuth(BuildContext context, AuthResult r, {Role? picked}) {
     NextStep.permissions => const PermissionsScreen(),
     NextStep.home => homeFor(r.user),
   };
+  // Records app version and model on this device's session.
+  AuthService.instance.syncDevice();
   if (picked != null && picked != r.user.role) {
     showToast(context, r.user.isAdvocate ? 'Signed in to your advocate account' : 'Signed in to your client account', icon: LucideIcons.info);
   }

@@ -183,8 +183,19 @@ class AuthService {
       'criticalAlertsGranted': ?criticalAlertsGranted,
       'locationPermission': ?locationPermission,
       if (d['appVersion'] != null) 'appVersion': d['appVersion'],
+      if (d['model'] != null) 'model': d['model'],
       'platform': d['platform'],
     });
+  }
+
+  /// Best-effort device sync; never blocks the UI or throws.
+  Future<void> syncDevice({bool? criticalAlertsGranted, String? locationPermission}) async {
+    if (Session.instance.user == null || tokens.refreshToken == null) return;
+    try {
+      await updateDevice(criticalAlertsGranted: criticalAlertsGranted, locationPermission: locationPermission);
+    } catch (e) {
+      debugPrint('Device sync failed: $e');
+    }
   }
 
   /// Schedules deletion after 30 days and logs out everywhere.
