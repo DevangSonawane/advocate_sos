@@ -21,8 +21,19 @@ class AppField extends StatelessWidget {
     this.controller,
     this.obscure = false,
     this.onChanged,
+    this.error,
+    this.autofillHints,
+    this.textInputAction,
+    this.onSubmitted,
+    this.enabled = true,
   });
 
+  /// Shown under the field in red, with a red outline.
+  final String? error;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final bool enabled;
   final bool obscure;
   final ValueChanged<String>? onChanged;
   final String label;
@@ -44,7 +55,7 @@ class AppField extends StatelessWidget {
         Text(label, style: AppText.label.copyWith(color: AppColors.ink2)),
         const SizedBox(height: 8),
         Container(
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rMd, border: Border.all(color: AppColors.line)),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rMd, border: Border.all(color: error != null ? AppColors.oxblood : AppColors.line)),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             crossAxisAlignment: maxLines > 1 ? CrossAxisAlignment.start : CrossAxisAlignment.center,
@@ -58,6 +69,11 @@ class AppField extends StatelessWidget {
                   keyboardType: keyboard,
                   obscureText: obscure,
                   onChanged: onChanged,
+                  autofillHints: autofillHints,
+                  textInputAction: textInputAction,
+                  onFieldSubmitted: onSubmitted,
+                  enabled: enabled,
+                  autocorrect: !obscure && keyboard != TextInputType.emailAddress,
                   style: mono ? AppText.mono.copyWith(fontSize: 15, color: AppColors.ink) : AppText.bodyStrong.copyWith(fontWeight: FontWeight.w400),
                   decoration: InputDecoration(
                     isDense: true,
@@ -72,7 +88,10 @@ class AppField extends StatelessWidget {
             ],
           ),
         ),
-        if (helper != null) ...[const SizedBox(height: 6), Text(helper!, style: AppText.caption)],
+        if (error != null) ...[
+          const SizedBox(height: 6),
+          Text(error!, style: AppText.caption.copyWith(color: AppColors.oxblood)),
+        ] else if (helper != null) ...[const SizedBox(height: 6), Text(helper!, style: AppText.caption)],
       ],
     );
   }

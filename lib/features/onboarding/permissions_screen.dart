@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../../core/ui.dart';
-import '../advocate/advocate_shell.dart';
+import 'auth_flow.dart';
 
 /// Explains each permission before iOS asks for it. Location sharing is
 /// limited to active SOS sessions and nearby discovery.
@@ -63,13 +63,13 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AppButton(
             ready ? 'Continue' : 'Allow location to continue',
-            onTap: ready ? () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AdvocateShell()), (_) => false) : null,
+            onTap: ready ? () => goHome(context) : null,
           ),
           const SizedBox(height: 6),
           AppButton(
             'Set up later',
             tone: ButtonTone.ghost,
-            onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AdvocateShell()), (_) => false),
+            onTap: () => goHome(context),
           ),
         ]),
       ),

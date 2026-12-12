@@ -1,4 +1,4 @@
-package com.advocatesos.advocate_sos
+package com.advo360.app
 
 import io.flutter.embedding.android.FlutterActivity
 

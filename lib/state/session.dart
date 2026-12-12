@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
+import '../data/api/auth_models.dart';
 
 enum Role { advocate, client }
 
@@ -18,6 +19,16 @@ class Session extends ChangeNotifier {
   bool sosCategoryA = true;
   bool criticalAlerts = true;
   bool shareLocation = true;
+
+  /// The signed-in account, or null when signed out.
+  AppUser? user;
+
+  void setUser(AppUser? u) {
+    user = u;
+    if (u != null) role = u.role;
+    premium = u?.premium ?? false;
+    notifyListeners();
+  }
 
   void setRole(Role r) {
     role = r;

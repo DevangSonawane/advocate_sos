@@ -7,6 +7,7 @@ export 'theme/typography.dart';
 export 'widgets/badges.dart';
 export 'widgets/brand.dart';
 export 'widgets/buttons.dart';
+export 'widgets/glyphs.dart';
 export 'widgets/inputs.dart';
 export 'widgets/live_map.dart';
 export 'widgets/map_view.dart';

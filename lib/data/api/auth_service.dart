@@ -1,0 +1,196 @@
+import 'dart:io';
+
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../state/session.dart';
+import 'api_client.dart';
+import 'api_config.dart';
+import 'api_error.dart';
+import 'auth_models.dart';
+import 'token_store.dart';
+
+/// Everything auth: sign-up, log in, Google, password reset, session restore,
+/// devices and account deletion. Keeps [Session.user] current.
+class AuthService {
+  AuthService._() {
+    api.onSessionEnded = () {
+      Session.instance.setUser(null);
+      onSessionEnded?.call();
+    };
+  }
+
+  /// Set by the app to leave the signed-in screens when the session ends.
+  void Function()? onSessionEnded;
+  static final instance = AuthService._();
+
+  final tokens = TokenStore();
+  late final api = ApiClient(tokens: tokens);
+
+  Map<String, dynamic>? _device;
+
+  /// The `device` object every sign-in call carries (API guide §2).
+  Future<Map<String, dynamic>> device() async {
+    if (_device != null) return _device!;
+    final id = await tokens.deviceId();
+    String? model;
+    String? version;
+    try {
+      final info = DeviceInfoPlugin();
+      if (Platform.isIOS) {
+        final i = await info.iosInfo;
+        model = i.utsname.machine;
+      } else if (Platform.isAndroid) {
+        final a = await info.androidInfo;
+        model = '${a.manufacturer} ${a.model}';
+      }
+      version = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {}
+    return _device = {
+      'deviceId': id,
+      'platform': Platform.isIOS ? 'ios' : 'android',
+      if (model != null) 'model': model.length > 100 ? model.substring(0, 100) : model,
+      'appVersion': ?version,
+    };
+  }
+
+  static String roleName(Role r) => r == Role.advocate ? 'advocate' : 'client';
+
+  Future<AuthResult> _complete(Map<String, dynamic>? j) async {
+    if (j == null || j['accessToken'] == null) throw ApiException('BAD_RESPONSE', 'Something went wrong. Try again.');
+    await tokens.save(access: j['accessToken'] as String, refresh: j['refreshToken'] as String, expiresIn: (j['expiresIn'] as num).toInt());
+    final user = AppUser.fromJson((j['user'] as Map).cast<String, dynamic>());
+    await tokens.saveUser(user);
+    Session.instance.setUser(user);
+    return AuthResult(user: user, isNewUser: j['isNewUser'] == true, next: AuthResult.parseNext(j['next']));
+  }
+
+  /// `phone` is the 10-digit number, no +91.
+  Future<AuthResult> signUp({required String fullName, required String email, required String phone, required String password, required Role role}) async {
+    final j = await api.post('/v1/auth/signup', body: {
+      'fullName': fullName.trim(),
+      'email': email.trim(),
+      'phone': phone,
+      'password': password,
+      'role': roleName(role),
+      'device': await device(),
+    });
+    return _complete(j);
+  }
+
+  /// [identifier] is an email or a 10-digit phone number.
+  Future<AuthResult> logIn({required String identifier, required String password}) async {
+    final j = await api.post('/v1/auth/login', body: {'identifier': identifier.trim(), 'password': password, 'device': await device()});
+    return _complete(j);
+  }
+
+  bool _googleReady = false;
+
+  /// Shows Google's account picker, then signs in with the ID token. Returns
+  /// null if the person closed the picker. A new account needs [role]; the
+  /// server answers `ROLE_REQUIRED` without it.
+  Future<AuthResult?> google({Role? role}) async {
+    if (!ApiConfig.googleConfigured) {
+      throw ApiException('GOOGLE_NOT_CONFIGURED', 'Google sign-in isn\'t set up in this build yet.');
+    }
+    final g = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await g.initialize(
+        serverClientId: ApiConfig.googleServerClientId,
+        clientId: Platform.isIOS && ApiConfig.googleIosClientId.isNotEmpty ? ApiConfig.googleIosClientId : null,
+      );
+      _googleReady = true;
+    }
+    final GoogleSignInAccount account;
+    try {
+      account = await g.authenticate(scopeHint: const ['email', 'profile']);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return null;
+      debugPrint('Google sign-in failed: ${e.code} ${e.description}');
+      throw ApiException('GOOGLE_FAILED', 'Google sign-in didn\'t work. Try again or use email.');
+    }
+    final idToken = account.authentication.idToken;
+    if (idToken == null) throw ApiException('GOOGLE_FAILED', 'Google didn\'t return a sign-in token. Try again.');
+    try {
+      final j = await api.post('/v1/auth/google', body: {'idToken': idToken, 'role': ?(role == null ? null : roleName(role)), 'device': await device()});
+      return await _complete(j);
+    } on ApiException {
+      // Let the next attempt show the account picker again.
+      await g.signOut();
+      rethrow;
+    }
+  }
+
+  /// Step 1 of reset: returns the short-lived reset token.
+  Future<String> forgotPassword(String identifier) async {
+    final j = await api.post('/v1/auth/password/forgot', body: {'identifier': identifier.trim()});
+    return j!['resetToken'] as String;
+  }
+
+  /// Step 2 of reset. Every device is logged out afterwards.
+  Future<void> resetPassword({required String resetToken, required String newPassword}) =>
+      api.post('/v1/auth/password/reset', body: {'resetToken': resetToken, 'newPassword': newPassword});
+
+  /// On launch: is there a session to resume? Returns the cached user if so.
+  /// A network failure keeps the session (the person may be offline); only a
+  /// rejected refresh token ends it.
+  Future<AppUser?> restore() async {
+    await tokens.load();
+    if (tokens.refreshToken == null) return null;
+    final user = await tokens.readUser();
+    if (user == null) {
+      await tokens.clear();
+      return null;
+    }
+    try {
+      await api.refresh();
+    } on ApiException catch (e) {
+      if (!e.isNetwork) return null;
+    }
+    Session.instance.setUser(user);
+    return user;
+  }
+
+  Future<void> logOut() async {
+    final rt = tokens.refreshToken;
+    try {
+      if (rt != null) await api.post('/v1/auth/logout', body: {'refreshToken': rt});
+    } catch (_) {
+      // Logging out locally is what matters; the server session expires anyway.
+    }
+    try {
+      if (_googleReady) await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+    await tokens.clear();
+    Session.instance.setUser(null);
+  }
+
+  Future<List<DeviceSession>> sessions() async {
+    final j = await api.get('/v1/auth/sessions');
+    return [for (final i in (j?['items'] as List? ?? const [])) DeviceSession.fromJson((i as Map).cast<String, dynamic>())];
+  }
+
+  Future<void> endSession(String id) => api.delete('/v1/auth/sessions/$id');
+
+  /// Push token and permission state for this device (call after sign-in and
+  /// whenever they change).
+  Future<void> updateDevice({String? pushToken, bool? criticalAlertsGranted, String? locationPermission}) async {
+    final d = await device();
+    await api.put('/v1/me/devices/${d['deviceId']}', body: {
+      'pushToken': ?pushToken,
+      'criticalAlertsGranted': ?criticalAlertsGranted,
+      'locationPermission': ?locationPermission,
+      if (d['appVersion'] != null) 'appVersion': d['appVersion'],
+      'platform': d['platform'],
+    });
+  }
+
+  /// Schedules deletion after 30 days and logs out everywhere.
+  Future<void> deleteAccount({String? reason}) async {
+    await api.delete('/v1/me', body: {'reason': ?reason});
+    await tokens.clear();
+    Session.instance.setUser(null);
+  }
+}

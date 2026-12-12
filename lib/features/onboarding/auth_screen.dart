@@ -4,11 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/ui.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/auth_service.dart';
 import '../../state/session.dart';
-import '../advocate/advocate_shell.dart';
-import '../client/client_shell.dart';
-import 'email_auth_screen.dart';
-import 'phone_screen.dart';
+import 'auth_flow.dart';
+import 'credentials_screen.dart';
 
 /// Official multicolour Google "G".
 const googleSvg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
@@ -59,37 +59,35 @@ class _AuthScreenState extends State<AuthScreen> {
         (false, false) => 'Find verified advocates near you, any time.',
       };
 
-  Future<void> _provider(String name) async {
+  Future<void> _google() async {
     HapticFeedback.selectionClick();
-    setState(() => busy = name);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() => busy = null);
-    if (login) {
-      _toShell();
-    } else {
-      // A mobile number is still required: SOS alerts fall back to SMS.
-      Session.instance.isLogin = false;
-      showToast(context, 'Signed in with $name · add your mobile for SOS');
-      push(context, const PhoneScreen());
+    setState(() => busy = 'Google');
+    try {
+      // The role only matters for a new account; the server ignores it otherwise.
+      final r = await AuthService.instance.google(role: widget.role);
+      if (!mounted || r == null) return;
+      routeAfterAuth(context, r, picked: widget.role);
+    } on ApiException catch (x) {
+      if (!mounted) return;
+      final msg = switch (x.code) {
+        'ACCOUNT_EXISTS' => 'This Gmail already has a password account. Log in with email or mobile instead.',
+        'SOCIAL_TOKEN_INVALID' => 'Google sign-in couldn\'t be verified. Try again.',
+        _ => x.message,
+      };
+      showToast(context, msg, icon: LucideIcons.circleAlert);
+    } finally {
+      if (mounted) setState(() => busy = null);
     }
   }
 
-  void _toShell() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => advocate ? const AdvocateShell() : const ClientShell()),
-      (_) => false,
-    );
+  void _apple() {
+    HapticFeedback.selectionClick();
+    showToast(context, 'Sign in with Apple is coming soon. Use Google, email or mobile for now.', icon: LucideIcons.info);
   }
 
-  void _phone() {
+  void _credentials() {
     Session.instance.isLogin = login;
-    push(context, const PhoneScreen());
-  }
-
-  void _email() {
-    Session.instance.isLogin = login;
-    push(context, EmailAuthScreen(login: login));
+    push(context, CredentialsScreen(login: login));
   }
 
   @override
@@ -169,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           label: 'Continue with Google',
                           logo: SvgPicture.string(googleSvg, width: 20, height: 20),
                           busy: busy == 'Google',
-                          onTap: busy == null ? () => _provider('Google') : null,
+                          onTap: busy == null ? _google : null,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -180,7 +178,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           logo: SvgPicture.string(appleSvg, width: 18, height: 20),
                           dark: true,
                           busy: busy == 'Apple',
-                          onTap: busy == null ? () => _provider('Apple') : null,
+                          onTap: busy == null ? _apple : null,
                         ),
                       ),
                       const SizedBox(height: 22),
@@ -196,9 +194,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       Reveal(
                         delay: const Duration(milliseconds: 390),
                         child: Row(children: [
-                          Expanded(child: _OptionButton(icon: LucideIcons.smartphone, label: 'Mobile', onTap: _phone)),
+                          Expanded(child: _OptionButton(icon: LucideIcons.smartphone, label: 'Mobile', onTap: _credentials)),
                           const SizedBox(width: 12),
-                          Expanded(child: _OptionButton(icon: LucideIcons.mail, label: 'Email', onTap: _email)),
+                          Expanded(child: _OptionButton(icon: LucideIcons.mail, label: 'Email', onTap: _credentials)),
                         ]),
                       ),
                       const SizedBox(height: 24),

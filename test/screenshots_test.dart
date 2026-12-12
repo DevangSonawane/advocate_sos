@@ -36,6 +36,8 @@ import 'package:advocate_sos/features/onboarding/phone_screen.dart';
 import 'package:advocate_sos/features/onboarding/welcome_screen.dart';
 import 'package:advocate_sos/features/onboarding/auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/email_auth_screen.dart';
+import 'package:advocate_sos/features/onboarding/credentials_screen.dart';
+import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/state/session.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/premium/premium_screen.dart';
@@ -51,7 +53,8 @@ import 'package:advocate_sos/features/sos/sos_settings_screen.dart';
 import 'package:advocate_sos/features/sos/trusted_contacts_screen.dart';
 import 'package:advocate_sos/data/models.dart';
 import 'package:advocate_sos/main.dart';
-import 'package:advocate_sos/core/theme/tokens.dart' show appDark;
+import 'package:advocate_sos/core/theme/tokens.dart' show appDark, AppColors;
+import 'package:advocate_sos/core/widgets/glyphs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -115,6 +118,10 @@ void main() {
         final loader = SvgAssetLoader(a);
         await svg.cache.putIfAbsent(loader.cacheKey(null), () => loader.loadBytes(null));
       }
+      for (final g in Glyph.values) {
+        final loader = SvgStringLoader(g.svg, theme: SvgTheme(currentColor: Color(AppColors.ink.toARGB32())));
+        await svg.cache.putIfAbsent(loader.cacheKey(null), () => loader.loadBytes(null));
+      }
     });
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -156,6 +163,17 @@ void main() {
     '01f_auth_login': (const AuthScreen(role: Role.client, login: true), null),
     '01g_email_signup': (const EmailAuthScreen(login: false), null),
     '01h_email_login': (const EmailAuthScreen(login: true), null),
+    '01j_signup_form': (const CredentialsScreen(login: false), null),
+    '01k_login_form': (const CredentialsScreen(login: true), null),
+    '01l_signup_errors': (
+      const CredentialsScreen(login: false),
+      (WidgetTester t) async {
+        await t.tap(find.text('Create account'));
+        await t.pump(const Duration(milliseconds: 300));
+      },
+    ),
+    '01m_forgot_password': (const ForgotPasswordScreen(), null),
+    '01n_new_password': (const NewPasswordScreen(resetToken: 'x', identifier: '98220 41187'), null),
     '05_enrolment': (const EnrolmentScreen(preset: {VStep.photo, VStep.details}), null),
     '05b_photo_step': (const PhotoStepScreen(), null),
     '05c_photo_captured': (const PhotoStepScreen(captured: true), null),

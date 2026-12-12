@@ -9,7 +9,7 @@ import '../advocate/advocate_shell.dart';
 import '../cases/case_detail_screen.dart';
 import '../cases/cases_screen.dart' show CaseCard, relativeDay;
 import '../chat/chat_screen.dart';
-import '../onboarding/welcome_screen.dart';
+import '../onboarding/auth_flow.dart';
 import '../profile/nearby_screen.dart';
 
 class ClientShell extends StatefulWidget {
@@ -286,12 +286,14 @@ class _ClientAccount extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
               child: Row(children: [
-                const Avatar('Kunal Bhosale', size: 52),
+                Avatar(Session.instance.user?.fullName ?? 'Kunal Bhosale', size: 52),
                 const SizedBox(width: 14),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Kunal Bhosale', style: AppText.title),
-                  Text('+91 98220 41187', style: AppText.caption),
-                ]),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(Session.instance.user?.fullName ?? 'Kunal Bhosale', style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(_contact(Session.instance.user?.phone, Session.instance.user?.email), style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ]),
+                ),
               ]),
             ),
           ),
@@ -318,11 +320,17 @@ class _ClientAccount extends StatelessWidget {
               title: 'Sign out',
               titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
               chevron: false,
-              onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (_) => false),
+              onTap: () => signOut(context),
             ),
           ]),
         ],
       ),
     );
   }
+}
+
+/// `+919822041187` → `+91 98220 41187`; email when there's no phone.
+String _contact(String? phone, String? email) {
+  if (phone != null && phone.length == 13) return '${phone.substring(0, 3)} ${phone.substring(3, 8)} ${phone.substring(8)}';
+  return phone ?? email ?? '+91 98220 41187';
 }

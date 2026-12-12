@@ -38,6 +38,12 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   intl: ^0.20.3
   flutter_svg: ^2.5.1
+  http: ^1.7.0
+  flutter_secure_storage: ^11.2.0
+  uuid: ^4.7.0
+  device_info_plus: ^13.3.0
+  package_info_plus: ^10.2.2
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:

@@ -86,14 +86,14 @@ class HomeScreen extends StatelessWidget {
             child: AppCard(
               padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
               child: ToolGrid(tools: [
-                QuickTool(LucideIcons.fileSearch, 'CNR', () => push(context, const CnrLookupScreen())),
-                QuickTool(LucideIcons.monitor, 'Board', () => push(context, const DisplayBoardScreen())),
-                QuickTool(LucideIcons.bookOpen, 'Bare Acts', () => push(context, const LibraryScreen())),
-                QuickTool(LucideIcons.handshake, 'Proxy', () => push(context, const ProxyScreen())),
-                QuickTool(LucideIcons.mapPin, 'Nearby', () => push(context, const NearbyScreen())),
-                QuickTool(LucideIcons.newspaper, 'Updates', () => push(context, const UpdatesScreen())),
-                QuickTool(LucideIcons.megaphone, 'Broadcast', () => push(context, const BroadcastScreen())),
-                QuickTool(LucideIcons.briefcaseBusiness, 'Careers', () => push(context, const CareersScreen())),
+                QuickTool(Glyph.cnr, 'CNR', () => push(context, const CnrLookupScreen())),
+                QuickTool(Glyph.board, 'Board', () => push(context, const DisplayBoardScreen())),
+                QuickTool(Glyph.acts, 'Bare Acts', () => push(context, const LibraryScreen())),
+                QuickTool(Glyph.proxy, 'Proxy', () => push(context, const ProxyScreen())),
+                QuickTool(Glyph.nearby, 'Nearby', () => push(context, const NearbyScreen())),
+                QuickTool(Glyph.updates, 'Updates', () => push(context, const UpdatesScreen())),
+                QuickTool(Glyph.broadcast, 'Broadcast', () => push(context, const BroadcastScreen())),
+                QuickTool(Glyph.careers, 'Careers', () => push(context, const CareersScreen())),
               ]),
             ),
           ),
@@ -277,7 +277,7 @@ class _NextHearingCard extends StatelessWidget {
 
 class QuickTool {
   const QuickTool(this.icon, this.label, this.onTap, {this.badge});
-  final IconData icon;
+  final Glyph icon;
   /// Small count shown on the icon (e.g. new leads).
   final int? badge;
   final String label;
@@ -306,7 +306,7 @@ class ToolGrid extends StatelessWidget {
                       width: 46,
                       height: 46,
                       decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, border: Border.all(color: AppColors.line), boxShadow: Shadows.soft),
-                      child: Icon(t.icon, size: 19, color: AppColors.ink),
+                      child: GlyphIcon(t.icon, size: 22),
                     ),
                     if (t.badge != null && t.badge! > 0)
                       Positioned(

@@ -44,8 +44,8 @@ class EnrolmentScreen extends StatelessWidget {
       builder: (context, _) {
         final count = p.done.length;
         return OnboardingFrame(
-          step: 3,
-          total: 4,
+          step: 1,
+          total: 2,
           title: 'Verify your\nenrolment',
           subtitle: 'Four quick steps · reviewed within 24 hours',
           bottom: BottomActionBar(

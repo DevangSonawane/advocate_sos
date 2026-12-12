@@ -4,7 +4,7 @@ import '../../data/mock.dart';
 import '../../state/session.dart';
 import '../client/client_shell.dart';
 import '../network/careers_screen.dart' show ResumeScreen;
-import '../onboarding/welcome_screen.dart';
+import '../onboarding/auth_flow.dart';
 import '../premium/premium_screen.dart';
 import '../sos/sos_history_screen.dart';
 import '../sos/sos_settings_screen.dart';
@@ -17,6 +17,9 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = Mock.me;
+    final user = Session.instance.user;
+    final name = user?.fullName ?? me.name;
+    final status = user?.advocateStatus;
     return Scaffold(
       appBar: TopBar(actions: [CircleIconButton(LucideIcons.settings, onTap: () {})]),
       body: ListView(
@@ -25,14 +28,20 @@ class ProfileScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: Column(children: [
-              const Avatar('Meera Kulkarni', size: 88, verified: true, hue: 5),
+              Avatar(name, size: 88, verified: status == null || status == 'verified', hue: 5),
               const SizedBox(height: Space.md),
-              Text(me.name, style: AppText.h2),
+              Text(name, style: AppText.h2),
               const SizedBox(height: 4),
               Text('${me.practice} · ${me.years} yrs', style: AppText.bodySm),
               const SizedBox(height: 10),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Pill('Verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
+                switch (status) {
+                  null || 'verified' => const Pill('Verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
+                  'pending' => const Pill('Verification pending', tone: Tone.amber, icon: LucideIcons.clock),
+                  'rejected' => const Pill('Not verified', tone: Tone.red, icon: LucideIcons.circleAlert),
+                  'suspended' => const Pill('Suspended', tone: Tone.red, icon: LucideIcons.ban),
+                  _ => const Pill('Enrolment not started', tone: Tone.amber, icon: LucideIcons.fileClock),
+                },
                 const SizedBox(width: 6),
                 Pill(me.barAssociation),
               ]),
@@ -134,7 +143,7 @@ class ProfileScreen extends StatelessWidget {
               title: 'Sign out',
               titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood),
               chevron: false,
-              onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (_) => false),
+              onTap: () => signOut(context),
             ),
           ]),
         ],
