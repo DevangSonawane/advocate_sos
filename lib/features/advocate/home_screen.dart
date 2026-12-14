@@ -16,6 +16,9 @@ import '../premium/broadcast_screen.dart';
 import '../profile/nearby_screen.dart';
 import '../profile/notifications_screen.dart';
 import '../profile/profile_screen.dart';
+import '../profile/account_widgets.dart';
+import '../../data/api/me_service.dart';
+import '../../state/session.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onNavigate});
@@ -30,26 +33,42 @@ class HomeScreen extends StatelessWidget {
 
     return SafeArea(
       bottom: false,
-      child: ListView(
+      child: RefreshIndicator(
+        onRefresh: MeService.instance.refreshQuietly,
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: Space.dock),
         children: [
           // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
             child: Row(children: [
-              Pressable(onTap: () => push(context, const ProfileScreen()), child: const Avatar('Meera Kulkarni', size: 44, verified: true, hue: 1)),
+              Pressable(onTap: () => push(context, const ProfileScreen()), child: const MyAvatar(size: 44, fallbackName: 'Meera Kulkarni', hue: 1)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(greeting, style: AppText.caption),
                   const SizedBox(height: 1),
-                  Text('Meera Kulkarni', style: AppText.title),
+                  ListenableBuilder(
+                    listenable: Session.instance,
+                    builder: (_, _) => Text(Session.instance.user?.fullName ?? 'Meera Kulkarni', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.title),
+                  ),
                 ]),
               ),
-              CircleIconButton(LucideIcons.bell, size: 42, badge: true, onTap: () => push(context, const NotificationsScreen())),
+              // Badge from GET /v1/me counts (hidden at 0); the demo keeps its dot.
+              ListenableBuilder(
+                listenable: Session.instance,
+                builder: (_, _) => CircleIconButton(
+                  LucideIcons.bell,
+                  size: 42,
+                  badge: Session.instance.user == null || Session.instance.counts.notifications > 0,
+                  onTap: () => push(context, const NotificationsScreen()),
+                ),
+              ),
             ]),
           ),
           const SizedBox(height: Space.lg),
+          const EnrolmentBanner(),
 
           // Search
           Padding(
@@ -166,6 +185,7 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -299,14 +319,17 @@ class ToolGrid extends StatelessWidget {
               onTap: t.onTap,
               child: Column(children: [
                 SizedBox(
-                  width: 46,
-                  height: 46,
+                  width: 50,
+                  height: 50,
                   child: Stack(clipBehavior: Clip.none, children: [
+                    // White tile with a crisp line icon, centred at its
+                    // own size (unaligned, the icon stretched to the tile).
                     Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, border: Border.all(color: AppColors.line), boxShadow: Shadows.soft),
-                      child: GlyphIcon(t.icon, size: 22),
+                      width: 50,
+                      height: 50,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
+                      child: GlyphIcon(t.icon, size: 24, color: AppColors.navy),
                     ),
                     if (t.badge != null && t.badge! > 0)
                       Positioned(

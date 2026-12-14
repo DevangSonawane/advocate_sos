@@ -1,0 +1,155 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:uuid/uuid.dart';
+
+import 'api_client.dart';
+import 'api_error.dart';
+import 'auth_service.dart';
+
+/// A file chosen by the user, ready to upload. Hash and size are taken from
+/// these exact bytes (after any crop or compression).
+class LocalFile {
+  LocalFile({required this.bytes, required this.name, required this.mime});
+  final Uint8List bytes;
+  final String name;
+  final String mime;
+
+  bool get isPdf => mime == 'application/pdf';
+  bool get isImage => mime.startsWith('image/');
+
+  /// Type from the file name; null when it isn't one the API accepts.
+  static String? mimeFor(String name) => switch (name.split('.').last.toLowerCase()) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'heic' || 'heif' => 'image/heic',
+        'pdf' => 'application/pdf',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        _ => null,
+      };
+}
+
+/// A stored file, from `POST /v1/files/{id}/complete`.
+class StoredFile {
+  const StoredFile({required this.id, required this.purpose, required this.mime, required this.sizeBytes, required this.uploadStatus});
+  final String id;
+  final String purpose;
+  final String mime;
+  final int sizeBytes;
+  final String uploadStatus;
+
+  factory StoredFile.fromJson(Map<String, dynamic> j) => StoredFile(
+        id: '${j['id']}',
+        purpose: '${j['purpose']}',
+        mime: '${j['mime']}',
+        sizeBytes: (j['sizeBytes'] as num).toInt(),
+        uploadStatus: '${j['uploadStatus']}',
+      );
+}
+
+/// What each purpose accepts (API guide §5, "Purposes"). Checked in the app
+/// before step 1 to save a round trip; the server checks again.
+class UploadRule {
+  const UploadRule(this.mimes, this.maxBytes, this.label);
+  final Set<String> mimes;
+  final int maxBytes;
+  final String label;
+}
+
+const _images = {'image/jpeg', 'image/png', 'image/webp', 'image/heic'};
+const _mb = 1024 * 1024;
+
+const uploadRules = <String, UploadRule>{
+  'avatar': UploadRule(_images, 5 * _mb, 'JPEG, PNG, WebP or HEIC'),
+  'verification': UploadRule({'image/jpeg', 'image/png', 'image/heic', 'application/pdf'}, 10 * _mb, 'JPEG, PNG, HEIC or PDF'),
+};
+
+/// Module 2: upload → PUT bytes → complete, with the retry rules from the
+/// API guide (§5, "Retry advice for bad mobile networks").
+class FileService {
+  FileService._();
+  static final instance = FileService._();
+
+  /// Set in tests to use a fake client.
+  ApiClient? apiOverride;
+  ApiClient get api => apiOverride ?? AuthService.instance.api;
+
+  /// Problem with [f] for [purpose], or null if it may be uploaded.
+  static String? check(LocalFile f, String purpose) {
+    final rule = uploadRules[purpose];
+    if (rule == null) return null;
+    if (!rule.mimes.contains(f.mime)) return 'This file type isn\'t allowed here. Use ${rule.label}.';
+    if (f.bytes.length > rule.maxBytes) return 'This file is too large. The limit is ${rule.maxBytes ~/ _mb} MB.';
+    if (f.bytes.isEmpty) return 'This file is empty. Choose another.';
+    return null;
+  }
+
+  /// Uploads [f] and returns the completed file. [onProgress] gets 0…1 while
+  /// the bytes are sent.
+  Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress}) async {
+    final problem = check(f, purpose);
+    if (problem != null) throw ApiException('VALIDATION_FAILED', problem, fields: {'file': problem});
+    final hash = sha256.convert(f.bytes).toString();
+    final body = {'purpose': purpose, 'mime': f.mime, 'sizeBytes': f.bytes.length, 'sha256': hash};
+
+    // A link lasts 10 minutes; if it lapses, start again once with a new key.
+    for (var attempt = 0;; attempt++) {
+      final key = const Uuid().v4();
+      // 1. Ask for a link. Same key on retry → same fileId and link back.
+      final ticket = (await _retry(() => api.post('/v1/files/uploads', body: body, auth: true, headers: {'Idempotency-Key': key})))!;
+      final fileId = '${ticket['fileId']}';
+      final url = '${ticket['uploadUrl']}';
+      final headers = {for (final e in (ticket['headers'] as Map).entries) '${e.key}': '${e.value}'};
+      try {
+        // 2. Send the bytes (safe to repeat until /complete).
+        await _retry(() => api.putBytes(url, headers, f.bytes, onProgress: onProgress), alsoOn: const {'UPLOAD_MISMATCH'});
+        // 3. Confirm (safe to repeat). If the bytes never arrived, send them again.
+        final done = await _retry(() async {
+          try {
+            return await api.post('/v1/files/$fileId/complete', auth: true);
+          } on ApiException catch (e) {
+            if (e.code != 'UPLOAD_NOT_FOUND') rethrow;
+            await api.putBytes(url, headers, f.bytes, onProgress: onProgress);
+            return api.post('/v1/files/$fileId/complete', auth: true);
+          }
+        });
+        return StoredFile.fromJson(done!);
+      } on ApiException catch (e) {
+        if (e.code == 'LINK_INVALID' && attempt == 0) continue;
+        rethrow;
+      }
+    }
+  }
+
+  /// Runs [call] up to 3 times on network trouble (and on [alsoOn] codes),
+  /// waiting a second when the same request is still running on the server.
+  static Future<T> _retry<T>(Future<T> Function() call, {Set<String> alsoOn = const {}}) async {
+    for (var i = 0;; i++) {
+      try {
+        return await call();
+      } on ApiException catch (e) {
+        final again = e.isNetwork || e.code == 'IDEMPOTENCY_IN_PROGRESS' || alsoOn.contains(e.code);
+        if (!again || i >= 2) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: e.code == 'IDEMPOTENCY_IN_PROGRESS' ? 1000 : 600 * (i + 1)));
+      }
+    }
+  }
+
+  final _urls = <String, (String, DateTime)>{};
+
+  /// A short-lived download link (5 min; photos about an hour). Open it with
+  /// a plain GET and no Authorization header.
+  Future<String> url(String fileId) async {
+    final hit = _urls[fileId];
+    if (hit != null && DateTime.now().isBefore(hit.$2.subtract(const Duration(seconds: 30)))) return hit.$1;
+    final j = (await api.get('/v1/files/$fileId/url'))!;
+    final link = '${j['url']}';
+    _urls[fileId] = (link, DateTime.tryParse('${j['expiresAt']}')?.toLocal() ?? DateTime.now().add(const Duration(minutes: 4)));
+    return link;
+  }
+
+  /// 409 `FILE_IN_USE` while the file is still a photo or enrolment document.
+  Future<void> delete(String fileId) => api.delete('/v1/files/$fileId');
+}

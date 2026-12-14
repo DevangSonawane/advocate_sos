@@ -12,6 +12,9 @@ class AppUser {
     this.phoneVerified = false,
     this.advocateStatus,
     this.premium = false,
+    this.avatarUrl,
+    this.languages = const [],
+    this.city,
   });
 
   final String id;
@@ -28,7 +31,18 @@ class AppUser {
   final String? advocateStatus;
   final bool premium;
 
+  /// Profile photo link, valid about an hour. Never stored: take it from the
+  /// latest `GET /v1/me`. Null → show initials.
+  final String? avatarUrl;
+  final List<String> languages;
+  final String? city;
+
   bool get isAdvocate => role == Role.advocate;
+  bool get isVerifiedAdvocate => advocateStatus == 'verified';
+
+  /// Cache key for the photo that survives the hourly link change: the link
+  /// without its `?token=` (a new photo has a new file id in the path).
+  String? get avatarCacheKey => avatarUrl?.split('?').first;
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: '${j['id']}',
@@ -40,6 +54,9 @@ class AppUser {
         phoneVerified: j['phoneVerified'] == true,
         advocateStatus: j['advocateStatus'] as String?,
         premium: j['premium'] == true,
+        avatarUrl: j['avatarUrl'] as String?,
+        languages: [for (final l in (j['languages'] as List? ?? const [])) '$l'],
+        city: j['city'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +69,9 @@ class AppUser {
         'phoneVerified': phoneVerified,
         'advocateStatus': advocateStatus,
         'premium': premium,
+        // avatarUrl expires within the hour, so it isn't cached.
+        'languages': languages,
+        'city': city,
       };
 }
 

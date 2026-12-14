@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -104,11 +105,20 @@ class ChipRow extends StatelessWidget {
 
 /// Monogram avatar with optional verified seal.
 class Avatar extends StatelessWidget {
-  const Avatar(this.name, {super.key, this.size = 44, this.verified = false, this.hue});
+  const Avatar(this.name, {super.key, this.size = 44, this.verified = false, this.hue, this.photoUrl, this.photoCacheKey, this.photo});
   final String name;
   final double size;
   final bool verified;
   final int? hue;
+
+  /// Profile photo link; initials show while it loads or if it fails.
+  final String? photoUrl;
+
+  /// Stable cache key for [photoUrl] (the link without its expiring token).
+  final String? photoCacheKey;
+
+  /// A local photo (e.g. just picked), shown instead of [photoUrl].
+  final ImageProvider? photo;
 
   static const _palette = [
     (Color(0xFFE8E2D6), Color(0xFF5B4A2E)),
@@ -139,9 +149,11 @@ class Avatar extends StatelessWidget {
             width: size,
             height: size,
             alignment: Alignment.center,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            child: Text(initials,
-                style: AppText.serifTitle.copyWith(fontSize: size * 0.38, color: fg, height: 1, fontWeight: FontWeight.w500, letterSpacing: 0)),
+            child: _photo(
+              Text(initials, style: AppText.serifTitle.copyWith(fontSize: size * 0.38, color: fg, height: 1, fontWeight: FontWeight.w500, letterSpacing: 0)),
+            ),
           ),
           if (verified)
             Positioned(
@@ -155,6 +167,23 @@ class Avatar extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+extension on Avatar {
+  Widget _photo(Widget initials) {
+    if (photo != null) return Image(image: photo!, width: size, height: size, fit: BoxFit.cover);
+    if (photoUrl == null) return initials;
+    return CachedNetworkImage(
+      imageUrl: photoUrl!,
+      cacheKey: photoCacheKey,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 150),
+      placeholder: (_, _) => Center(child: initials),
+      errorWidget: (_, _, _) => Center(child: initials),
     );
   }
 }

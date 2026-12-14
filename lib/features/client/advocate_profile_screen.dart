@@ -24,9 +24,8 @@ class AdvocateProfileScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(a.practice, style: AppText.bodySm),
                 const SizedBox(height: 8),
-                Row(children: [
+                Wrap(spacing: 6, runSpacing: 6, children: [
                   const Pill('Bar Council verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
-                  const SizedBox(width: 6),
                   if (a.available) const Pill('Available', tone: Tone.green, dot: true),
                 ]),
               ]),

@@ -98,7 +98,7 @@ class ArticleScreen extends StatelessWidget {
           Row(children: [
             const Avatar('Advo360 Desk', size: 32, hue: 1),
             const SizedBox(width: 10),
-            Text('${u.source} · ${u.date} · ${u.readMins} min read', style: AppText.caption),
+            Expanded(child: Text('${u.source} · ${u.date} · ${u.readMins} min read', style: AppText.caption)),
           ]),
           const SizedBox(height: Space.lg),
           const Divider(),

@@ -57,7 +57,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
                 ]),
               ),
               const SizedBox(width: 14),
-              Text(formatted, style: AppText.serifNumeral(32, w: FontWeight.w400)),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatted, style: AppText.serifNumeral(32, w: FontWeight.w400)))),
               const SizedBox(width: 3),
               if (!valid) const Caret(height: 28),
               const Spacer(),

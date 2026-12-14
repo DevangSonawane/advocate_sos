@@ -10,20 +10,22 @@ import 'api_client.dart';
 import 'api_config.dart';
 import 'api_error.dart';
 import 'auth_models.dart';
+import 'me_service.dart';
 import 'token_store.dart';
 
 /// Everything auth: sign-up, log in, Google, password reset, session restore,
 /// devices and account deletion. Keeps [Session.user] current.
 class AuthService {
   AuthService._() {
-    api.onSessionEnded = () {
+    api.onSessionEnded = (message) {
       Session.instance.setUser(null);
-      onSessionEnded?.call();
+      onSessionEnded?.call(message);
     };
   }
 
   /// Set by the app to leave the signed-in screens when the session ends.
-  void Function()? onSessionEnded;
+  /// [message] is the server's reason (e.g. suspended), if any.
+  void Function(String? message)? onSessionEnded;
   static final instance = AuthService._();
 
   final tokens = TokenStore();
@@ -144,12 +146,19 @@ class AuthService {
       await tokens.clear();
       return null;
     }
+    Session.instance.setUser(user);
     try {
       await api.refresh();
+      // Fresh status, photo link and badges (Module 1).
+      return (await MeService.instance.fetch()).user;
     } on ApiException catch (e) {
-      if (!e.isNetwork) return null;
+      // Offline or a server hiccup: keep the cached account. Only a
+      // rejected session (401) or a suspended account (403) ends it.
+      if (e.status == 401 || e.code == 'ACCOUNT_SUSPENDED') {
+        Session.instance.setUser(null);
+        return null;
+      }
     }
-    Session.instance.setUser(user);
     return user;
   }
 

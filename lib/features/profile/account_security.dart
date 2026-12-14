@@ -46,11 +46,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
       context,
       title: 'Sign out ${_name(d)}?',
       subtitle: 'It will need to log in again. SOS alerts stop reaching that device.',
-      child: Column(children: [
-        AppButton('Sign out device', tone: ButtonTone.danger, onTap: () => Navigator.of(context).pop(true)),
-        const SizedBox(height: 6),
-        AppButton('Cancel', tone: ButtonTone.ghost, onTap: () => Navigator.of(context).pop(false)),
-      ]),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+        child: Column(children: [
+          AppButton('Sign out device', tone: ButtonTone.danger, onTap: () => Navigator.of(context).pop(true)),
+          const SizedBox(height: 6),
+          AppButton('Cancel', tone: ButtonTone.ghost, onTap: () => Navigator.of(context).pop(false)),
+        ]),
+      ),
     );
     if (ok != true || !mounted) return;
     try {

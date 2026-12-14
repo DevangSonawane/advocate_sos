@@ -1,60 +1,166 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
+import '../../core/media/pick_file.dart';
 import '../../core/ui.dart';
-import '../advocate/advocate_shell.dart';
-import '../profile/digital_id_card.dart';
+import '../../data/api/advocate_service.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/file_service.dart';
+import '../../data/api/me_service.dart';
+import '../../state/session.dart';
+import '../profile/digital_id_screen.dart';
+import 'auth_flow.dart';
 import 'onboarding_widgets.dart';
 import 'permissions_screen.dart';
 
-/// Progress through the verification checklist, shared by the hub and the
-/// four focused step screens.
-class VerificationProgress extends ChangeNotifier {
-  VerificationProgress._();
-  static final instance = VerificationProgress._();
+export '../../data/api/advocate_service.dart' show VStep, Verification;
 
-  final done = <VStep>{};
-  void complete(VStep s) {
-    done.add(s);
+/// The advocate's enrolment, shared by the hub, the four step screens and
+/// the status screen. Every step PUT answers with the whole object.
+class EnrolmentController extends ChangeNotifier {
+  EnrolmentController._();
+  static final instance = EnrolmentController._();
+
+  Verification? v;
+  ApiException? error;
+  bool loading = false;
+
+  Future<void> load() async {
+    loading = true;
+    error = null;
     notifyListeners();
+    try {
+      v = await AdvocateService.instance.verification();
+    } on ApiException catch (e) {
+      error = e;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
   }
 
-  bool get allDone => done.length == VStep.values.length;
+  void set(Verification next) {
+    v = next;
+    error = null;
+    notifyListeners();
+  }
 }
 
-enum VStep { photo, details, certificate, idCard }
+/// Shows an API error: under a field when it names one, else as a toast.
+void showApiError(BuildContext context, Object e) {
+  final msg = e is ApiException ? e.message : 'Something went wrong. Try again.';
+  showToast(context, msg, icon: LucideIcons.circleAlert);
+}
+
+String _fmt(DateTime t) => DateFormat('d MMM y, h:mm a').format(t);
+
+const _stepMeta = {
+  VStep.photo: (LucideIcons.scanFace, 'Profile photo', 'A clear photo of your face'),
+  VStep.details: (LucideIcons.landmark, 'Bar Council details', 'Name, enrolment number, court'),
+  VStep.certificate: (LucideIcons.scrollText, 'Enrolment certificate', 'Photo or PDF'),
+  VStep.idCard: (LucideIcons.idCard, 'Bar Council ID card', 'Front and back'),
+};
+
+Widget _stepScreen(VStep s, {required bool readOnly}) => switch (s) {
+      VStep.photo => PhotoStepScreen(readOnly: readOnly),
+      VStep.details => DetailsStepScreen(readOnly: readOnly),
+      VStep.certificate => DocumentStepScreen(step: VStep.certificate, readOnly: readOnly),
+      VStep.idCard => DocumentStepScreen(step: VStep.idCard, readOnly: readOnly),
+    };
 
 // ─────────────────────────────────────────────────────────────────────────
 // Hub: "Verify your enrolment" checklist
 // ─────────────────────────────────────────────────────────────────────────
 
-class EnrolmentScreen extends StatelessWidget {
-  const EnrolmentScreen({super.key, this.preset = const {}});
+class EnrolmentScreen extends StatefulWidget {
+  const EnrolmentScreen({super.key, this.initial});
 
-  /// Steps shown as already complete (for demos and screenshots).
-  final Set<VStep> preset;
+  /// Shown without calling the API (screenshots).
+  final Verification? initial;
+
+  @override
+  State<EnrolmentScreen> createState() => _EnrolmentScreenState();
+}
+
+class _EnrolmentScreenState extends State<EnrolmentScreen> {
+  final c = EnrolmentController.instance;
+  bool submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial != null) {
+      c.v = widget.initial;
+    } else if (Session.instance.user != null) {
+      c.load();
+    }
+  }
+
+  Future<void> _submit() async {
+    setState(() => submitting = true);
+    try {
+      final v = await AdvocateService.instance.submit();
+      c.set(v);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const VerificationStatusScreen()));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showApiError(context, e);
+      // Open what needs fixing.
+      final missing = [for (final m in (e.details?['missingSteps'] as List? ?? const [])) ?VStep.parse(m)];
+      final VStep? open = switch (e.code) {
+        'VERIFICATION_INCOMPLETE' => missing.firstOrNull,
+        'ENROLMENT_NUMBER_IN_USE' || 'ENROLMENT_NUMBER_INVALID' => VStep.details,
+        _ => e.fields.containsKey('primaryCourtId') ? VStep.details : null,
+      };
+      if (open != null) push(context, _stepScreen(open, readOnly: false));
+      if (e.code == 'VERIFICATION_PENDING' || e.code == 'ALREADY_VERIFIED') c.load();
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final p = VerificationProgress.instance;
-    p.done.addAll(preset);
     return ListenableBuilder(
-      listenable: p,
+      listenable: c,
       builder: (context, _) {
-        final count = p.done.length;
+        final v = c.v;
+        final editable = v?.editable ?? true;
+        final count = v?.completedSteps ?? 0;
+        final Widget action;
+        if (v == null) {
+          action = AppButton(c.loading ? 'Loading…' : 'Try again', onTap: c.loading ? null : c.load);
+        } else if (!editable) {
+          action = AppButton(v.status == 'verified' ? 'View Digital ID' : 'View status', onTap: () => push(context, v.status == 'verified' ? const DigitalIdScreen() : const VerificationStatusScreen()));
+        } else {
+          action = AppButton(
+            submitting ? 'Submitting…' : (v.allDone ? (v.status == 'rejected' ? 'Resubmit for review' : 'Submit for review') : '$count of ${v.totalSteps} complete'),
+            onTap: v.allDone && !submitting ? _submit : null,
+          );
+        }
         return OnboardingFrame(
           step: 1,
           total: 2,
           title: 'Verify your\nenrolment',
-          subtitle: 'Four quick steps · reviewed within 24 hours',
+          subtitle: 'Four steps, any order · reviewed within 24 hours',
           bottom: BottomActionBar(
-            child: AppButton(
-              p.allDone ? 'Submit for review' : '$count of 4 complete',
-              onTap: p.allDone ? () => push(context, const VerificationStatusScreen()) : null,
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              action,
+              if (editable && widget.initial == null) ...[
+                const SizedBox(height: 4),
+                AppButton('Finish later', tone: ButtonTone.ghost, onTap: () => goHome(context)),
+              ],
+            ]),
           ),
           child: Column(children: [
+            if (c.error != null && v == null)
+              Padding(padding: const EdgeInsets.only(bottom: Space.md), child: NoteBox(c.error!.message, icon: LucideIcons.circleAlert, tone: AppColors.oxblood)),
+            if (v != null) _StatusNote(v),
             for (final (i, s) in VStep.values.indexed)
               Reveal(
                 delay: Duration(milliseconds: 160 + i * 60),
@@ -63,13 +169,9 @@ class EnrolmentScreen extends StatelessWidget {
                   child: _StepCard(
                     index: i + 1,
                     step: s,
-                    done: p.done.contains(s),
-                    onTap: () => push(context, switch (s) {
-                      VStep.photo => const PhotoStepScreen(),
-                      VStep.details => const DetailsStepScreen(),
-                      VStep.certificate => const DocumentStepScreen(step: VStep.certificate),
-                      VStep.idCard => const DocumentStepScreen(step: VStep.idCard),
-                    }),
+                    done: v?.done.contains(s) ?? false,
+                    fix: v?.fieldsToFix.contains(s) ?? false,
+                    onTap: v == null ? null : () => push(context, _stepScreen(s, readOnly: !editable)),
                   ),
                 ),
               ),
@@ -79,7 +181,7 @@ class EnrolmentScreen extends StatelessWidget {
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Icon(LucideIcons.lock, size: 13, color: AppColors.ink3),
                 const SizedBox(width: 6),
-                Text('Seen only by verification admins', style: AppText.caption),
+                Flexible(child: Text('Encrypted · seen only by reviewers', textAlign: TextAlign.center, style: AppText.caption)),
               ]),
             ),
           ]),
@@ -89,40 +191,54 @@ class EnrolmentScreen extends StatelessWidget {
   }
 }
 
-const _stepMeta = {
-  VStep.photo: (LucideIcons.scanFace, 'Profile photo', 'A clear photo for your ID'),
-  VStep.details: (LucideIcons.landmark, 'Bar Council details', 'Name, roll number, court'),
-  VStep.certificate: (LucideIcons.scrollText, 'Enrolment certificate', 'Scan or upload a PDF'),
-  VStep.idCard: (LucideIcons.idCard, 'Bar Council ID card', 'Front and back'),
-};
+/// Rejection reason, or the read-only notice while under review.
+class _StatusNote extends StatelessWidget {
+  const _StatusNote(this.v);
+  final Verification v;
+  @override
+  Widget build(BuildContext context) {
+    final (String? text, Color tone, IconData icon) = switch (v.status) {
+      'rejected' => ('Changes needed: ${v.rejectReason ?? 'see the steps marked below.'}', AppColors.oxblood, LucideIcons.circleAlert),
+      'pending' => ('Submitted ${v.submittedAt == null ? '' : 'on ${_fmt(v.submittedAt!)} '}and under review. You can\'t edit it now.', AppColors.ink2, LucideIcons.clock),
+      'verified' => ('Your enrolment is verified.', AppColors.green, LucideIcons.badgeCheck),
+      'suspended' => ('Your advocate access is suspended. Contact support.', AppColors.oxblood, LucideIcons.ban),
+      _ => (null, AppColors.ink2, LucideIcons.info),
+    };
+    if (text == null) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(bottom: Space.md), child: NoteBox(text, icon: icon, tone: tone));
+  }
+}
 
 class _StepCard extends StatelessWidget {
-  const _StepCard({required this.index, required this.step, required this.done, required this.onTap});
+  const _StepCard({required this.index, required this.step, required this.done, required this.onTap, this.fix = false});
   final int index;
   final VStep step;
   final bool done;
-  final VoidCallback onTap;
+  final bool fix;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final (icon, title, sub) = _stepMeta[step]!;
+    final color = fix ? AppColors.oxblood : (done ? AppColors.green : AppColors.ink);
     return AppCard(
       onTap: onTap,
+      borderColor: fix ? AppColors.oxblood.withValues(alpha: 0.5) : null,
       padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
       child: Row(children: [
         AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           width: 46,
           height: 46,
-          decoration: BoxDecoration(color: done ? AppColors.greenSoft : AppColors.surfaceSunk, shape: BoxShape.circle),
-          child: Icon(done ? LucideIcons.check : icon, size: 20, color: done ? AppColors.green : AppColors.ink),
+          decoration: BoxDecoration(color: fix ? AppColors.oxblood.withValues(alpha: 0.1) : (done ? AppColors.greenSoft : AppColors.surfaceSunk), shape: BoxShape.circle),
+          child: Icon(fix ? LucideIcons.pencil : (done ? LucideIcons.check : icon), size: 20, color: color),
         ),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: AppText.titleSm),
             const SizedBox(height: 3),
-            Text(done ? 'Done' : sub, style: AppText.caption.copyWith(color: done ? AppColors.green : AppColors.ink3)),
+            Text(fix ? 'Needs changes' : (done ? 'Done' : sub), style: AppText.caption.copyWith(color: fix || done ? color : AppColors.ink3)),
           ]),
         ),
         Text('0$index', style: AppText.caption.copyWith(color: AppColors.ink4, fontFeatures: const [FontFeature.tabularFigures()])),
@@ -170,20 +286,31 @@ class _StepFrame extends StatelessWidget {
   }
 }
 
+/// "Uploading 40%" / "Saving…" label for a busy button.
+String _busyLabel(double? progress) => progress == null ? 'Saving…' : (progress >= 1 ? 'Saving…' : 'Uploading ${(progress * 100).round()}%');
+
 // ─────────────────────────────────────────────────────────────────────────
 // Step 1 — photo
 // ─────────────────────────────────────────────────────────────────────────
 
 class PhotoStepScreen extends StatefulWidget {
-  const PhotoStepScreen({super.key, this.captured = false});
-  final bool captured;
+  const PhotoStepScreen({super.key, this.readOnly = false, this.picked});
+  final bool readOnly;
+
+  /// Preselected photo (screenshots).
+  final LocalFile? picked;
   @override
   State<PhotoStepScreen> createState() => _PhotoStepScreenState();
 }
 
 class _PhotoStepScreenState extends State<PhotoStepScreen> with SingleTickerProviderStateMixin {
-  late bool captured = widget.captured;
+  late LocalFile? picked = widget.picked;
   late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+  bool busy = false;
+  double? progress;
+  String? error;
+
+  String? get savedId => EnrolmentController.instance.v?.photoFileId;
 
   @override
   void dispose() {
@@ -191,73 +318,646 @@ class _PhotoStepScreenState extends State<PhotoStepScreen> with SingleTickerProv
     super.dispose();
   }
 
+  Future<void> _pick(PickSource src) async {
+    final f = await pickLocalFile(context, src, frontCamera: true);
+    if (f == null || !mounted) return;
+    setState(() {
+      picked = f;
+      error = FileService.check(f, 'verification');
+    });
+    if (f.isImage) HapticFeedback.lightImpact();
+  }
+
+  Future<void> _save() async {
+    final f = picked!;
+    setState(() {
+      busy = true;
+      progress = 0;
+      error = null;
+    });
+    try {
+      final stored = await FileService.instance.upload(f, 'verification', onProgress: (p) => mounted ? setState(() => progress = p) : null);
+      setState(() => progress = null);
+      final v = await AdvocateService.instance.savePhoto(stored.id);
+      EnrolmentController.instance.set(v);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final field = e.fields['fileId'] ?? e.fields['file'] ?? e.fields['mime'] ?? e.fields['sizeBytes'];
+      setState(() => error = field);
+      if (field == null) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasPhoto = picked != null || savedId != null;
+    final Widget actions;
+    if (widget.readOnly) {
+      actions = AppButton('Done', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop());
+    } else if (picked != null) {
+      actions = Row(children: [
+        Expanded(child: AppButton('Retake', tone: ButtonTone.secondary, onTap: busy ? null : () => _pick(PickSource.camera))),
+        const SizedBox(width: 10),
+        Expanded(child: AppButton(busy ? _busyLabel(progress) : 'Use photo', onTap: busy || error != null ? null : _save)),
+      ]);
+    } else {
+      actions = Column(mainAxisSize: MainAxisSize.min, children: [
+        AppButton(savedId != null ? 'Take a new photo' : 'Take photo', icon: LucideIcons.camera, onTap: () => _pick(PickSource.camera)),
+        const SizedBox(height: 6),
+        AppButton('Choose from library', tone: ButtonTone.ghost, onTap: () => _pick(PickSource.library)),
+      ]);
+    }
     return _StepFrame(
       title: 'Profile photo',
-      subtitle: 'Face the camera in good light',
-      actions: captured
-          ? Row(children: [
-              Expanded(child: AppButton('Retake', tone: ButtonTone.secondary, onTap: () => setState(() => captured = false))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AppButton('Use photo', onTap: () {
-                  VerificationProgress.instance.complete(VStep.photo);
-                  Navigator.of(context).pop();
-                }),
-              ),
-            ])
-          : AppButton('Take photo', icon: LucideIcons.camera, onTap: () {
-              HapticFeedback.mediumImpact();
-              setState(() => captured = true);
-            }),
+      subtitle: 'Face the camera in good light. A reviewer checks it against your ID.',
+      actions: actions,
       child: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(
-            width: 250,
-            height: 250,
-            child: Stack(alignment: Alignment.center, children: [
-              AnimatedBuilder(
-                animation: _spin,
-                builder: (_, _) => Transform.rotate(
-                  angle: _spin.value * 2 * math.pi,
-                  child: CustomPaint(size: const Size.square(250), painter: _DashedRing(color: captured ? AppColors.green : AppColors.ink4)),
-                ),
-              ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 350),
-                transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
-                child: captured
-                    ? const Avatar('Meera Kulkarni', key: ValueKey('a'), size: 214, hue: 1)
-                    : Container(
-                        key: const ValueKey('b'),
-                        width: 214,
-                        height: 214,
-                        decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, boxShadow: Shadows.soft),
-                        child: const Icon(LucideIcons.scanFace, size: 72, color: AppColors.ink4),
-                      ),
-              ),
-              if (captured)
-                Positioned(
-                  bottom: 14,
-                  right: 22,
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(color: AppColors.green, shape: BoxShape.circle, border: Border.all(color: AppColors.paper, width: 3)),
-                    child: const Icon(LucideIcons.check, size: 20, color: Colors.white),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 250,
+              height: 250,
+              child: Stack(alignment: Alignment.center, children: [
+                AnimatedBuilder(
+                  animation: _spin,
+                  builder: (_, _) => Transform.rotate(
+                    angle: _spin.value * 2 * math.pi,
+                    child: CustomPaint(size: const Size.square(250), painter: _DashedRing(color: hasPhoto ? AppColors.green : AppColors.ink4)),
                   ),
                 ),
+                ClipOval(
+                  child: SizedBox(
+                    width: 214,
+                    height: 214,
+                    child: picked != null
+                        ? LocalFilePreview(picked!)
+                        : savedId != null
+                            ? RemoteFilePreview(savedId!, label: 'Saved photo')
+                            : const ColoredBox(color: AppColors.surface, child: Icon(LucideIcons.scanFace, size: 72, color: AppColors.ink4)),
+                  ),
+                ),
+                if (hasPhoto && error == null)
+                  Positioned(
+                    bottom: 14,
+                    right: 22,
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: AppColors.green, shape: BoxShape.circle, border: Border.all(color: AppColors.paper, width: 3)),
+                      child: const Icon(LucideIcons.check, size: 20, color: Colors.white),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: Space.lg),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: Text(error!, textAlign: TextAlign.center, style: AppText.caption.copyWith(color: AppColors.oxblood)),
+              )
+            else
+              const Wrap(spacing: 8, children: [
+                Pill('Good light', icon: LucideIcons.sun),
+                Pill('Face centred', icon: LucideIcons.scan),
+                Pill('No sunglasses', icon: LucideIcons.glasses),
+              ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Step 2 — Bar Council details
+// ─────────────────────────────────────────────────────────────────────────
+
+class DetailsStepScreen extends StatefulWidget {
+  const DetailsStepScreen({super.key, this.readOnly = false});
+  final bool readOnly;
+  @override
+  State<DetailsStepScreen> createState() => _DetailsStepScreenState();
+}
+
+class _DetailsStepScreenState extends State<DetailsStepScreen> {
+  final d = EnrolmentController.instance.v?.details ?? const VerificationDetails();
+  late final roll = TextEditingController(text: d.rollName ?? Session.instance.user?.fullName ?? '');
+  late final enrolment = TextEditingController(text: d.enrolmentNo ?? '');
+  late final bar = TextEditingController(text: d.barAssociation ?? '');
+  late String? council = d.stateBarCouncil;
+  late String? courtId = d.primaryCourtId;
+  late String? courtName = courtId == null ? null : AdvocateService.instance.courtNames[courtId];
+  late final areas = {...d.practiceAreas};
+  Map<String, String> errors = {};
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The verification object only has the court id: look its name up.
+    if (courtId != null && courtName == null) {
+      AdvocateService.instance.courts(limit: 100).then((_) {
+        if (mounted) setState(() => courtName = AdvocateService.instance.courtNames[courtId]);
+      }, onError: (_) {});
+    }
+  }
+
+  @override
+  void dispose() {
+    roll.dispose();
+    enrolment.dispose();
+    bar.dispose();
+    super.dispose();
+  }
+
+  Map<String, String> _validate() {
+    final e = <String, String>{};
+    final r = roll.text.trim();
+    if (r.length < 2 || r.length > 100) e['rollName'] = 'Enter your name exactly as on the Bar Council roll.';
+    if (council == null) e['stateBarCouncil'] = 'Choose your State Bar Council.';
+    if (!enrolmentNoValid(enrolment.text)) e['enrolmentNo'] = 'Use the format CODE/NUMBER/YEAR, e.g. MAH/2318/2014.';
+    if (courtId == null) e['primaryCourtId'] = 'Pick a court from the list.';
+    final b = bar.text.trim();
+    if (b.length < 2 || b.length > 150) e['barAssociation'] = 'Enter your Bar Association.';
+    if (areas.isEmpty) e['practiceAreas'] = 'Pick at least one practice area.';
+    return e;
+  }
+
+  Future<void> _save() async {
+    final e = _validate();
+    setState(() => errors = e);
+    if (e.isNotEmpty) return;
+    setState(() => busy = true);
+    try {
+      final v = await AdvocateService.instance.saveDetails(
+        rollName: roll.text,
+        stateBarCouncil: council!,
+        enrolmentNo: enrolment.text,
+        primaryCourtId: courtId!,
+        barAssociation: bar.text,
+        practiceAreas: [for (final k in practiceAreas.keys) if (areas.contains(k)) k],
+      );
+      EnrolmentController.instance.set(v);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final f = {...e.fields};
+      if (e.code == 'ENROLMENT_NUMBER_IN_USE') f['enrolmentNo'] = e.message;
+      setState(() => errors = {for (final x in f.entries) x.key.split('.').first: x.value});
+      if (f.isEmpty) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _pickCouncil() async {
+    final code = await showAppSheet<String>(
+      context,
+      title: 'State Bar Council',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: Space.md),
+          child: GroupedList(children: [
+            for (final e in stateBarCouncils.entries)
+              ListRow(
+                title: e.value,
+                trailing: e.key == council ? const Icon(LucideIcons.check, size: 18, color: AppColors.navy) : null,
+                chevron: false,
+                onTap: () => Navigator.of(context).pop(e.key),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (code != null) setState(() => council = code);
+  }
+
+  Future<void> _pickCourt() async {
+    final court = await push<Court>(context, CourtPickerScreen(selectedId: courtId), fullscreen: true);
+    if (court != null) {
+      setState(() {
+        courtId = court.id;
+        courtName = court.name;
+        errors.remove('primaryCourtId');
+      });
+    }
+  }
+
+  Widget _error(String key) => errors[key] == null
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.only(top: 6), child: Text(errors[key]!, style: AppText.caption.copyWith(color: AppColors.oxblood)));
+
+  @override
+  Widget build(BuildContext context) {
+    final ro = widget.readOnly;
+    final cleaned = normaliseEnrolmentNo(enrolment.text);
+    final valid = enrolmentNoValid(enrolment.text);
+    return Scaffold(
+      appBar: const TopBar(title: 'Bar Council details'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.xl),
+        children: [
+          AppField(label: 'Full name as on the roll', controller: roll, enabled: !ro, error: errors['rollName'], textInputAction: TextInputAction.next),
+          const SizedBox(height: Space.md),
+          SelectField(label: 'State Bar Council', value: council == null ? 'Choose' : stateBarCouncils[council] ?? council!, leading: LucideIcons.landmark, onTap: ro ? null : _pickCouncil),
+          _error('stateBarCouncil'),
+          const SizedBox(height: Space.md),
+          AppField(
+            label: 'Enrolment number',
+            controller: enrolment,
+            hint: 'MAH/2318/2014',
+            mono: true,
+            enabled: !ro,
+            error: errors['enrolmentNo'],
+            onChanged: (_) => setState(() => errors.remove('enrolmentNo')),
+            helper: 'As on your certificate: CODE/NUMBER/YEAR',
+          ),
+          if (valid && errors['enrolmentNo'] == null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Pill('Saved as $cleaned', tone: Tone.green, icon: LucideIcons.circleCheck),
+            ),
+          ],
+          const SizedBox(height: Space.xl),
+          SelectField(label: 'Primary court', value: courtName ?? (courtId == null ? 'Choose a court' : 'Saved court'), leading: LucideIcons.gavel, onTap: ro ? null : _pickCourt),
+          _error('primaryCourtId'),
+          const SizedBox(height: Space.md),
+          AppField(label: 'Bar Association', controller: bar, hint: 'e.g. Pune Bar Association', enabled: !ro, error: errors['barAssociation']),
+          const SizedBox(height: Space.xl),
+          Text('Practice areas', style: AppText.label.copyWith(color: AppColors.ink2)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in practiceAreas.entries)
+              ChoiceChipX(
+                e.value,
+                selected: areas.contains(e.key),
+                onTap: ro ? null : () => setState(() => areas.contains(e.key) ? areas.remove(e.key) : areas.add(e.key)),
+              ),
+          ]),
+          _error('practiceAreas'),
+        ],
+      ),
+      bottomNavigationBar: BottomActionBar(
+        child: ro ? AppButton('Done', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop()) : AppButton(busy ? 'Saving…' : 'Save details', onTap: busy ? null : _save),
+      ),
+    );
+  }
+}
+
+/// Searchable list of active courts (`GET /v1/courts`), A→Z, paged.
+class CourtPickerScreen extends StatefulWidget {
+  const CourtPickerScreen({super.key, this.selectedId});
+  final String? selectedId;
+  @override
+  State<CourtPickerScreen> createState() => _CourtPickerScreenState();
+}
+
+class _CourtPickerScreenState extends State<CourtPickerScreen> {
+  final q = TextEditingController();
+  final scroll = ScrollController();
+  final items = <Court>[];
+  String? cursor;
+  bool loading = false;
+  bool more = true;
+  ApiException? error;
+  Timer? _debounce;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+    scroll.addListener(() {
+      if (scroll.position.extentAfter < 300 && more && !loading) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    q.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _onQuery(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () => _load(reset: true));
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    final seq = ++_seq; // answers to older searches are dropped
+    setState(() {
+      loading = true;
+      error = null;
+      if (reset) {
+        items.clear();
+        cursor = null;
+        more = true;
+      }
+    });
+    try {
+      final (page, next) = await AdvocateService.instance.courts(q: q.text, cursor: reset ? null : cursor);
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        items.addAll(page);
+        cursor = next;
+        more = next != null;
+      });
+    } on ApiException catch (e) {
+      if (mounted && seq == _seq) setState(() => error = e);
+    } finally {
+      if (mounted && seq == _seq) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const TopBar(title: 'Primary court'),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm),
+          child: AppField(label: 'Search', controller: q, hint: 'Court, district or state', onChanged: _onQuery, prefix: const Icon(LucideIcons.search, size: 18, color: AppColors.ink3)),
+        ),
+        Expanded(
+          child: ListView.separated(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xl),
+            itemCount: items.length + 1,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, i) {
+              if (i == items.length) {
+                if (error != null) return Padding(padding: const EdgeInsets.all(Space.md), child: NoteBox(error!.message, icon: LucideIcons.circleAlert));
+                if (loading) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))));
+                if (items.isEmpty) return Padding(padding: const EdgeInsets.all(Space.lg), child: Text('No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm));
+                return const SizedBox(height: Space.md);
+              }
+              final c = items[i];
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.name, style: AppText.titleSm),
+                subtitle: c.place.isEmpty ? null : Text(c.place, style: AppText.caption),
+                trailing: c.id == widget.selectedId ? const Icon(LucideIcons.check, color: AppColors.green, size: 18) : null,
+                onTap: () => Navigator.of(context).pop(c),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Steps 3 & 4 — certificate and ID card
+// ─────────────────────────────────────────────────────────────────────────
+
+class DocumentStepScreen extends StatefulWidget {
+  const DocumentStepScreen({super.key, required this.step, this.readOnly = false});
+  final VStep step;
+  final bool readOnly;
+  @override
+  State<DocumentStepScreen> createState() => _DocumentStepScreenState();
+}
+
+class _DocumentStepScreenState extends State<DocumentStepScreen> {
+  bool get cert => widget.step == VStep.certificate;
+  Verification? get v => EnrolmentController.instance.v;
+
+  // Slot 0: certificate or ID front; slot 1: ID back.
+  final picked = <int, LocalFile>{};
+  final errors = <int, String>{};
+  bool busy = false;
+  double? progress;
+
+  String? saved(int slot) => cert ? v?.certificateFileId : (slot == 0 ? v?.idFrontFileId : v?.idBackFileId);
+  bool has(int slot) => picked[slot] != null || saved(slot) != null;
+  int get slots => cert ? 1 : 2;
+  bool get changed => picked.isNotEmpty;
+  bool get ready => [for (var i = 0; i < slots; i++) has(i)].every((x) => x) && errors.isEmpty;
+
+  Future<void> _pick(int slot) async {
+    final label = cert ? 'Enrolment certificate' : (slot == 0 ? 'ID card · front' : 'ID card · back');
+    final f = await pickFileSheet(context, title: label, allowPdf: true);
+    if (f == null || !mounted) return;
+    setState(() {
+      picked[slot] = f;
+      final problem = FileService.check(f, 'verification');
+      problem == null ? errors.remove(slot) : errors[slot] = problem;
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      busy = true;
+      progress = 0;
+    });
+    try {
+      final ids = <int, String>{};
+      for (var i = 0; i < slots; i++) {
+        final f = picked[i];
+        if (f == null) {
+          ids[i] = saved(i)!;
+          continue;
+        }
+        final stored = await FileService.instance.upload(f, 'verification', onProgress: (p) => mounted ? setState(() => progress = (i + p) / slots) : null);
+        ids[i] = stored.id;
+        picked.remove(i); // uploaded: a retry won't send it twice
+      }
+      setState(() => progress = null);
+      final next = cert ? await AdvocateService.instance.saveCertificate(ids[0]!) : await AdvocateService.instance.saveIdCard(frontFileId: ids[0]!, backFileId: ids[1]!);
+      EnrolmentController.instance.set(next);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final f = e.fields;
+      setState(() {
+        if (f['backFileId'] != null) errors[1] = f['backFileId']!;
+        if (f['frontFileId'] != null || f['fileId'] != null) errors[0] = (f['frontFileId'] ?? f['fileId'])!;
+        if (f['file'] != null || f['mime'] != null || f['sizeBytes'] != null) errors[0] = (f['file'] ?? f['mime'] ?? f['sizeBytes'])!;
+      });
+      if (f.isEmpty) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _slot(int slot, String label) {
+    final f = picked[slot];
+    final id = saved(slot);
+    final err = errors[slot];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: AppText.label.copyWith(color: AppColors.ink2)),
+      const SizedBox(height: 8),
+      Pressable(
+        onTap: widget.readOnly || busy ? null : () => _pick(slot),
+        scale: 0.99,
+        child: AspectRatio(
+          aspectRatio: cert ? 0.78 : 1.58,
+          child: Stack(fit: StackFit.expand, children: [
+            CustomPaint(painter: _Brackets(color: err != null ? AppColors.oxblood : (f != null || id != null ? AppColors.green : AppColors.ink))),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: f != null
+                    ? LocalFilePreview(f, fit: BoxFit.contain)
+                    : id != null
+                        ? RemoteFilePreview(id, fit: BoxFit.contain, label: 'Saved document')
+                        : ColoredBox(
+                            color: AppColors.surfaceSunk,
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Icon(cert ? LucideIcons.scrollText : LucideIcons.idCard, size: 34, color: AppColors.ink4),
+                              const SizedBox(height: 10),
+                              Text(widget.readOnly ? 'Not added' : 'Tap to add a photo or PDF', style: AppText.caption),
+                            ]),
+                          ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+      if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err, style: AppText.caption.copyWith(color: AppColors.oxblood))),
+      if (err == null && (f != null || id != null) && !widget.readOnly)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(f != null ? 'Tap to choose another' : 'Saved · tap to replace', style: AppText.caption)),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget actions = widget.readOnly
+        ? AppButton('Done', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop())
+        : AppButton(busy ? _busyLabel(progress) : (cert ? 'Save certificate' : 'Save ID card'), onTap: busy || !ready || !changed ? null : _save);
+    return _StepFrame(
+      title: cert ? 'Enrolment certificate' : 'Bar Council ID',
+      subtitle: cert ? 'A clear photo of the whole page, or a PDF · up to 10 MB' : 'Front and back as two separate photos or PDFs',
+      actions: actions,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(34, Space.lg, 34, Space.lg),
+        children: [
+          if (cert)
+            _slot(0, 'Certificate')
+          else ...[
+            _slot(0, 'Front'),
+            const SizedBox(height: Space.lg),
+            _slot(1, 'Back'),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Status: under review / changes needed / verified
+// ─────────────────────────────────────────────────────────────────────────
+
+class VerificationStatusScreen extends StatefulWidget {
+  const VerificationStatusScreen({super.key, this.initial});
+
+  /// Shown without calling the API (screenshots).
+  final Verification? initial;
+  @override
+  State<VerificationStatusScreen> createState() => _VerificationStatusScreenState();
+}
+
+class _VerificationStatusScreenState extends State<VerificationStatusScreen> {
+  final c = EnrolmentController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial != null) {
+      c.v = widget.initial;
+    } else if (Session.instance.user != null) {
+      _refresh();
+    }
+  }
+
+  Future<void> _refresh() async {
+    await c.load();
+    // Keep GET /v1/me in step so banners everywhere update too.
+    if (c.v != null && Session.instance.user?.advocateStatus != c.v!.status) {
+      await MeService.instance.refreshQuietly();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final v = c.v;
+        final status = v?.status ?? 'pending';
+        final (title, body) = switch (status) {
+          'verified' => ('You\'re verified', 'Your Digital Advocate ID is ready.'),
+          'rejected' => ('Changes needed', v?.rejectReason ?? 'The review asked for changes.'),
+          'suspended' => ('Access suspended', 'Your advocate access is suspended. Contact support.'),
+          'not_started' => ('Not submitted yet', 'Finish the four steps and submit for review.'),
+          _ => ('Under review', 'Usually within 24 hours. Check back here; we\'ll also show it on Home.'),
+        };
+        // First timeline item not reached yet is "in progress" while under review.
+        final timeline = v?.timeline ?? const <TimelineItem>[];
+        final current = status == 'pending' ? timeline.indexWhere((t) => t.at == null) : -1;
+        return Scaffold(
+          body: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(Space.gutter, pad.top + 56, Space.gutter, Space.xl),
+              children: [
+                const Center(child: Reveal(offset: 0, duration: Duration(milliseconds: 900), child: _ReviewBadge())),
+                const SizedBox(height: Space.xl),
+                Reveal(delay: const Duration(milliseconds: 200), child: Text(title, textAlign: TextAlign.center, style: AppText.serifTitle)),
+                const SizedBox(height: 8),
+                Reveal(delay: const Duration(milliseconds: 260), child: Text(body, textAlign: TextAlign.center, style: AppText.body.copyWith(color: status == 'rejected' ? AppColors.oxblood : AppColors.ink3))),
+                if (v?.lastDecisionAt != null) ...[
+                  const SizedBox(height: 6),
+                  Text('Reviewed on ${DateFormat('d MMM y').format(v!.lastDecisionAt!)}', textAlign: TextAlign.center, style: AppText.caption),
+                ],
+                const SizedBox(height: 36),
+                if (c.loading && v == null) const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))),
+                if (c.error != null && v == null) NoteBox(c.error!.message, icon: LucideIcons.circleAlert),
+                if (timeline.isNotEmpty)
+                  Reveal(
+                    delay: const Duration(milliseconds: 340),
+                    child: AppCard(
+                      padding: const EdgeInsets.fromLTRB(18, 20, 18, 6),
+                      child: Column(children: [
+                        for (final (i, t) in timeline.indexed)
+                          _Step(t.label, at: t.at, state: t.at != null ? 2 : (i == current ? 1 : 0), last: i == timeline.length - 1),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: BottomActionBar(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              switch (status) {
+                'verified' => AppButton('See your Digital ID', trailingIcon: LucideIcons.arrowRight, onTap: () => push(context, const VerifiedScreen())),
+                'rejected' || 'not_started' => AppButton('Fix and resubmit', onTap: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const EnrolmentScreen()))),
+                _ => AppButton(c.loading ? 'Checking…' : 'Refresh status', icon: LucideIcons.refreshCw, tone: ButtonTone.secondary, onTap: c.loading ? null : _refresh),
+              },
+              const SizedBox(height: 6),
+              AppButton('Go to Home', tone: ButtonTone.ghost, onTap: () => goHome(context)),
             ]),
           ),
-          const SizedBox(height: Space.xl),
-          const Wrap(spacing: 8, children: [
-            Pill('Good light', icon: LucideIcons.sun),
-            Pill('Face centred', icon: LucideIcons.scan),
-            Pill('No glasses', icon: LucideIcons.glasses),
-          ]),
-        ]),
-      ),
+        );
+      },
     );
   }
 }
@@ -284,233 +984,6 @@ class _DashedRing extends CustomPainter {
   bool shouldRepaint(covariant _DashedRing old) => old.color != color;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// Step 2 — Bar Council details
-// ─────────────────────────────────────────────────────────────────────────
-
-class DetailsStepScreen extends StatelessWidget {
-  const DetailsStepScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const TopBar(title: 'Bar Council details'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.xl),
-        children: [
-          const AppField(label: 'Full name as on the roll', initial: 'Meera Prakash Kulkarni'),
-          const SizedBox(height: Space.md),
-          const SelectField(label: 'State Bar Council', value: 'Maharashtra & Goa', leading: LucideIcons.landmark),
-          const SizedBox(height: Space.md),
-          const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 3, child: AppField(label: 'Enrolment number', initial: 'MAH/2318/2014', mono: true)),
-            SizedBox(width: Space.sm),
-            Expanded(flex: 2, child: SelectField(label: 'Year', value: '2014')),
-          ]),
-          const SizedBox(height: 10),
-          const Align(alignment: Alignment.centerLeft, child: Pill('Valid roll number', tone: Tone.green, icon: LucideIcons.circleCheck)),
-          const SizedBox(height: Space.xl),
-          const SelectField(label: 'Primary court', value: 'District & Sessions Court, Pune'),
-          const SizedBox(height: Space.md),
-          const SelectField(label: 'Bar Association', value: 'Pune Bar Association'),
-          const SizedBox(height: Space.xl),
-          Text('Practice areas', style: AppText.label.copyWith(color: AppColors.ink2)),
-          const SizedBox(height: 10),
-          const _AreaPicker(),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(
-        child: AppButton('Save details', onTap: () {
-          VerificationProgress.instance.complete(VStep.details);
-          Navigator.of(context).pop();
-        }),
-      ),
-    );
-  }
-}
-
-class _AreaPicker extends StatefulWidget {
-  const _AreaPicker();
-  @override
-  State<_AreaPicker> createState() => _AreaPickerState();
-}
-
-class _AreaPickerState extends State<_AreaPicker> {
-  final all = ['Criminal', 'Civil', 'Property', 'Family', 'Consumer', 'Labour', 'Tax', 'Writs'];
-  final on = {'Criminal', 'Civil', 'Property'};
-  @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final a in all)
-          ChoiceChipX(a, selected: on.contains(a), onTap: () => setState(() => on.contains(a) ? on.remove(a) : on.add(a))),
-      ]);
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// Steps 3 & 4 — document scan
-// ─────────────────────────────────────────────────────────────────────────
-
-/// Kept for older call sites: opens the certificate step.
-class DocumentsScreen extends StatelessWidget {
-  const DocumentsScreen({super.key});
-  @override
-  Widget build(BuildContext context) => const DocumentStepScreen(step: VStep.certificate);
-}
-
-class DocumentStepScreen extends StatefulWidget {
-  const DocumentStepScreen({super.key, required this.step, this.captured = false});
-  final VStep step;
-  final bool captured;
-  @override
-  State<DocumentStepScreen> createState() => _DocumentStepScreenState();
-}
-
-class _DocumentStepScreenState extends State<DocumentStepScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _scan = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
-  late bool captured = widget.captured;
-  bool scanning = false;
-
-  @override
-  void dispose() {
-    _scan.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run() async {
-    setState(() => scanning = true);
-    await _scan.forward(from: 0);
-    if (!mounted) return;
-    HapticFeedback.lightImpact();
-    setState(() {
-      scanning = false;
-      captured = true;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cert = widget.step == VStep.certificate;
-    return _StepFrame(
-      title: cert ? 'Enrolment certificate' : 'Bar Council ID',
-      subtitle: cert ? 'Fit the whole page inside the frame' : 'Front side first, then the back',
-      actions: captured
-          ? Row(children: [
-              Expanded(child: AppButton('Rescan', tone: ButtonTone.secondary, onTap: () => setState(() => captured = false))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AppButton('Use scan', onTap: () {
-                  VerificationProgress.instance.complete(widget.step);
-                  Navigator.of(context).pop();
-                }),
-              ),
-            ])
-          : Column(mainAxisSize: MainAxisSize.min, children: [
-              AppButton(scanning ? 'Scanning…' : 'Scan document', icon: LucideIcons.scanLine, onTap: scanning ? null : _run),
-              const SizedBox(height: 6),
-              AppButton('Upload a PDF instead', tone: ButtonTone.ghost, onTap: scanning ? null : _run),
-            ]),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 34),
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: cert ? 0.74 : 1.55,
-            child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
-              CustomPaint(painter: _Brackets(color: captured ? AppColors.green : AppColors.ink)),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
-                  child: captured || scanning
-                      ? _DocPreview(key: const ValueKey('doc'), cert: cert)
-                      : Container(
-                          key: const ValueKey('empty'),
-                          decoration: BoxDecoration(color: AppColors.surfaceSunk, borderRadius: BorderRadius.circular(14)),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(cert ? LucideIcons.scrollText : LucideIcons.idCard, size: 36, color: AppColors.ink4),
-                            const SizedBox(height: 10),
-                            Text(cert ? 'Certificate' : 'ID card', style: AppText.caption),
-                          ]),
-                        ),
-                ),
-              ),
-              if (scanning)
-                AnimatedBuilder(
-                  animation: _scan,
-                  builder: (_, _) => Align(
-                    alignment: Alignment(0, -1 + 2 * Curves.easeInOut.transform(_scan.value)),
-                    child: Container(
-                      height: 3,
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.navy,
-                        borderRadius: BorderRadius.circular(2),
-                        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.45), blurRadius: 14)],
-                      ),
-                    ),
-                  ),
-                ),
-              if (captured)
-                const Positioned(
-                  bottom: -40,
-                  left: 0,
-                  right: 0,
-                  child: Center(child: Pill('Clear and readable', tone: Tone.green, icon: LucideIcons.circleCheck)),
-                ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DocPreview extends StatelessWidget {
-  const _DocPreview({super.key, required this.cert});
-  final bool cert;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.all(cert ? 22 : 16),
-      decoration: BoxDecoration(color: cert ? const Color(0xFFFBF8F1) : AppColors.navy, borderRadius: BorderRadius.circular(12), boxShadow: Shadows.soft),
-      child: cert
-          ? Column(children: [
-              Opacity(opacity: 0.55, child: Image.asset('assets/images/scales.png', width: 38, color: AppColors.brass, colorBlendMode: BlendMode.srcIn)),
-              const SizedBox(height: 10),
-              Text('BAR COUNCIL OF MAHARASHTRA & GOA', textAlign: TextAlign.center, style: AppText.overline.copyWith(fontSize: 8.5, color: AppColors.ink2)),
-              const SizedBox(height: 6),
-              Text('Certificate of Enrolment', style: AppText.serifTitle.copyWith(fontSize: 16)),
-              const SizedBox(height: 14),
-              for (final w in [1.0, 0.86, 0.94, 0.7, 0.9, 0.6])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: FractionallySizedBox(widthFactor: w, child: Container(height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)))),
-                ),
-              const Spacer(),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('MAH/2318/2014', style: AppText.mono.copyWith(fontSize: 9)),
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.oxblood.withValues(alpha: 0.5), width: 1.5)),
-                ),
-              ]),
-            ])
-          : Row(children: [
-              const Avatar('Meera Kulkarni', size: 54, hue: 1),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('BAR COUNCIL · ID', style: AppText.overline.copyWith(fontSize: 8.5, color: Colors.white54)),
-                  const SizedBox(height: 4),
-                  Text('Meera P. Kulkarni', style: AppText.titleSm.copyWith(color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text('MAH/2318/2014', style: AppText.mono.copyWith(fontSize: 10, color: Colors.white70)),
-                ]),
-              ),
-            ]),
-    );
-  }
-}
 
 /// Four corner brackets, like a camera document guide.
 class _Brackets extends CustomPainter {
@@ -539,57 +1012,6 @@ class _Brackets extends CustomPainter {
   bool shouldRepaint(covariant _Brackets old) => old.color != color;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// Under review
-// ─────────────────────────────────────────────────────────────────────────
-
-class VerificationStatusScreen extends StatelessWidget {
-  const VerificationStatusScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
-    return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(Space.gutter, pad.top + 56, Space.gutter, Space.xl),
-        children: [
-          const Center(child: Reveal(offset: 0, duration: Duration(milliseconds: 900), child: _ReviewBadge())),
-          const SizedBox(height: Space.xl),
-          Reveal(delay: const Duration(milliseconds: 200), child: Text('Under review', textAlign: TextAlign.center, style: AppText.serifTitle)),
-          const SizedBox(height: 8),
-          Reveal(
-            delay: const Duration(milliseconds: 260),
-            child: Text('Usually within 24 hours.\nWe\'ll notify you by SMS.', textAlign: TextAlign.center, style: AppText.body.copyWith(color: AppColors.ink3)),
-          ),
-          const SizedBox(height: 36),
-          Reveal(
-            delay: const Duration(milliseconds: 340),
-            child: AppCard(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 6),
-              child: const Column(children: [
-                _Step('Mobile verified', state: 2),
-                _Step('Documents submitted', state: 2),
-                _Step('Checked against the roll', state: 1),
-                _Step('Digital ID issued', state: 0, last: true),
-              ]),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AppButton('Simulate approval', onTap: () => push(context, const VerifiedScreen())),
-          const SizedBox(height: 6),
-          AppButton(
-            'Explore while you wait',
-            tone: ButtonTone.ghost,
-            onTap: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AdvocateShell()), (_) => false),
-          ),
-        ]),
-      ),
-    );
-  }
-}
 
 /// Scales on navy cloth inside a slowly orbiting arc.
 class _ReviewBadge extends StatefulWidget {
@@ -664,8 +1086,9 @@ class _Arc extends CustomPainter {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.title, {required this.state, this.last = false});
+  const _Step(this.title, {required this.state, this.last = false, this.at});
   final String title;
+  final DateTime? at;
   final int state; // 0 pending, 1 current, 2 done
   final bool last;
 
@@ -693,6 +1116,7 @@ class _Step extends StatelessWidget {
                 child: Text(title, style: AppText.titleSm.copyWith(color: state == 0 ? AppColors.ink3 : AppColors.ink, fontWeight: state == 0 ? FontWeight.w500 : FontWeight.w600)),
               ),
               if (state == 1) Text('In progress', style: AppText.caption.copyWith(color: AppColors.brass, fontWeight: FontWeight.w600)),
+              if (state == 2 && at != null) Text(DateFormat('d MMM, h:mm a').format(at!), style: AppText.caption),
             ]),
           ),
         ),
@@ -722,23 +1146,32 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
       );
 }
 
+
 // ─────────────────────────────────────────────────────────────────────────
 // Approved — ID reveal
 // ─────────────────────────────────────────────────────────────────────────
 
 class VerifiedScreen extends StatefulWidget {
-  const VerifiedScreen({super.key});
+  const VerifiedScreen({super.key, this.demo});
+
+  /// Card shown without calling the API (screenshots).
+  final DigitalIdData? demo;
   @override
   State<VerifiedScreen> createState() => _VerifiedScreenState();
 }
 
 class _VerifiedScreenState extends State<VerifiedScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..forward();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+  late Future<DigitalIdData> _card = widget.demo != null ? Future.value(widget.demo) : DigitalIdData.load();
 
   @override
   void initState() {
     super.initState();
-    HapticFeedback.mediumImpact();
+    _card.then((_) {
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      _c.forward();
+    }, onError: (_) {});
   }
 
   @override
@@ -765,20 +1198,38 @@ class _VerifiedScreenState extends State<VerifiedScreen> with SingleTickerProvid
           ),
           const SizedBox(height: Space.lg),
           Expanded(
-            child: AnimatedBuilder(
-              animation: card,
-              builder: (_, child) => Opacity(
-                opacity: card.value.clamp(0, 1),
-                child: Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.0012)
-                    ..translateByDouble(0, 60 * (1 - card.value), 0, 1)
-                    ..rotateX(0.5 * (1 - card.value)),
-                  child: child,
-                ),
-              ),
-              child: const Center(child: Padding(padding: EdgeInsets.symmetric(horizontal: 26), child: DigitalIdCard())),
+            child: FutureBuilder<DigitalIdData>(
+              future: _card,
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      NoteBox(digitalIdErrorText(snap.error), icon: LucideIcons.info),
+                      const SizedBox(height: Space.md),
+                      AppButton('Try again', tone: ButtonTone.secondary, expand: false, onTap: () => setState(() {
+                        _card = DigitalIdData.load();
+                        _card.then((_) => _c.forward(), onError: (_) {});
+                      })),
+                    ]),
+                  );
+                }
+                if (!snap.hasData) return const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)));
+                return AnimatedBuilder(
+                  animation: card,
+                  builder: (_, child) => Opacity(
+                    opacity: card.value.clamp(0, 1),
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.0012)
+                        ..translateByDouble(0, 60 * (1 - card.value), 0, 1)
+                        ..rotateX(0.5 * (1 - card.value)),
+                      child: child,
+                    ),
+                  ),
+                  child: Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 26), child: DigitalIdCard(data: snap.data!))),
+                );
+              },
             ),
           ),
           const SizedBox(height: Space.md),

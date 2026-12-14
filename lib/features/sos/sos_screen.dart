@@ -62,8 +62,8 @@ class _SosScreenState extends State<SosScreen> {
           left: Space.gutter,
           right: Space.gutter,
           child: Row(children: [
-            const _LiveCount(),
-            const Spacer(),
+            const Flexible(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: _LiveCount()))),
+            const SizedBox(width: 8),
             CircleIconButton(LucideIcons.history, size: 42, onTap: () => push(context, const SosHistoryScreen())),
             const SizedBox(width: 8),
             CircleIconButton(LucideIcons.settings2, size: 42, onTap: () => push(context, const SosSettingsScreen())),
@@ -223,7 +223,7 @@ class _IncomingCapsule extends StatelessWidget {
         onTap: onTap,
         scale: 0.985,
         child: Container(
-          height: 52,
+          constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.fromLTRB(7, 7, 14, 7),
           decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999), boxShadow: Shadows.lifted),
           child: Row(children: [
@@ -237,7 +237,7 @@ class _IncomingCapsule extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text('Adv. Harshad Jadhav', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.ink)),
-                Text('Needs help · 1.2 km · 2 min ago', style: AppText.caption.copyWith(fontSize: 11)),
+                Text('Needs help · 1.2 km · 2 min ago', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(fontSize: 11)),
               ]),
             ),
             Container(

@@ -118,9 +118,9 @@ class _PermissionCard extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
+            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(title, style: AppText.titleSm),
-              if (required) ...[const SizedBox(width: 8), const Pill('Needed for SOS', tone: Tone.red)],
+              if (required) const Pill('Needed for SOS', tone: Tone.red),
             ]),
             const SizedBox(height: 4),
             Text(body, style: AppText.bodySm),

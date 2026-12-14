@@ -56,7 +56,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
               padding: EdgeInsets.zero,
               mainAxisSpacing: Space.sm,
               crossAxisSpacing: Space.sm,
-              childAspectRatio: 1.9,
+              childAspectRatio: 1.55,
               children: [
                 for (final f in folders)
                   AppCard(
@@ -65,8 +65,8 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Icon(f.$1, size: 18, color: AppColors.navy),
                       const Spacer(),
-                      Text(f.$2, style: AppText.titleSm),
-                      Text('${f.$3} files', style: AppText.caption),
+                      Text(f.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
+                      Text('${f.$3} files', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
                     ]),
                   ),
               ],

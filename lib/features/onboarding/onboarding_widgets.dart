@@ -67,10 +67,17 @@ class OnboardingFrame extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xl),
                     children: [header, const SizedBox(height: Space.xl), child],
                   )
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, const SizedBox(height: Space.xl), Expanded(child: child)]),
-                  ),
+                // Fills the space on normal phones; scrolls instead of
+                // overflowing on short ones (e.g. 320×640 with the keypad).
+                : CustomScrollView(slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, const SizedBox(height: Space.xl), Expanded(child: child)]),
+                      ),
+                    ),
+                  ]),
           ),
           ?bottom,
         ],

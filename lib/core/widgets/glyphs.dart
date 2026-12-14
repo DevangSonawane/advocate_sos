@@ -3,9 +3,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/tokens.dart';
 
-/// Advo360's own line icons for quick actions: 24-unit grid, 1.6 rounded
-/// strokes, and a soft tint (14% of the ink) on one part of each for depth.
-/// Single colour; they take the ink colour, so they follow dark mode.
+/// Advo360's own line icons for quick actions: 24-unit grid, 1.5 rounded
+/// strokes, outline only. Single colour, so they follow dark mode.
 enum Glyph {
   addEntry(_addEntry),
   leads(_leads),
@@ -26,7 +25,7 @@ enum Glyph {
   final String body;
 
   String get svg => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">$body</svg>';
+      'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">$body</svg>';
 }
 
 class GlyphIcon extends StatelessWidget {
@@ -45,7 +44,9 @@ class GlyphIcon extends StatelessWidget {
       );
 }
 
-const _tint = 'fill="currentColor" fill-opacity=".14" stroke="none"';
+// Tint shapes are kept in the drawings but not painted: a plain outline
+// reads cleaner on the tinted tile.
+const _tint = 'fill="none" stroke="none"';
 const _dot = 'fill="currentColor" stroke="none"';
 
 const _addEntry = '''

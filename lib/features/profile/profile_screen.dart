@@ -10,26 +10,49 @@ import '../premium/premium_screen.dart';
 import '../sos/sos_history_screen.dart';
 import '../sos/sos_settings_screen.dart';
 import '../sos/trusted_contacts_screen.dart';
-import 'digital_id_card.dart';
+import 'account_widgets.dart';
+import 'digital_id_screen.dart';
+import 'edit_profile_screen.dart';
+import '../../data/api/me_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    MeService.instance.refreshQuietly();
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Session.instance, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final me = Mock.me;
     final user = Session.instance.user;
     final name = user?.fullName ?? me.name;
     final status = user?.advocateStatus;
+    final advocate = user == null || user.isAdvocate;
+    final languages = user == null ? me.languages : user.languages;
+    final city = user == null ? me.city : user.city;
     return Scaffold(
-      appBar: TopBar(actions: [CircleIconButton(LucideIcons.settings, onTap: () {})]),
-      body: ListView(
+      appBar: TopBar(actions: [CircleIconButton(LucideIcons.pencil, onTap: () => push(context, const EditProfileScreen()))]),
+      body: RefreshIndicator(
+        onRefresh: () => user == null ? Future<void>.value() : MeService.instance.fetch().then((_) {}, onError: (e) {
+          if (context.mounted) showToast(context, 'Couldn\'t refresh. Check your connection.', icon: LucideIcons.circleAlert);
+        }),
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: Column(children: [
-              Avatar(name, size: 88, verified: status == null || status == 'verified', hue: 5),
+              Pressable(onTap: () => push(context, const EditProfileScreen()), child: const MyAvatar(size: 88, hue: 5)),
               const SizedBox(height: Space.md),
               Text(name, style: AppText.h2),
               const SizedBox(height: 4),
@@ -49,6 +72,7 @@ class ProfileScreen extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: Space.lg),
+          const EnrolmentBanner(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
@@ -62,8 +86,8 @@ class ProfileScreen extends StatelessWidget {
               ]),
             ),
           ),
-          const SizedBox(height: Space.sm),
-          Padding(
+          if (advocate) const SizedBox(height: Space.sm),
+          if (advocate) Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
               color: AppColors.navyDeep,
@@ -75,7 +99,10 @@ class ProfileScreen extends StatelessWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Digital Advocate ID', style: AppText.titleSm.copyWith(color: Colors.white)),
-                    Text(me.enrolment, style: AppText.mono.copyWith(color: Colors.white60, fontSize: 12)),
+                    Text(
+                      user == null ? me.enrolment : (user.isVerifiedAdvocate ? 'Tap to show your card and QR code' : 'Issued once you\'re verified'),
+                      style: (user == null ? AppText.mono : AppText.caption).copyWith(color: Colors.white60, fontSize: 12),
+                    ),
                   ]),
                 ),
                 const Icon(LucideIcons.chevronRight, color: Colors.white54, size: 18),
@@ -113,8 +140,8 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: Space.sm),
                 const Divider(),
                 KeyValue('Court', me.court),
-                KeyValue('Chamber', me.city),
-                KeyValue('Languages', me.languages.join(', ')),
+                KeyValue('City', city ?? 'Add your city'),
+                KeyValue('Languages', languages.isEmpty ? 'Add languages' : languages.join(', ')),
               ]),
             ),
           ),
@@ -156,6 +183,7 @@ class ProfileScreen extends StatelessWidget {
           ]),
         ],
       ),
+      ),
     );
   }
 }
@@ -172,30 +200,4 @@ class _Stat extends StatelessWidget {
           Text(l, style: AppText.caption),
         ]),
       );
-}
-
-class DigitalIdScreen extends StatelessWidget {
-  const DigitalIdScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const TopBar(title: 'Digital Advocate ID'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(36, Space.md, 36, Space.xxl),
-        children: [
-          const DigitalIdCard(),
-          const SizedBox(height: Space.lg),
-          Text('Anyone can scan the code to confirm your enrolment status on Advo360.', textAlign: TextAlign.center, style: AppText.bodySm),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(
-        border: false,
-        child: Row(children: [
-          Expanded(child: AppButton('Add to Wallet', tone: ButtonTone.dark, icon: LucideIcons.wallet, onTap: () {})),
-          const SizedBox(width: Space.sm),
-          Expanded(child: AppButton('Share', tone: ButtonTone.secondary, icon: LucideIcons.share, onTap: () {})),
-        ]),
-      ),
-    );
-  }
 }

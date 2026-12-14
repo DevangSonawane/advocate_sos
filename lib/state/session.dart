@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 import '../data/api/auth_models.dart';
+import '../data/api/me_service.dart';
 
 enum Role { advocate, client }
 
@@ -23,11 +24,25 @@ class Session extends ChangeNotifier {
   /// The signed-in account, or null when signed out.
   AppUser? user;
 
+  /// Badge counts and storage from the latest `GET /v1/me`.
+  MeCounts counts = const MeCounts();
+  MeStorage storage = const MeStorage();
+
   void setUser(AppUser? u) {
     user = u;
     if (u != null) role = u.role;
     premium = u?.premium ?? false;
+    if (u == null) {
+      counts = const MeCounts();
+      storage = const MeStorage();
+    }
     notifyListeners();
+  }
+
+  void setMe(Me me) {
+    counts = me.counts;
+    storage = me.storage;
+    setUser(me.user);
   }
 
   void setRole(Role r) {

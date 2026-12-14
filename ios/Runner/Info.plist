@@ -81,5 +81,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Advo360 uses the camera to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Advo360 lets you choose your profile photo and enrolment documents from your library.</string>
 </dict>
 </plist>

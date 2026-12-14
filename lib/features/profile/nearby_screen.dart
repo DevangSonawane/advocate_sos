@@ -76,14 +76,14 @@ class AdvocateTile extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.name, style: AppText.titleSm),
+              Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
               const SizedBox(height: 2),
-              Text('${a.practice} · ${a.years} yrs', style: AppText.caption),
+              Text('${a.practice} · ${a.years} yrs', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
               const SizedBox(height: 6),
               Row(children: [
                 const Icon(LucideIcons.mapPin, size: 12, color: AppColors.ink3),
                 const SizedBox(width: 4),
-                Text('${a.distanceKm} km · ${a.city}', style: AppText.caption),
+                Flexible(child: Text('${a.distanceKm} km · ${a.city}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption)),
               ]),
             ]),
           ),

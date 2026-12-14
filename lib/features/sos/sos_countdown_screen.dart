@@ -86,9 +86,9 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
           left: Space.gutter,
           right: Space.gutter,
           child: Row(children: [
-            _TopPill(icon: LucideIcons.siren, text: widget.categoryA ? 'Category A · Immediate' : 'Category B · Can wait', red: true),
+            Flexible(child: _TopPill(icon: LucideIcons.siren, text: widget.categoryA ? 'Category A · Immediate' : 'Category B · Can wait', red: true)),
             const Spacer(),
-            const _TopPill(icon: LucideIcons.navigation, text: 'Shivajinagar'),
+            const Flexible(child: _TopPill(icon: LucideIcons.navigation, text: 'Shivajinagar')),
           ]),
         ),
         // Countdown sits exactly on your position.
@@ -195,7 +195,7 @@ class _TopPill extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 14, color: red ? Colors.white : AppColors.ink2),
           const SizedBox(width: 7),
-          Text(text, style: AppText.caption.copyWith(color: red ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600)),
+          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: red ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600))),
         ]),
       );
 }

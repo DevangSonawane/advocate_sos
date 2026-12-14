@@ -276,11 +276,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               ),
           ],
           const SizedBox(height: Space.lg),
-          Row(children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
             _ToolChip(LucideIcons.listChecks, 'Checklist', () => setState(() => checklist.add(('New item', false)))),
-            const SizedBox(width: 8),
             _ToolChip(LucideIcons.mic, 'Voice note', () => showToast(context, 'Recording… tap again to stop', icon: LucideIcons.mic)),
-            const SizedBox(width: 8),
             _ToolChip(LucideIcons.bellPlus, 'Remind', () => showToast(context, 'Reminder added to diary', icon: LucideIcons.bell)),
           ]),
         ],

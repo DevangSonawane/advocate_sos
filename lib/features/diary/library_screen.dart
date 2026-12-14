@@ -56,9 +56,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(a.short, style: AppText.numeral(28, color: AppColors.brassSoft)),
                 const Spacer(),
-                Text(a.name, style: AppText.titleSm.copyWith(color: Colors.white)),
+                Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.titleSm.copyWith(color: Colors.white)),
                 const SizedBox(height: 4),
-                Text('Replaces ${a.replaces} · ${a.sections} s.', style: AppText.caption.copyWith(color: Colors.white60)),
+                Text('Replaces ${a.replaces} · ${a.sections} s.', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: Colors.white60)),
               ]),
             );
           },

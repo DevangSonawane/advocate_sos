@@ -100,7 +100,7 @@ void main() {
       tokens: tokens,
       baseUrl: 'https://x',
       client: MockClient((r) async => json(401, {'error': {'code': 'UNAUTHENTICATED', 'message': 'Please log in again.'}})),
-    )..onSessionEnded = () => ended = true;
+    )..onSessionEnded = (_) => ended = true;
     await expectLater(api.get('/v1/auth/sessions'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'UNAUTHENTICATED')));
     expect(ended, isTrue);
     expect(tokens.refreshToken, isNull);
@@ -108,7 +108,7 @@ void main() {
 
   test('with no session at all, a protected call fails without reporting a lost session', () async {
     var ended = false;
-    final api = ApiClient(tokens: TokenStore(), baseUrl: 'https://x', client: MockClient((_) async => json(200, {})))..onSessionEnded = () => ended = true;
+    final api = ApiClient(tokens: TokenStore(), baseUrl: 'https://x', client: MockClient((_) async => json(200, {})))..onSessionEnded = (_) => ended = true;
     await expectLater(api.get('/v1/auth/sessions'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'UNAUTHENTICATED')));
     expect(ended, isFalse);
   });

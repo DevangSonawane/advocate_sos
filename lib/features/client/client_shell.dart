@@ -3,6 +3,8 @@ import '../profile/appearance_setting.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
+import '../profile/account_widgets.dart';
+import '../profile/edit_profile_screen.dart';
 import '../../data/mock.dart';
 import '../../data/models.dart';
 import '../../state/session.dart';
@@ -286,8 +288,9 @@ class _ClientAccount extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
+              onTap: Session.instance.user == null ? null : () => push(context, const EditProfileScreen()),
               child: Row(children: [
-                Avatar(Session.instance.user?.fullName ?? 'Kunal Bhosale', size: 52),
+                const MyAvatar(size: 52, fallbackName: 'Kunal Bhosale', showVerified: false),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

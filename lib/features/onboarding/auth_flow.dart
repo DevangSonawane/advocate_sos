@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/api/auth_models.dart';
 import '../../data/api/auth_service.dart';
+import '../../data/api/me_service.dart';
 import '../../state/session.dart';
 import '../advocate/advocate_shell.dart';
 import '../client/client_shell.dart';
@@ -20,8 +21,10 @@ void routeAfterAuth(BuildContext context, AuthResult r, {Role? picked}) {
     NextStep.permissions => const PermissionsScreen(),
     NextStep.home => homeFor(r.user),
   };
-  // Records app version and model on this device's session.
+  // Records app version and model on this device's session, and loads the
+  // badge counts and storage from GET /v1/me.
   AuthService.instance.syncDevice();
+  MeService.instance.refreshQuietly();
   if (picked != null && picked != r.user.role) {
     showToast(context, r.user.isAdvocate ? 'Signed in to your advocate account' : 'Signed in to your client account', icon: LucideIcons.info);
   }

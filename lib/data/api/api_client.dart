@@ -21,33 +21,85 @@ class ApiClient {
   final http.Client _http;
   final String _base;
 
-  /// Called when the session can't be renewed (refresh got 401).
-  void Function()? onSessionEnded;
+  /// Called when the session is over: refresh got 401, a protected call got
+  /// `UNAUTHENTICATED` (signed out elsewhere, advocate suspended) or the
+  /// account is suspended. [message] is the server's text, if any.
+  void Function(String? message)? onSessionEnded;
 
   Completer<void>? _refreshing;
 
-  Future<Map<String, dynamic>?> get(String path, {bool auth = true}) => _send('GET', path, auth: auth);
-  Future<Map<String, dynamic>?> post(String path, {Object? body, bool auth = false}) => _send('POST', path, body: body, auth: auth);
+  Future<Map<String, dynamic>?> get(String path, {Map<String, String?>? query, bool auth = true}) => _send('GET', _withQuery(path, query), auth: auth);
+  Future<Map<String, dynamic>?> post(String path, {Object? body, bool auth = false, Map<String, String>? headers}) => _send('POST', path, body: body, auth: auth, headers: headers);
   Future<Map<String, dynamic>?> put(String path, {Object? body, bool auth = true}) => _send('PUT', path, body: body, auth: auth);
+  Future<Map<String, dynamic>?> patch(String path, {Object? body, bool auth = true}) => _send('PATCH', path, body: body, auth: auth);
   Future<Map<String, dynamic>?> delete(String path, {Object? body, bool auth = true}) => _send('DELETE', path, body: body, auth: auth);
 
-  Future<Map<String, dynamic>?> _send(String method, String path, {Object? body, bool auth = false, bool retried = false}) async {
+  static String _withQuery(String path, Map<String, String?>? query) {
+    final q = {for (final e in (query ?? const <String, String?>{}).entries) if (e.value != null && e.value!.isNotEmpty) e.key: e.value!};
+    return q.isEmpty ? path : '$path?${Uri(queryParameters: q).query}';
+  }
+
+  Future<Map<String, dynamic>?> _send(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers, bool retried = false}) async {
     if (auth && !tokens.accessValid) await refresh();
     try {
-      return await _raw(method, path, body: body, auth: auth);
+      return await _raw(method, path, body: body, auth: auth, headers: headers);
     } on ApiException catch (e) {
       if (auth && !retried && e.code == 'TOKEN_EXPIRED') {
         tokens.accessToken = null;
         await refresh();
-        return _send(method, path, body: body, auth: auth, retried: true);
+        return _send(method, path, body: body, auth: auth, headers: headers, retried: true);
+      }
+      // The session is over (logged out elsewhere, advocate suspended) or the
+      // account is suspended: don't refresh, sign out (API guide §3).
+      if (auth && ((e.status == 401 && e.code == 'UNAUTHENTICATED') || e.code == 'ACCOUNT_SUSPENDED')) {
+        await tokens.clear();
+        onSessionEnded?.call(e.message);
       }
       rethrow;
     }
   }
 
-  Future<Map<String, dynamic>?> _raw(String method, String path, {Object? body, bool auth = false}) async {
+  /// Step 2 of an upload: PUT the raw bytes to the signed [url] with exactly
+  /// [headers] and **no** Authorization header. [onProgress] gets 0…1.
+  Future<void> putBytes(String url, Map<String, String> headers, List<int> bytes, {void Function(double)? onProgress}) async {
+    final req = http.StreamedRequest('PUT', Uri.parse(url))..headers.addAll(headers);
+    req.contentLength = bytes.length;
+    final sending = _http.send(req);
+    () async {
+      const chunk = 64 * 1024;
+      for (var i = 0; i < bytes.length; i += chunk) {
+        final end = i + chunk < bytes.length ? i + chunk : bytes.length;
+        req.sink.add(bytes.sublist(i, end));
+        onProgress?.call(end / bytes.length);
+        // Let the socket drain so progress tracks what was really sent.
+        await Future<void>.delayed(Duration.zero);
+      }
+      await req.sink.close();
+    }();
+    final http.Response res;
+    try {
+      res = await http.Response.fromStream(await sending.timeout(const Duration(minutes: 3)));
+    } on TimeoutException {
+      throw ApiException.timeout();
+    } on SocketException {
+      throw ApiException.network();
+    } on http.ClientException {
+      throw ApiException.network();
+    } on HandshakeException {
+      throw ApiException.network();
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return;
+    Object? decoded;
+    try {
+      decoded = res.body.isEmpty ? null : jsonDecode(res.body);
+    } catch (_) {}
+    throw ApiException.fromBody(res.statusCode, decoded, retryAfter: int.tryParse(res.headers['retry-after'] ?? ''));
+  }
+
+  Future<Map<String, dynamic>?> _raw(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers}) async {
     final req = http.Request(method, Uri.parse('$_base$path'))
       ..headers['Accept'] = 'application/json';
+    if (headers != null) req.headers.addAll(headers);
     if (body != null) {
       req.headers['Content-Type'] = 'application/json';
       req.body = jsonEncode(body);
@@ -98,7 +150,7 @@ class ApiClient {
       } on ApiException catch (e) {
         if (e.status == 401) {
           await tokens.clear();
-          onSessionEnded?.call();
+          onSessionEnded?.call(e.message);
         }
         c.completeError(e);
       } catch (e) {

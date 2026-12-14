@@ -46,6 +46,8 @@ import 'package:advocate_sos/features/premium/premium_screen.dart';
 import 'package:advocate_sos/features/profile/nearby_screen.dart';
 import 'package:advocate_sos/features/profile/notifications_screen.dart';
 import 'package:advocate_sos/features/profile/profile_screen.dart';
+import 'package:advocate_sos/features/profile/digital_id_screen.dart';
+import 'package:advocate_sos/features/profile/edit_profile_screen.dart';
 import 'package:advocate_sos/features/sos/incident_report_screen.dart';
 import 'package:advocate_sos/features/sos/incoming_sos_screen.dart';
 import 'package:advocate_sos/features/sos/sms_fallback_screen.dart';
@@ -58,6 +60,7 @@ import 'package:advocate_sos/main.dart';
 import 'package:advocate_sos/core/theme/tokens.dart' show appDark, AppColors;
 import 'package:advocate_sos/core/widgets/glyphs.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,8 +100,10 @@ void main() {
     await _loadFonts();
   });
 
-  Future<void> shot(WidgetTester tester, String name, Widget screen, {Future<void> Function(WidgetTester t)? act, Size size = _size, bool dark = false}) async {
+  Future<void> shot(WidgetTester tester, String name, Widget screen, {Future<void> Function(WidgetTester t)? act, Size size = _size, bool dark = false, bool golden = true, double textScale = 1}) async {
     appDark = dark;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(() => appDark = false);
     tester.view.physicalSize = size * _dpr;
     tester.view.devicePixelRatio = _dpr;
@@ -130,7 +135,31 @@ void main() {
     }
     if (act != null) await act(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    await expectLater(find.byType(AdvocateSosApp), matchesGoldenFile('../screenshots/$name.png'));
+    if (golden) await expectLater(find.byType(AdvocateSosApp), matchesGoldenFile('../screenshots/$name.png'));
+    if (!golden) {
+      // Name each overflowing Row/Column by its ancestors and first text.
+      for (final e in tester.allElements) {
+        final r = e.renderObject;
+        if (r is RenderFlex && r.toStringShort().contains('OVERFLOWING')) {
+          final chain = <String>[];
+          e.visitAncestorElements((a) {
+            final t = a.widget.runtimeType.toString();
+            if (!t.startsWith('_') && chain.length < 14) chain.add(t);
+            return chain.length < 14;
+          });
+          String? text;
+          void find(Element x) {
+            if (text != null) return;
+            final w = x.widget;
+            if (w is Text) text = w.data;
+            x.visitChildren(find);
+          }
+          find(e);
+          // ignore: avoid_print
+          print('OVERFLOW[$name] ${e.widget.runtimeType} text="${text ?? ''}" <- ${chain.join(' <- ')}');
+        }
+      }
+    }
 
     // Unmount so timers/animations are disposed.
     await tester.pumpWidget(const SizedBox());
@@ -178,14 +207,14 @@ void main() {
     '38c_devices': (DevicesScreen(load: _fakeDevices), null),
     '38d_delete_account': (const DeleteAccountScreen(), null),
     '01n_new_password': (const NewPasswordScreen(resetToken: 'x', identifier: '98220 41187'), null),
-    '05_enrolment': (const EnrolmentScreen(preset: {VStep.photo, VStep.details}), null),
+    '05_enrolment': (EnrolmentScreen(initial: _verification(2)), null),
+    '05e_enrolment_rejected': (EnrolmentScreen(initial: _verification(4, status: 'rejected')), null),
     '05b_photo_step': (const PhotoStepScreen(), null),
-    '05c_photo_captured': (const PhotoStepScreen(captured: true), null),
     '05d_details_step': (const DetailsStepScreen(), null),
-    '06_documents': (const DocumentStepScreen(step: VStep.certificate, captured: true), null),
+    '06_documents': (const DocumentStepScreen(step: VStep.certificate), null),
     '06b_id_scan': (const DocumentStepScreen(step: VStep.idCard), null),
-    '07_under_review': (const VerificationStatusScreen(), null),
-    '08_verified_id': (const VerifiedScreen(), null),
+    '07_under_review': (VerificationStatusScreen(initial: _verification(4, status: 'pending')), null),
+    '08_verified_id': (const VerifiedScreen(demo: DigitalIdData.demo), null),
     '09_home': (const AdvocateShell(), null),
     '10_sos': (const AdvocateShell(initial: 2), null),
     '11_sos_countdown': (const SosCountdownScreen(autoStart: false), null),
@@ -219,7 +248,8 @@ void main() {
     '36_premium': (const PremiumScreen(), null),
     '37_broadcast': (const BroadcastScreen(), null),
     '38_profile': (const ProfileScreen(), null),
-    '39_digital_id': (const DigitalIdScreen(), null),
+    '39_digital_id': (const DigitalIdScreen(demo: DigitalIdData.demo), null),
+    '38e_edit_profile': (const EditProfileScreen(), null),
     '40_notifications': (const NotificationsScreen(), null),
     '41_nearby_map': (const NearbyScreen(), null),
     '42_chat_sos_group': (const ChatScreen(thread: ChatThread('SOS-2611 · Responders', '', '', group: true, sos: true, subtitle: '5 participants')), null),
@@ -251,6 +281,17 @@ void main() {
       }
     ),
   };
+
+  // Layout sweep (no goldens): every screen at real phone widths, to catch
+  // "RenderFlex overflowed" errors. Run with SWEEP=1.
+  if (Platform.environment['SWEEP'] == '1') {
+    for (final (w, h, scale) in [(366.0, 800.0, 1.0), (360.0, 780.0, 1.0), (320.0, 640.0, 1.0), (390.0, 844.0, 1.3)]) {
+      for (final e in screens.entries) {
+        testWidgets('sweep ${w.toInt()}@$scale ${e.key}', (t) => shot(t, e.key, e.value.$1, act: e.value.$2, size: Size(w, h), golden: false, textScale: scale));
+      }
+    }
+    return;
+  }
 
   for (final e in screens.entries) {
     testWidgets(e.key, (t) => shot(t, e.key, e.value.$1, act: e.value.$2));
@@ -303,4 +344,26 @@ Future<List<DeviceSession>> _fakeDevices() async {
     DeviceSession(id: 'b', platform: 'ios', model: 'iPhone16,2', appVersion: '1.0.0', lastSeenAt: now, current: true),
     DeviceSession(id: 'c', platform: 'android', model: 'OnePlus 12', appVersion: '0.9.4', lastSeenAt: now.subtract(const Duration(hours: 5))),
   ];
+}
+
+/// A sample enrolment with [done] of 4 steps saved (no files, so nothing
+/// is fetched).
+Verification _verification(int done, {String status = 'not_started'}) {
+  final steps = ['photo', 'details', 'certificate', 'idCard'];
+  return Verification.fromJson({
+    'status': status,
+    'submissionStatus': status == 'pending' ? 'submitted' : 'draft',
+    'completedSteps': done,
+    'totalSteps': 4,
+    'steps': {for (final (i, k) in steps.indexed) k: {'complete': i < done}},
+    'rejectReason': status == 'rejected' ? 'The ID card photo is blurred. Please upload a clearer photo.' : null,
+    'fieldsToFix': status == 'rejected' ? ['idCard'] : [],
+    'submittedAt': status == 'pending' ? '2026-12-14T03:54:45.552Z' : null,
+    'timeline': [
+      {'key': 'account_created', 'label': 'Account created', 'at': '2026-12-14T03:54:39.939Z'},
+      {'key': 'documents_submitted', 'label': 'Documents submitted', 'at': status == 'pending' ? '2026-12-14T03:54:45.552Z' : null},
+      {'key': 'roll_checked', 'label': 'Checked against the roll', 'at': null},
+      {'key': 'digital_id_issued', 'label': 'Digital ID issued', 'at': null},
+    ],
+  });
 }

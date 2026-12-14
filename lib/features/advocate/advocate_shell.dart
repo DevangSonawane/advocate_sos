@@ -82,6 +82,8 @@ class _CapsuleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // Small phones (≈320 dp) don't fit the full padding: tighten the tabs.
+    final compact = MediaQuery.sizeOf(context).width < 375;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -115,7 +117,7 @@ class _CapsuleBar extends StatelessWidget {
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeOutCubic,
                       height: 48,
-                      padding: EdgeInsets.symmetric(horizontal: index == i ? 16 : 13),
+                      padding: EdgeInsets.symmetric(horizontal: index == i ? (compact ? 11 : 16) : (compact ? 8 : 13)),
                       decoration: BoxDecoration(color: index == i ? AppColors.navy : Colors.transparent, borderRadius: BorderRadius.circular(999)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(items[i].$1, size: 21, color: index == i ? Colors.white : AppColors.ink3),
@@ -124,8 +126,8 @@ class _CapsuleBar extends StatelessWidget {
                           curve: Curves.easeOutCubic,
                           child: index == i
                               ? Padding(
-                                  padding: const EdgeInsets.only(left: 8),
-                                  child: Text(items[i].$2, style: AppText.label.copyWith(color: Colors.white)),
+                                  padding: EdgeInsets.only(left: compact ? 6 : 8),
+                                  child: Text(items[i].$2, maxLines: 1, textScaler: TextScaler.noScaling, style: AppText.label.copyWith(color: Colors.white)),
                                 )
                               : const SizedBox.shrink(),
                         ),
