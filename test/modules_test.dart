@@ -161,4 +161,76 @@ void main() {
     expect(last.method, 'PATCH');
     expect(jsonDecode(last.body), {'city': null});
   });
+
+  group('advocate profile card', () {
+    tearDown(() => AdvocateService.instance.apiOverride = null);
+
+    test('parses the full card, bare or wrapped', () {
+      final card = {
+        'bio': 'Line one\nLine two',
+        'practiceAreas': ['civil', 'criminal', 'unknown'],
+        'primaryCourt': {'id': 'c1', 'name': 'District & Sessions Court, Pune', 'kind': 'district', 'district': 'Pune', 'state': 'Maharashtra'},
+        'chamberAddress': 'Chamber 214',
+        'languages': ['Marathi', 'English'],
+        'barAssociation': 'Pune Bar Association',
+        'rollName': 'Meera Kulkarni',
+        'enrolmentYear': 2014,
+        'yearsAtBar': 12,
+        'advocateStatus': 'pending',
+        'available': true,
+        'openToWork': true,
+        'stats': {'cases': 0, 'sosResponded': 0, 'connections': 0},
+      };
+      for (final j in [card, {'advocate': card}]) {
+        final p = AdvocateProfile.fromJson(j);
+        expect(p.bio, 'Line one\nLine two');
+        expect(p.practiceLabels, ['Civil', 'Criminal']);
+        expect(p.primaryCourt?.name, 'District & Sessions Court, Pune');
+        expect(p.chamberAddress, 'Chamber 214');
+        expect(p.yearsAtBar, 12);
+        expect(p.pending, isTrue);
+        expect(p.openToWork, isTrue);
+      }
+    });
+
+    test('a new advocate gets empty values', () {
+      final p = AdvocateProfile.fromJson({'bio': '', 'practiceAreas': [], 'primaryCourt': null, 'chamberAddress': null, 'languages': [], 'advocateStatus': 'not_started'});
+      expect(p.bio, isNull);
+      expect(p.practiceAreas, isEmpty);
+      expect(p.primaryCourt, isNull);
+      expect(p.pending, isFalse);
+      expect(p.stats.cases, 0);
+    });
+
+    test('user object reads bio', () {
+      expect(AppUser.fromJson({'id': '1', 'role': 'advocate', 'fullName': 'A', 'bio': 'Hi'}).bio, 'Hi');
+      expect(AppUser.fromJson({'id': '2', 'role': 'client', 'fullName': 'B', 'bio': null}).bio, isNull);
+    });
+
+    test('PATCH sends only the fields given; null clears', () async {
+      final sent = <Map<String, dynamic>>[];
+      AdvocateService.instance.apiOverride = ApiClient(tokens: await signedIn(), baseUrl: 'https://x', client: MockClient((r) async {
+        expect(r.url.path, '/v1/advocates/me');
+        if (r.method == 'PATCH') sent.add((jsonDecode(r.body) as Map).cast<String, dynamic>());
+        return json(200, {'bio': null, 'chamberAddress': 'Hall 2', 'practiceAreas': ['civil'], 'openToWork': false});
+      }));
+      final p = await AdvocateService.instance.updateProfile(bio: null, chamberAddress: '  Hall 2 ', openToWork: false);
+      expect(sent.single, {'bio': null, 'chamberAddress': 'Hall 2', 'openToWork': false});
+      expect(p.chamberAddress, 'Hall 2');
+      await AdvocateService.instance.updateProfile(practiceAreas: ['civil'], primaryCourtId: 'c9');
+      expect(sent.last, {'practiceAreas': ['civil'], 'primaryCourtId': 'c9'});
+    });
+
+    test('VERIFICATION_PENDING and field errors come back as ApiException', () async {
+      AdvocateService.instance.apiOverride = ApiClient(tokens: await signedIn(), baseUrl: 'https://x', client: MockClient((r) async {
+        final b = jsonDecode(r.body) as Map;
+        if (b.containsKey('practiceAreas')) {
+          return json(409, {'error': {'code': 'VERIFICATION_PENDING', 'message': 'Locked while pending.'}});
+        }
+        return json(400, {'error': {'code': 'VALIDATION_FAILED', 'message': 'Check the form.', 'details': {'fields': [{'path': 'bio', 'message': 'Max 500 characters.'}]}}});
+      }));
+      await expectLater(AdvocateService.instance.updateProfile(practiceAreas: ['civil']), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'VERIFICATION_PENDING')));
+      await expectLater(AdvocateService.instance.updateProfile(bio: 'x' * 501), throwsA(isA<ApiException>().having((e) => e.fields['bio'], 'bio', 'Max 500 characters.')));
+    });
+  });
 }

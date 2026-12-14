@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import 'api_client.dart';
 import 'api_error.dart';
 import 'auth_service.dart';
 import 'me_service.dart';
+import '../../state/session.dart';
 
 /// State Bar Councils: send the code, show the name. No endpoint; kept here.
 const stateBarCouncils = <String, String>{
@@ -198,6 +200,95 @@ class Court {
       Court(id: '${j['id']}', name: '${j['name']}', kind: j['kind'] as String?, district: j['district'] as String?, state: j['state'] as String?);
 }
 
+/// Counts on the profile card. 0 until cases, SOS and connections ship.
+class AdvocateStats {
+  const AdvocateStats({this.cases = 0, this.sosResponded = 0, this.connections = 0});
+  final int cases;
+  final int sosResponded;
+  final int connections;
+
+  factory AdvocateStats.fromJson(Map<String, dynamic>? j) => AdvocateStats(
+        cases: (j?['cases'] as num?)?.toInt() ?? 0,
+        sosResponded: (j?['sosResponded'] as num?)?.toInt() ?? 0,
+        connections: (j?['connections'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// `GET /v1/advocates/me`: everything the profile card shows, in one call.
+/// Same shape in every verification status; a new advocate gets empty values.
+class AdvocateProfile {
+  const AdvocateProfile({
+    this.bio,
+    this.practiceAreas = const [],
+    this.primaryCourt,
+    this.chamberAddress,
+    this.languages = const [],
+    this.barAssociation,
+    this.rollName,
+    this.stateBarCouncil,
+    this.enrolmentNo,
+    this.enrolmentYear,
+    this.yearsAtBar,
+    this.advocateStatus,
+    this.available = false,
+    this.openToWork = false,
+    this.stats = const AdvocateStats(),
+  });
+
+  final String? bio;
+
+  /// Codes from [practiceAreas] (the map), e.g. `criminal`.
+  final List<String> practiceAreas;
+  final Court? primaryCourt;
+  final String? chamberAddress;
+  final List<String> languages;
+  final String? barAssociation;
+  final String? rollName;
+  final String? stateBarCouncil;
+  final String? enrolmentNo;
+  final int? enrolmentYear;
+  final int? yearsAtBar;
+  final String? advocateStatus;
+  final bool available;
+  final bool openToWork;
+  final AdvocateStats stats;
+
+  /// Practice areas and the court can't change while a review is running.
+  bool get pending => advocateStatus == 'pending';
+
+  /// Labels for the chips, in the API's order; unknown codes are skipped.
+  List<String> get practiceLabels => [for (final c in practiceAreas) ?_areaLabels[c]];
+
+  static String? _text(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
+
+  factory AdvocateProfile.fromJson(Map<String, dynamic> raw) {
+    // Accept the card bare or wrapped (`{ "advocate": { … } }`).
+    final j = ((raw['advocate'] ?? raw['profile'] ?? raw) as Map).cast<String, dynamic>();
+    final court = j['primaryCourt'];
+    return AdvocateProfile(
+      bio: _text(j['bio']),
+      practiceAreas: [for (final a in (j['practiceAreas'] as List? ?? const [])) '$a'],
+      primaryCourt: court is Map ? Court.fromJson(court.cast<String, dynamic>()) : null,
+      chamberAddress: _text(j['chamberAddress']),
+      languages: [for (final l in (j['languages'] as List? ?? const [])) '$l'],
+      barAssociation: _text(j['barAssociation']),
+      rollName: _text(j['rollName']),
+      stateBarCouncil: _text(j['stateBarCouncil']),
+      enrolmentNo: _text(j['enrolmentNo']),
+      enrolmentYear: (j['enrolmentYear'] as num?)?.toInt(),
+      yearsAtBar: (j['yearsAtBar'] as num?)?.toInt(),
+      advocateStatus: j['advocateStatus'] as String?,
+      available: j['available'] == true,
+      openToWork: j['openToWork'] == true,
+      stats: AdvocateStats.fromJson((j['stats'] as Map?)?.cast<String, dynamic>()),
+    );
+  }
+}
+
+// The code→label map under a name the class above can reach (its own
+// `practiceAreas` field hides the top-level one).
+const _areaLabels = practiceAreas;
+
 /// Digital Advocate ID, for verified advocates.
 class DigitalId {
   const DigitalId({required this.idNumber, required this.qrUrl, this.issuedAt, this.status = 'active', this.walletPassUrl});
@@ -223,7 +314,9 @@ class AdvocateService {
   AdvocateService._();
   static final instance = AdvocateService._();
 
-  ApiClient get api => AuthService.instance.api;
+  /// Tests only.
+  ApiClient? apiOverride;
+  ApiClient get api => apiOverride ?? AuthService.instance.api;
   static const _base = '/v1/advocates/me/verification';
 
   /// Court names seen in the picker, so a saved `primaryCourtId` can be shown.
@@ -290,6 +383,53 @@ class AdvocateService {
   }
 
   DigitalId? lastDigitalId;
+
+  // ---- Profile card ----
+
+  AdvocateProfile? _profile;
+  String? _profileOwner;
+
+  /// The last card loaded for the signed-in account, so screens open filled
+  /// in. Changes after every load or save.
+  final profileVersion = ValueNotifier(0);
+
+  AdvocateProfile? get cachedProfile => _profileOwner != null && _profileOwner == Session.instance.user?.id ? _profile : null;
+
+  AdvocateProfile _keep(Map<String, dynamic>? j) {
+    _profile = AdvocateProfile.fromJson(j!);
+    _profileOwner = Session.instance.user?.id;
+    profileVersion.value++;
+    return _profile!;
+  }
+
+  /// Advocates only (403 for clients).
+  Future<AdvocateProfile> profile() async => _keep(await api.get('/v1/advocates/me'));
+
+  /// Sends only the fields given. [bio] and [chamberAddress] accept `null`
+  /// to clear; leave them as [MeService.unchanged] to keep them. While
+  /// verification is pending, [practiceAreas] and [primaryCourtId] are
+  /// refused with 409 `VERIFICATION_PENDING`. Languages also update
+  /// `user.languages`, so `/v1/me` is refreshed after.
+  Future<AdvocateProfile> updateProfile({
+    Object? bio = MeService.unchanged,
+    Object? chamberAddress = MeService.unchanged,
+    List<String>? practiceAreas,
+    List<String>? languages,
+    bool? openToWork,
+    String? primaryCourtId,
+  }) async {
+    final body = <String, Object?>{
+      if (!identical(bio, MeService.unchanged)) 'bio': (bio as String?)?.trim(),
+      if (!identical(chamberAddress, MeService.unchanged)) 'chamberAddress': (chamberAddress as String?)?.trim(),
+      'practiceAreas': ?practiceAreas,
+      'languages': ?languages,
+      'openToWork': ?openToWork,
+      'primaryCourtId': ?primaryCourtId,
+    };
+    final p = _keep(await api.patch('/v1/advocates/me', body: body));
+    if (languages != null || body.containsKey('bio')) await MeService.instance.refreshQuietly();
+    return p;
+  }
 
   /// 403 `ADVOCATE_NOT_VERIFIED` until approved; 404 while it's being prepared.
   Future<DigitalId> digitalId() async => lastDigitalId = DigitalId.fromJson((await api.get('/v1/advocates/me/digital-id'))!);

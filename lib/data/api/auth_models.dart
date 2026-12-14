@@ -15,6 +15,7 @@ class AppUser {
     this.avatarUrl,
     this.languages = const [],
     this.city,
+    this.bio,
   });
 
   final String id;
@@ -37,6 +38,10 @@ class AppUser {
   final List<String> languages;
   final String? city;
 
+  /// Advocates' About text: plain text, up to 500 characters, may hold line
+  /// breaks. Always null for clients.
+  final String? bio;
+
   bool get isAdvocate => role == Role.advocate;
   bool get isVerifiedAdvocate => advocateStatus == 'verified';
 
@@ -57,6 +62,7 @@ class AppUser {
         avatarUrl: j['avatarUrl'] as String?,
         languages: [for (final l in (j['languages'] as List? ?? const [])) '$l'],
         city: j['city'] as String?,
+        bio: j['bio'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +78,7 @@ class AppUser {
         // avatarUrl expires within the hour, so it isn't cached.
         'languages': languages,
         'city': city,
+        'bio': bio,
       };
 }
 

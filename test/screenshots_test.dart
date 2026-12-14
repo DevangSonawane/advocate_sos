@@ -7,7 +7,17 @@
 // at test start (same as the app at runtime); Lucide icons load from the
 // package's bundled font.
 
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:advocate_sos/data/api/advocate_service.dart';
+import 'package:advocate_sos/data/api/api_client.dart';
+import 'package:advocate_sos/data/api/auth_models.dart';
+import 'package:advocate_sos/data/api/token_store.dart';
+import 'package:advocate_sos/state/session.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:advocate_sos/data/mock.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
@@ -38,9 +48,7 @@ import 'package:advocate_sos/features/onboarding/auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/email_auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/credentials_screen.dart';
 import 'package:advocate_sos/features/profile/account_security.dart';
-import 'package:advocate_sos/data/api/auth_models.dart';
 import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
-import 'package:advocate_sos/state/session.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/premium/premium_screen.dart';
 import 'package:advocate_sos/features/profile/nearby_screen.dart';
@@ -282,6 +290,36 @@ void main() {
     ),
   };
 
+  // A signed-in advocate whose card comes from a fake `GET /v1/advocates/me`.
+  Future<void> asAdvocate(WidgetTester t, String status) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final tokens = TokenStore();
+    await t.runAsync(() => tokens.save(access: 'acc', refresh: 'rt', expiresIn: 900));
+    final card = {
+      'bio': 'Practising at the Pune District Court and the Bombay High Court since 2014.\nCriminal trials, property disputes and cheque bounce matters.',
+      'practiceAreas': ['criminal', 'property', 'civil'],
+      'primaryCourt': {'id': 'c1', 'name': 'District & Sessions Court, Pune', 'kind': 'district', 'district': 'Pune', 'state': 'Maharashtra'},
+      'chamberAddress': 'Chamber 214, Bar Room, Shivajinagar District Court, Pune 411005',
+      'languages': ['Marathi', 'English', 'Hindi'],
+      'barAssociation': 'Pune Bar Association',
+      'yearsAtBar': 12,
+      'advocateStatus': status,
+      'openToWork': true,
+      'stats': {'cases': 0, 'sosResponded': 0, 'connections': 0},
+    };
+    AdvocateService.instance.apiOverride = ApiClient(tokens: tokens, baseUrl: 'https://x', client: MockClient((r) async => http.Response(jsonEncode(card), 200, headers: {'content-type': 'application/json'})));
+    Session.instance.setUser(AppUser(id: 'u1', role: Role.advocate, fullName: 'Meera Kulkarni', advocateStatus: status, city: 'Pune', languages: const ['Marathi', 'English', 'Hindi']));
+    addTearDown(() {
+      AdvocateService.instance.apiOverride = null;
+      Session.instance.setUser(null);
+    });
+  }
+  final signedInScreens = <String, (Widget, String)>{
+    '38f_profile_card': (const ProfileScreen(), 'verified'),
+    '38g_edit_profile_advocate': (const EditProfileScreen(), 'verified'),
+    '38h_edit_profile_pending': (const EditProfileScreen(), 'pending'),
+  };
+
   // Layout sweep (no goldens): every screen at real phone widths, to catch
   // "RenderFlex overflowed" errors. Run with SWEEP=1.
   if (Platform.environment['SWEEP'] == '1') {
@@ -289,10 +327,22 @@ void main() {
       for (final e in screens.entries) {
         testWidgets('sweep ${w.toInt()}@$scale ${e.key}', (t) => shot(t, e.key, e.value.$1, act: e.value.$2, size: Size(w, h), golden: false, textScale: scale));
       }
+      for (final e in signedInScreens.entries) {
+        testWidgets('sweep ${w.toInt()}@$scale ${e.key}', (t) async {
+          await asAdvocate(t, e.value.$2);
+          await shot(t, e.key, e.value.$1, size: Size(w, h), golden: false, textScale: scale);
+        });
+      }
     }
     return;
   }
 
+  for (final e in signedInScreens.entries) {
+    testWidgets(e.key, (t) async {
+      await asAdvocate(t, e.value.$2);
+      await shot(t, e.key, e.value.$1, size: const Size(390, 1300));
+    });
+  }
   for (final e in screens.entries) {
     testWidgets(e.key, (t) => shot(t, e.key, e.value.$1, act: e.value.$2));
     testWidgets('dark/${e.key}', (t) => shot(t, 'dark/${e.key}', e.value.$1, act: e.value.$2, dark: true));
