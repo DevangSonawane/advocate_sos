@@ -21,7 +21,13 @@ import 'package:http/testing.dart';
 
 import 'package:advocate_sos/data/mock.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
-import 'package:advocate_sos/features/cases/add_case_screen.dart';
+import 'package:advocate_sos/features/cases/case_form_screen.dart';
+import 'package:advocate_sos/features/cases/recently_deleted_screen.dart';
+import 'package:advocate_sos/features/cases/saved_calculations_screen.dart';
+import 'package:advocate_sos/features/client/client_case_screen.dart';
+import 'package:advocate_sos/features/courts/courts_screen.dart';
+import 'package:advocate_sos/features/courts/court_detail_screen.dart';
+import 'package:advocate_sos/features/courts/holidays_screen.dart';
 import 'package:advocate_sos/features/cases/case_detail_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
 import 'package:advocate_sos/features/cases/cnr_lookup_screen.dart';
@@ -239,14 +245,19 @@ void main() {
     '19_display_board': (const DisplayBoardScreen(), null),
     '20_library': (const LibraryScreen(), null),
     '21_cases': (const AdvocateShell(initial: 3), null),
-    '22_case_detail': (CaseDetailScreen(c: c), null),
-    '23_case_fees': (CaseDetailScreen(c: c, initialTab: 3), null),
-    '24_case_documents': (CaseDetailScreen(c: c, initialTab: 4), null),
+    '22_case_detail': (CaseDetailScreen(caseId: c.id), null),
+    '23_case_fees': (CaseDetailScreen(caseId: c.id, initialTab: 3), null),
+    '24_case_documents': (CaseDetailScreen(caseId: c.id, initialTab: 4), null),
     '25_pdf_annotate': (PdfViewerScreen(doc: c.docs.first), null),
     '26_limitation': (const LimitationScreen(), null),
     '27_cnr_lookup': (const CnrLookupScreen(), null),
     '28_vault': (const DocumentVaultScreen(), null),
-    '29_add_case': (const AddCaseScreen(), null),
+    '29_add_case': (const CaseFormScreen(), null),
+    '29b_courts': (const CourtsScreen(), null),
+    '29c_court_detail': (const CourtDetailScreen(courtId: 'ct-pune'), null),
+    '29d_holidays': (const HolidaysScreen(), null),
+    '29e_saved_calculations': (const SavedCalculationsScreen(), null),
+    '29f_recently_deleted': (const RecentlyDeletedScreen(), null),
     '30_network_feed': (const AdvocateShell(initial: 4), null),
     '31_proxy': (const ProxyScreen(), null),
     '32_proxy_request': (const ProxyRequestScreen(), null),
@@ -266,7 +277,7 @@ void main() {
     '45_client_home': (const ClientShell(), null),
     '46_client_find': (const ClientShell(initial: 1), null),
     '47_client_advocate_profile': (AdvocateProfileScreen(a: Mock.advocates.first), null),
-    '48_client_case_status': (CaseDetailScreen(c: c, clientView: true), null),
+    '48_client_case_status': (ClientCaseScreen(c: c, clientView: true), null),
     '49_client_messages': (const ClientShell(initial: 3), null),
     '50_permissions': (
       const PermissionsScreen(),

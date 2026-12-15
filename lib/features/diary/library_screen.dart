@@ -1,5 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/mock.dart';
+import '../courts/courts_screen.dart';
+import '../courts/holidays_screen.dart';
 
 /// Bare Acts, new criminal laws, forms, court links and Bar directory.
 class LibraryScreen extends StatefulWidget {
@@ -137,19 +139,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   List<Widget> _courts() => [
         GroupedList(inset: 68, children: [
-          for (final c in Mock.courts)
-            ListRow(
-              leading: const IconTile(LucideIcons.landmark),
-              title: c.$1,
-              subtitle: '${c.$2} · ${c.$3}',
-              trailing: const Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink3),
-            ),
+          ListRow(
+            leading: const IconTile(LucideIcons.landmark),
+            title: 'All courts',
+            subtitle: 'Search, official links and each court\'s holidays',
+            onTap: () => push(context, const CourtsScreen()),
+          ),
+          ListRow(
+            leading: const IconTile(LucideIcons.calendarX2),
+            title: 'Court holidays',
+            subtitle: 'National, state and court holidays and vacations',
+            onTap: () => push(context, const HolidaysScreen()),
+          ),
         ]),
-        const SectionHeader('Court calendars'),
-        const GroupedList(children: [
-          ListRow(title: 'Bombay High Court — 2026 calendar', subtitle: 'Vacations and holidays', trailing: Pill('Synced', tone: Tone.green)),
-          ListRow(title: 'Pune District Courts — 2026', subtitle: 'Second and fourth Saturdays off', trailing: Pill('Synced', tone: Tone.green)),
-          ListRow(title: 'Supreme Court — 2026', subtitle: 'Partial working days', trailing: Pill('Add')),
-        ]),
+        const SizedBox(height: Space.md),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+          child: NoteBox('Court lists, links and holidays are being reviewed; some courts may show few links or no holidays yet.'),
+        ),
       ];
 }

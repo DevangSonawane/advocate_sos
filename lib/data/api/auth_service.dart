@@ -173,6 +173,7 @@ class AuthService {
       if (_googleReady) await GoogleSignIn.instance.signOut();
     } catch (_) {}
     await tokens.clear();
+    api.clearCache();
     Session.instance.setUser(null);
   }
 
@@ -211,6 +212,7 @@ class AuthService {
   Future<void> deleteAccount({String? reason}) async {
     await api.delete('/v1/me', body: {'reason': ?reason});
     await tokens.clear();
+    api.clearCache();
     Session.instance.setUser(null);
   }
 }

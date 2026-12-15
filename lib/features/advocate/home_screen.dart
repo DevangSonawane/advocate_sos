@@ -3,8 +3,10 @@ import 'package:intl/intl.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
 import '../../data/models.dart';
+import '../../data/api/case_service.dart';
+import '../../data/api/diary_service.dart';
 import '../cases/case_detail_screen.dart';
-import '../cases/cases_screen.dart' show relativeDay;
+import '../diary/diary_widgets.dart';
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../diary/display_board_screen.dart';
@@ -20,21 +22,60 @@ import '../profile/account_widgets.dart';
 import '../../data/api/me_service.dart';
 import '../../state/session.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onNavigate});
   final ValueChanged<int> onNavigate;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  /// `GET /v1/diary/today`.
+  late Future<DiaryToday> today = DiaryService.instance.today();
+
+  /// The soonest hearing: `GET /v1/cases?sort=nextHearing`. Overdue cases
+  /// sort first; the card prefers today/upcoming and otherwise asks for the
+  /// outcome. The status comes from the server.
+  late Future<CaseInfo?> next = _next();
+  int _seen = -1;
+
+  static Future<CaseInfo?> _next() async {
+    final p = await CaseService.instance.list(sort: 'nextHearing', limit: 10);
+    final withDate = p.items.where((c) => c.hearingStatus != 'none').toList();
+    return withDate.where((c) => c.hearingStatus != 'overdue').firstOrNull ?? withDate.firstOrNull;
+  }
+
+  int get _version => CaseService.instance.version + DiaryService.instance.version;
+
+  Future<void> _reload() async {
+    setState(() {
+      today = DiaryService.instance.today();
+      next = _next();
+    });
+    await Future.wait<Object?>([today, next, MeService.instance.refreshQuietly()]).catchError((_) => const <Object?>[]);
+  }
+
+  Future<void> _go(Future<void> f) async {
+    await f;
+    if (mounted) _reload();
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Something changed elsewhere (a hearing, an entry): refresh on rebuild.
+    if (_seen != -1 && _seen != _version) {
+      today = DiaryService.instance.today();
+      next = _next();
+    }
+    _seen = _version;
     final now = DateTime.now();
     final greeting = now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
-    final next = Mock.cases.first;
-    final today = Mock.eventsOn(Mock.today);
+    final onNavigate = widget.onNavigate;
 
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        onRefresh: MeService.instance.refreshQuietly,
+        onRefresh: _reload,
         child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: Space.dock),
@@ -94,7 +135,24 @@ class HomeScreen extends StatelessWidget {
           Reveal(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: _NextHearingCard(c: next),
+              child: FutureBuilder<CaseInfo?>(
+                future: next,
+                builder: (context, snap) {
+                  if (snap.connectionState != ConnectionState.done) return const SizedBox(height: 150, child: LoadingBlock());
+                  if (snap.hasError) return ErrorBlock(error: snap.error!, onRetry: _reload);
+                  final c = snap.data;
+                  if (c == null) {
+                    return AppCard(
+                      child: Row(children: [
+                        const Icon(LucideIcons.calendarCheck, color: AppColors.ink3),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text('No hearings coming up. Add a case or a hearing date to see it here.', style: AppText.bodySm)),
+                      ]),
+                    );
+                  }
+                  return _NextHearingCard(c: c, onOpen: () => _go(push(context, CaseDetailScreen(caseId: c.id, initial: c))));
+                },
+              ),
             ),
           ),
 
@@ -160,14 +218,35 @@ class HomeScreen extends StatelessWidget {
           SectionHeader('Today', action: 'See all', onAction: () => onNavigate(1)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(children: [
-                for (var i = 0; i < today.length; i++) ...[
-                  if (i > 0) const Hairline(indent: 84),
-                  AgendaRow(e: today[i], onTap: today[i].caseId == null ? null : () => push(context, CaseDetailScreen(c: Mock.caseById(today[i].caseId!)))),
-                ],
-              ]),
+            child: FutureBuilder<DiaryToday>(
+              future: today,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) return const LoadingBlock();
+                if (snap.hasError) return ErrorBlock(error: snap.error!, onRetry: _reload);
+                final t = snap.data!;
+                if (t.free) {
+                  return AppCard(
+                    padding: const EdgeInsets.symmetric(vertical: Space.xl),
+                    child: Center(
+                      child: Column(children: [
+                        const Icon(LucideIcons.coffee, size: 22, color: AppColors.ink4),
+                        const SizedBox(height: 8),
+                        Text('A free day. Nothing in your diary today.', style: AppText.bodySm),
+                      ]),
+                    ),
+                  );
+                }
+                final all = t.all;
+                return AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(children: [
+                    for (var i = 0; i < all.length; i++) ...[
+                      if (i > 0) const Hairline(indent: 84),
+                      DiaryItemRow(item: all[i], onTap: () => _go(openDiaryItem(context, all[i]))),
+                    ],
+                  ]),
+                );
+              },
             ),
           ),
 
@@ -225,20 +304,18 @@ class _AppearanceCard extends StatelessWidget {
 }
 
 class _NextHearingCard extends StatelessWidget {
-  const _NextHearingCard({required this.c});
-  final CaseRecord c;
+  const _NextHearingCard({required this.c, required this.onOpen});
+  final CaseInfo c;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final h = c.nextHearing!;
-    final diff = h.difference(DateTime.now());
-    final when = diff.isNegative
-        ? 'In session'
-        : diff.inHours >= 12
-            ? relativeDay(h)
-            : (diff.inHours > 0 ? 'In ${diff.inHours}h ${diff.inMinutes % 60}m' : 'In ${diff.inMinutes} min');
+    final date = c.nextHearing?.date ?? c.nextHearingOn!;
+    final d = Fmt.day(date);
+    final overdue = c.hearingStatus == 'overdue';
+    final when = switch (c.hearingStatus) { 'today' => 'Today', 'overdue' => 'Update outcome', _ => Fmt.relative(date) };
     return Pressable(
-      onTap: () => push(context, CaseDetailScreen(c: c)),
+      onTap: onOpen,
       scale: 0.985,
       child: Container(
         clipBehavior: Clip.antiAlias,
@@ -259,15 +336,15 @@ class _NextHearingCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
                   child: Column(children: [
-                    Text(DateFormat('MMM').format(h).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.oxblood, fontSize: 10)),
+                    Text(DateFormat('MMM').format(d).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.oxblood, fontSize: 10)),
                     const SizedBox(height: 2),
-                    Text(DateFormat('d').format(h), style: AppText.h2.copyWith(fontSize: 22, height: 1, color: AppColors.navyDeep)),
+                    Text(DateFormat('d').format(d), style: AppText.h2.copyWith(fontSize: 22, height: 1, color: AppColors.navyDeep)),
                   ]),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Next hearing · $when', style: AppText.caption.copyWith(color: const Color(0xFFE6CD98), fontWeight: FontWeight.w600)),
+                    Text(overdue ? 'Last hearing · $when' : 'Next hearing · $when', style: AppText.caption.copyWith(color: overdue ? const Color(0xFFF2A99B) : const Color(0xFFE6CD98), fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.h3.copyWith(color: Colors.white, fontSize: 17)),
                   ]),
@@ -277,14 +354,17 @@ class _NextHearingCard extends StatelessWidget {
               Row(children: [
                 Expanded(
                   child: Text(
-                    '${DateFormat('h:mm a').format(h)}  ·  ${c.courtroom.replaceFirst('Court ', '')}  ·  Item 18',
+                    [?c.court?.name, if (c.courtroom != null) 'Room ${c.courtroom}', ?c.nextHearing?.purpose].join('  ·  '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
-                  child: Text('Open', style: AppText.label.copyWith(color: AppColors.navyDeep)),
+                  child: Text(overdue ? 'Record outcome' : 'Open', style: AppText.label.copyWith(color: AppColors.navyDeep)),
                 ),
               ]),
             ]),

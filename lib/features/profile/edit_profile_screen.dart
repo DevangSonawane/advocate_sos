@@ -7,7 +7,7 @@ import '../../data/api/api_error.dart';
 import '../../data/api/file_service.dart';
 import '../../data/api/me_service.dart';
 import '../../state/session.dart';
-import '../onboarding/enrolment_screen.dart' show CourtPickerScreen;
+import '../courts/court_picker.dart';
 
 /// Name, city and photo go to `PATCH /v1/me`. For advocates, the card's
 /// fields (About, chamber, practice areas, court, languages, open to work)

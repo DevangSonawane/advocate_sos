@@ -6,7 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'api_client.dart';
 import 'api_error.dart';
-import 'auth_service.dart';
+import 'demo_backend.dart';
 
 /// A file chosen by the user, ready to upload. Hash and size are taken from
 /// these exact bytes (after any crop or compression).
@@ -64,6 +64,8 @@ const _mb = 1024 * 1024;
 const uploadRules = <String, UploadRule>{
   'avatar': UploadRule(_images, 5 * _mb, 'JPEG, PNG, WebP or HEIC'),
   'verification': UploadRule({'image/jpeg', 'image/png', 'image/heic', 'application/pdf'}, 10 * _mb, 'JPEG, PNG, HEIC or PDF'),
+  // Case documents and the vault (M6 guide §2.10).
+  'document': UploadRule({..._images, 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 25 * _mb, 'JPEG, PNG, WebP, HEIC, PDF or DOCX'),
 };
 
 /// Module 2: upload → PUT bytes → complete, with the retry rules from the
@@ -74,7 +76,7 @@ class FileService {
 
   /// Set in tests to use a fake client.
   ApiClient? apiOverride;
-  ApiClient get api => apiOverride ?? AuthService.instance.api;
+  ApiClient get api => apiOverride ?? activeApi();
 
   /// Problem with [f] for [purpose], or null if it may be uploaded.
   static String? check(LocalFile f, String purpose) {

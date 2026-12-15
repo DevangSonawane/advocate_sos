@@ -1,16 +1,18 @@
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
-import '../../data/mock.dart';
-import '../../data/models.dart';
-import '../advocate/home_screen.dart' show AgendaRow, QuickTool, ToolGrid;
-import '../cases/case_detail_screen.dart';
+import '../../data/api/diary_service.dart';
+import '../advocate/home_screen.dart' show QuickTool, ToolGrid;
 import '../cases/limitation_screen.dart';
+import 'diary_widgets.dart';
 import 'display_board_screen.dart';
 import 'leads_screen.dart';
 import 'library_screen.dart';
 import 'notes_screen.dart';
 
+/// Diary (`GET /v1/diary?from&to`): month, week and day views. Only the
+/// visible range is fetched (a month grid is at most 42 days; never over 92).
+/// Items sit on their `date` (the India day), never on `startsAt`.
 class DiaryScreen extends StatefulWidget {
   const DiaryScreen({super.key});
   @override
@@ -18,147 +20,291 @@ class DiaryScreen extends StatefulWidget {
 }
 
 class _DiaryScreenState extends State<DiaryScreen> {
-  late DateTime selected = Mock.today;
-  late DateTime month = DateTime(Mock.today.year, Mock.today.month);
+  int view = 0; // 0 month, 1 week, 2 day
+  late DateTime selected = Fmt.todayIst();
+  late DateTime month = DateTime(selected.year, selected.month);
+
+  List<DiaryItem> items = const [];
+  String? loadedRange;
+  bool loading = false;
+  Object? error;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// First and last visible day for the current view.
+  (DateTime, DateTime) get _visible {
+    switch (view) {
+      case 0:
+        final first = DateTime(month.year, month.month);
+        final start = first.subtract(Duration(days: (first.weekday + 6) % 7));
+        final last = DateTime(month.year, month.month + 1, 0);
+        final end = last.add(Duration(days: (7 - last.weekday) % 7));
+        return (start, end);
+      case 1:
+        final start = selected.subtract(Duration(days: (selected.weekday + 6) % 7));
+        return (start, start.add(const Duration(days: 6)));
+      default:
+        return (selected, selected);
+    }
+  }
+
+  Future<void> _load({bool force = false}) async {
+    final (s, e) = _visible;
+    final from = Fmt.ymd(s), to = Fmt.ymd(e);
+    final key = '$from|$to';
+    if (!force && key == loadedRange) return;
+    final seq = ++_seq;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final got = await DiaryService.instance.range(from: from, to: to);
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        items = got;
+        loadedRange = key;
+      });
+    } catch (err) {
+      if (mounted && seq == _seq) setState(() => error = err);
+    } finally {
+      if (mounted && seq == _seq) setState(() => loading = false);
+    }
+  }
+
+  /// All-day items first, then by time.
+  List<DiaryItem> _on(DateTime d) {
+    final ymd = Fmt.ymd(d);
+    return items.where((i) => i.on(ymd)).toList()
+      ..sort((a, b) {
+        if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+        return a.startsAt.compareTo(b.startsAt);
+      });
+  }
+
+  void _step(int dir) {
+    setState(() {
+      switch (view) {
+        case 0:
+          month = DateTime(month.year, month.month + dir);
+          selected = DateTime(month.year, month.month);
+        case 1:
+          selected = selected.add(Duration(days: 7 * dir));
+          month = DateTime(selected.year, selected.month);
+        default:
+          selected = selected.add(Duration(days: dir));
+          month = DateTime(selected.year, selected.month);
+      }
+    });
+    _load();
+  }
+
+  void _select(DateTime d) {
+    setState(() {
+      selected = d;
+      if (view == 0 && d.month != month.month) month = DateTime(d.year, d.month);
+    });
+    _load();
+  }
+
+  Future<void> _open(DiaryItem i) async {
+    await openDiaryItem(context, i);
+    if (mounted) _load(force: true);
+  }
+
+  Future<void> _add() async {
+    if (await addDiaryEntry(context, day: selected) && mounted) _load(force: true);
+  }
+
+  Future<void> _push(Widget page) async {
+    await push(context, page);
+    if (mounted) _load(force: true);
+  }
+
+  String get _heading => switch (view) {
+        0 => DateFormat('MMMM y').format(month),
+        1 => () {
+            final (s, e) = _visible;
+            return Fmt.range(Fmt.ymd(s), Fmt.ymd(e));
+          }(),
+        _ => DateFormat('EEE, d MMM y').format(selected),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final events = Mock.eventsOn(selected);
+    final today = Fmt.todayIst();
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: Space.dock),
-        children: [
-          PageHeading(
-            'Diary',
-            eyebrow: DateFormat('MMMM y').format(month),
-            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-            trailing: Row(children: [
-              CircleIconButton(LucideIcons.chevronLeft, onTap: () => setState(() => month = DateTime(month.year, month.month - 1))),
-              const SizedBox(width: 8),
-              CircleIconButton(LucideIcons.chevronRight, onTap: () => setState(() => month = DateTime(month.year, month.month + 1))),
-            ]),
-          ),
-          const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, Space.sm)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
-              child: ToolGrid(tools: [
-                QuickTool(Glyph.addEntry, 'Add entry', () => _add(context)),
-                QuickTool(Glyph.leads, 'Leads', () => _open(const LeadsScreen()),
-                    badge: mockLeads.where((l) => l.stage == LeadStage.fresh).length),
-                QuickTool(Glyph.notes, 'My notes', () => _open(const NotesScreen())),
-                QuickTool(Glyph.limitation, 'Limitation', () => push(context, const LimitationScreen())),
-                QuickTool(Glyph.board, 'Board', () => push(context, const DisplayBoardScreen())),
-                QuickTool(Glyph.courts, 'Courts', () => push(context, const LibraryScreen(initial: 3))),
-                QuickTool(Glyph.barDirectory, 'Bar directory', () => push(context, const LibraryScreen(initial: 2))),
-                QuickTool(Glyph.acts, 'Acts & forms', () => push(context, const LibraryScreen())),
+      child: RefreshIndicator(
+        onRefresh: () => _load(force: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: Space.dock),
+          children: [
+            PageHeading(
+              'Diary',
+              eyebrow: _heading,
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+              trailing: Row(children: [
+                CircleIconButton(LucideIcons.chevronLeft, onTap: () => _step(-1)),
+                const SizedBox(width: 8),
+                CircleIconButton(LucideIcons.chevronRight, onTap: () => _step(1)),
               ]),
             ),
-          ),
-          SectionHeader(DateFormat('MMMM y').format(month)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-              child: _MonthGrid(month: month, selected: selected, onSelect: (d) => setState(() => selected = d)),
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Wrap(spacing: 14, runSpacing: 6, children: [
-              for (final k in EventKind.values)
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(width: 7, height: 7, decoration: BoxDecoration(color: AgendaRow.colorFor(k), shape: BoxShape.circle)),
-                  const SizedBox(width: 6),
-                  Text(AgendaRow.labelFor(k), style: AppText.caption),
+            const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, Space.sm)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: AppCard(
+                padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
+                child: ToolGrid(tools: [
+                  QuickTool(Glyph.addEntry, 'Add entry', _add),
+                  QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: mockLeads.where((l) => l.stage == LeadStage.fresh).length),
+                  QuickTool(Glyph.notes, 'My notes', () => _push(const NotesScreen())),
+                  QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen())),
+                  QuickTool(Glyph.board, 'Board', () => push(context, const DisplayBoardScreen())),
+                  QuickTool(Glyph.courts, 'Courts', () => push(context, const LibraryScreen(initial: 3))),
+                  QuickTool(Glyph.barDirectory, 'Bar directory', () => push(context, const LibraryScreen(initial: 2))),
+                  QuickTool(Glyph.acts, 'Acts & forms', () => push(context, const LibraryScreen())),
                 ]),
-            ]),
-          ),
-          SectionHeader(
-            DateUtils.isSameDay(selected, Mock.today) ? 'Today' : DateFormat('EEEE, d MMMM').format(selected),
-            action: 'Add',
-            onAction: () => _add(context),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: events.isEmpty
-                ? AppCard(
-                    padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                    child: Center(
-                      child: Column(children: [
-                        const Icon(LucideIcons.coffee, size: 22, color: AppColors.ink4),
-                        const SizedBox(height: 8),
-                        Text('Nothing scheduled', style: AppText.bodySm),
-                      ]),
-                    ),
-                  )
-                : AppCard(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(children: [
-                      for (var i = 0; i < events.length; i++) ...[
-                        if (i > 0) const Hairline(indent: 84),
-                        AgendaRow(
-                          e: events[i],
-                          onTap: events[i].caseId == null ? null : () => push(context, CaseDetailScreen(c: Mock.caseById(events[i].caseId!))),
-                        ),
-                      ],
-                    ]),
+              ),
+            ),
+            const SizedBox(height: Space.lg),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: Row(children: [
+                Expanded(
+                  child: Segmented(
+                    items: const ['Month', 'Week', 'Day'],
+                    index: view,
+                    onChanged: (v) {
+                      setState(() {
+                        view = v;
+                        month = DateTime(selected.year, selected.month);
+                      });
+                      _load();
+                    },
                   ),
-          ),
-        ],
+                ),
+                const SizedBox(width: Space.sm),
+                AppButton('Today', compact: true, tone: ButtonTone.secondary, onTap: () {
+                  setState(() {
+                    selected = today;
+                    month = DateTime(today.year, today.month);
+                  });
+                  _load();
+                }),
+              ]),
+            ),
+            const SizedBox(height: Space.md),
+            if (view == 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: AppCard(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+                  child: _MonthGrid(month: month, selected: selected, today: today, itemsOn: _on, onSelect: _select),
+                ),
+              ),
+            if (view == 1)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: AppCard(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+                  child: Row(children: [
+                    for (var k = 0; k < 7; k++)
+                      Expanded(
+                        child: () {
+                          final d = _visible.$1.add(Duration(days: k));
+                          return Column(children: [
+                            Text(DateFormat('E').format(d).substring(0, 1), style: AppText.overline.copyWith(fontSize: 10.5)),
+                            const SizedBox(height: 6),
+                            _DayCell(day: d, selected: selected, today: today, items: _on(d), onTap: _select),
+                          ]);
+                        }(),
+                      ),
+                  ]),
+                ),
+              ),
+            const SizedBox(height: Space.sm),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: Wrap(spacing: 14, runSpacing: 6, children: [
+                for (final k in const ['hearing', 'appointment', 'reminder', 'holiday'])
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 7, height: 7, decoration: BoxDecoration(color: diaryColor(k), shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Text(DiaryItem.kindLabel(k), style: AppText.caption),
+                  ]),
+              ]),
+            ),
+            if (error != null) ErrorBlock(error: error!, onRetry: () => _load(force: true)),
+            if (loading && loadedRange == null) const LoadingBlock(),
+            if (loadedRange != null) ...[
+              if (view == 1)
+                for (var k = 0; k < 7; k++) _dayList(_visible.$1.add(Duration(days: k)), today, showEmpty: false)
+              else
+                _dayList(selected, today),
+            ],
+            const SizedBox(height: Space.sm),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: Text('Times are India time. Reminders are saved; notifications start in a later update.', style: AppText.caption),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// Opens a page and refreshes on return (lead counts may change).
-  Future<void> _open(Widget page) async {
-    await push(context, page);
-    if (mounted) setState(() {});
+  Widget _dayList(DateTime d, DateTime today, {bool showEmpty = true}) {
+    final list = _on(d);
+    if (list.isEmpty && !showEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader(
+        DateUtils.isSameDay(d, today) ? 'Today' : DateFormat('EEEE, d MMMM').format(d),
+        action: 'Add',
+        onAction: () {
+          setState(() => selected = d);
+          _add();
+        },
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: list.isEmpty
+            ? AppCard(
+                padding: const EdgeInsets.symmetric(vertical: Space.xl),
+                child: Center(
+                  child: Column(children: [
+                    const Icon(LucideIcons.coffee, size: 22, color: AppColors.ink4),
+                    const SizedBox(height: 8),
+                    Text('Nothing scheduled', style: AppText.bodySm),
+                  ]),
+                ),
+              )
+            : AppCard(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(children: [
+                  for (var i = 0; i < list.length; i++) ...[
+                    if (i > 0) const Hairline(indent: 84),
+                    DiaryItemRow(item: list[i], onTap: () => _open(list[i])),
+                  ],
+                ]),
+              ),
+      ),
+    ]);
   }
-
-  void _add(BuildContext context) => showAppSheet(
-        context,
-        title: 'Add to diary',
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const _KindPicker(),
-            const SizedBox(height: Space.md),
-            const AppField(label: 'Title', hint: 'e.g. Arguments in RCS 412/2024'),
-            const SizedBox(height: Space.md),
-            const Row(children: [
-              Expanded(child: SelectField(label: 'Date', value: 'Tomorrow', icon: LucideIcons.calendar)),
-              SizedBox(width: Space.sm),
-              Expanded(child: SelectField(label: 'Time', value: '11:00 AM', icon: LucideIcons.clock)),
-            ]),
-            const SizedBox(height: Space.md),
-            const SelectField(label: 'Remind me', value: '1 hour before and the evening before', icon: LucideIcons.bell),
-            const SizedBox(height: Space.lg),
-            AppButton('Save', onTap: () => Navigator.of(context).pop()),
-          ]),
-        ),
-      );
-}
-
-class _KindPicker extends StatefulWidget {
-  const _KindPicker();
-  @override
-  State<_KindPicker> createState() => _KindPickerState();
-}
-
-class _KindPickerState extends State<_KindPicker> {
-  int i = 0;
-  @override
-  Widget build(BuildContext context) => Segmented(items: const ['Hearing', 'Meeting', 'Reminder'], index: i, onChanged: (v) => setState(() => i = v));
 }
 
 class _MonthGrid extends StatelessWidget {
-  const _MonthGrid({required this.month, required this.selected, required this.onSelect});
+  const _MonthGrid({required this.month, required this.selected, required this.today, required this.itemsOn, required this.onSelect});
   final DateTime month;
   final DateTime selected;
+  final DateTime today;
+  final List<DiaryItem> Function(DateTime) itemsOn;
   final ValueChanged<DateTime> onSelect;
 
   @override
@@ -170,37 +316,39 @@ class _MonthGrid extends StatelessWidget {
     while (cells.length % 7 != 0) {
       cells.add(null);
     }
-
     return Column(children: [
       Row(children: [
-        for (final d in ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-          Expanded(child: Center(child: Text(d, style: AppText.overline.copyWith(fontSize: 10.5)))),
+        for (final d in ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Expanded(child: Center(child: Text(d, style: AppText.overline.copyWith(fontSize: 10.5)))),
       ]),
       const SizedBox(height: 10),
       for (var r = 0; r < cells.length / 7; r++)
         Row(children: [
-          for (var c = 0; c < 7; c++) Expanded(child: _DayCell(day: cells[r * 7 + c], selected: selected, onTap: onSelect)),
+          for (var c = 0; c < 7; c++)
+            Expanded(
+              child: cells[r * 7 + c] == null
+                  ? const SizedBox(height: 46)
+                  : _DayCell(day: cells[r * 7 + c]!, selected: selected, today: today, items: itemsOn(cells[r * 7 + c]!), onTap: onSelect),
+            ),
         ]),
     ]);
   }
 }
 
 class _DayCell extends StatelessWidget {
-  const _DayCell({required this.day, required this.selected, required this.onTap});
-  final DateTime? day;
+  const _DayCell({required this.day, required this.selected, required this.today, required this.items, required this.onTap});
+  final DateTime day;
   final DateTime selected;
+  final DateTime today;
+  final List<DiaryItem> items;
   final ValueChanged<DateTime> onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (day == null) return const SizedBox(height: 46);
-    final d = day!;
+    final d = day;
     final isSel = DateUtils.isSameDay(d, selected);
-    final isToday = DateUtils.isSameDay(d, Mock.today);
-    final events = Mock.eventsOn(d);
-    final holiday = events.any((e) => e.kind == EventKind.holiday) || d.weekday == DateTime.sunday;
-    final kinds = events.map((e) => e.kind).toSet().take(3).toList();
-
+    final isToday = DateUtils.isSameDay(d, today);
+    final holiday = items.any((e) => e.kind == 'holiday') || d.weekday == DateTime.sunday;
+    final kinds = items.map((e) => e.kind).toSet().take(3).toList();
     return GestureDetector(
       onTap: () => onTap(d),
       behavior: HitTestBehavior.opaque,
@@ -228,12 +376,7 @@ class _DayCell extends StatelessWidget {
           const SizedBox(height: 3),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (final k in kinds)
-              Container(
-                width: 4.5,
-                height: 4.5,
-                margin: const EdgeInsets.symmetric(horizontal: 1),
-                decoration: BoxDecoration(color: AgendaRow.colorFor(k), shape: BoxShape.circle),
-              ),
+              Container(width: 4.5, height: 4.5, margin: const EdgeInsets.symmetric(horizontal: 1), decoration: BoxDecoration(color: diaryColor(k), shape: BoxShape.circle)),
           ]),
         ]),
       ),

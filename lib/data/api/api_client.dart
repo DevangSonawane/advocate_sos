@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import 'api_config.dart';
 import 'api_error.dart';
@@ -28,6 +29,47 @@ class ApiClient {
 
   Completer<void>? _refreshing;
 
+  /// Cached GET answers (courts, holidays): body, `ETag` and fresh-until.
+  final _cache = <String, ({Map<String, dynamic>? body, String? etag, DateTime freshUntil})>{};
+
+  /// Forget cached GET answers (sign-out, account switch).
+  void clearCache() => _cache.clear();
+
+  /// GET that honours `Cache-Control: max-age` and `ETag` (API guide M5 §1.4):
+  /// within max-age the stored copy is used; after it, `If-None-Match` is
+  /// sent and a 304 reuses the stored copy.
+  Future<Map<String, dynamic>?> getCached(String path, {Map<String, String?>? query}) async {
+    final key = _withQuery(path, query);
+    final hit = _cache[key];
+    if (hit != null && DateTime.now().isBefore(hit.freshUntil)) return hit.body;
+    final res = await _sendRes('GET', key, auth: true, headers: {if (hit?.etag != null) 'If-None-Match': hit!.etag!});
+    final maxAge = RegExp(r'max-age=(\d+)').firstMatch(res.headers['cache-control'] ?? '')?.group(1);
+    final fresh = DateTime.now().add(Duration(seconds: int.tryParse(maxAge ?? '') ?? 0));
+    if (res.status == 304 && hit != null) {
+      _cache[key] = (body: hit.body, etag: res.headers['etag'] ?? hit.etag, freshUntil: fresh);
+      return hit.body;
+    }
+    final etag = res.headers['etag'];
+    if (etag != null || maxAge != null) _cache[key] = (body: res.body, etag: etag, freshUntil: fresh);
+    return res.body;
+  }
+
+  /// POST that creates something, with an `Idempotency-Key`. On a dropped
+  /// connection (or `IDEMPOTENCY_IN_PROGRESS`) it is sent again with the
+  /// **same** key, so the server answers once and never makes a duplicate.
+  Future<Map<String, dynamic>?> create(String path, {Object? body, String? key}) async {
+    final k = key ?? const Uuid().v4();
+    for (var i = 0;; i++) {
+      try {
+        return await post(path, body: body, auth: true, headers: {'Idempotency-Key': k});
+      } on ApiException catch (e) {
+        final again = e.isNetwork || e.code == 'IDEMPOTENCY_IN_PROGRESS';
+        if (!again || i >= 2) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: e.code == 'IDEMPOTENCY_IN_PROGRESS' ? 1000 : 600 * (i + 1)));
+      }
+    }
+  }
+
   Future<Map<String, dynamic>?> get(String path, {Map<String, String?>? query, bool auth = true}) => _send('GET', _withQuery(path, query), auth: auth);
   Future<Map<String, dynamic>?> post(String path, {Object? body, bool auth = false, Map<String, String>? headers}) => _send('POST', path, body: body, auth: auth, headers: headers);
   Future<Map<String, dynamic>?> put(String path, {Object? body, bool auth = true}) => _send('PUT', path, body: body, auth: auth);
@@ -39,15 +81,18 @@ class ApiClient {
     return q.isEmpty ? path : '$path?${Uri(queryParameters: q).query}';
   }
 
-  Future<Map<String, dynamic>?> _send(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers, bool retried = false}) async {
+  Future<Map<String, dynamic>?> _send(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers}) async =>
+      (await _sendRes(method, path, body: body, auth: auth, headers: headers)).body;
+
+  Future<_Res> _sendRes(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers, bool retried = false}) async {
     if (auth && !tokens.accessValid) await refresh();
     try {
-      return await _raw(method, path, body: body, auth: auth, headers: headers);
+      return await _rawRes(method, path, body: body, auth: auth, headers: headers);
     } on ApiException catch (e) {
       if (auth && !retried && e.code == 'TOKEN_EXPIRED') {
         tokens.accessToken = null;
         await refresh();
-        return _send(method, path, body: body, auth: auth, headers: headers, retried: true);
+        return _sendRes(method, path, body: body, auth: auth, headers: headers, retried: true);
       }
       // The session is over (logged out elsewhere, advocate suspended) or the
       // account is suspended: don't refresh, sign out (API guide §3).
@@ -96,7 +141,10 @@ class ApiClient {
     throw ApiException.fromBody(res.statusCode, decoded, retryAfter: int.tryParse(res.headers['retry-after'] ?? ''));
   }
 
-  Future<Map<String, dynamic>?> _raw(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers}) async {
+  Future<Map<String, dynamic>?> _raw(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers}) async =>
+      (await _rawRes(method, path, body: body, auth: auth, headers: headers)).body;
+
+  Future<_Res> _rawRes(String method, String path, {Object? body, bool auth = false, Map<String, String>? headers}) async {
     final req = http.Request(method, Uri.parse('$_base$path'))
       ..headers['Accept'] = 'application/json';
     if (headers != null) req.headers.addAll(headers);
@@ -127,8 +175,8 @@ class ApiClient {
         decoded = null;
       }
     }
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      return decoded is Map ? decoded.cast<String, dynamic>() : null;
+    if ((res.statusCode >= 200 && res.statusCode < 300) || res.statusCode == 304) {
+      return (status: res.statusCode, body: decoded is Map ? decoded.cast<String, dynamic>() : null, headers: res.headers);
     }
     throw ApiException.fromBody(res.statusCode, decoded, retryAfter: int.tryParse(res.headers['retry-after'] ?? ''));
   }
@@ -162,3 +210,5 @@ class ApiClient {
     return c.future;
   }
 }
+
+typedef _Res = ({int status, Map<String, dynamic>? body, Map<String, String> headers});

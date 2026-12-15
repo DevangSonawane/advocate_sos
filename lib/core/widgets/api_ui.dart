@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/api/api_error.dart';
+import '../theme/tokens.dart';
+import '../theme/typography.dart';
+import 'buttons.dart';
+import 'scaffolds.dart';
+import 'surfaces.dart';
+
+/// What to tell the user for an API error (guide M5–M8 §6). Field errors
+/// (`VALIDATION_FAILED`) belong under their fields; this is the toast text.
+String apiErrorText(ApiException e) => switch (e.code) {
+      'NETWORK' || 'TIMEOUT' => e.message,
+      'FORBIDDEN' => 'This is for advocates only.',
+      'NOT_FOUND' => 'Not found. It may have been deleted.',
+      'CASE_DISPOSED' => 'Reopen the case first.',
+      'DOCUMENT_NEEDS_CASE' => 'Link it to a case first.',
+      'STORAGE_QUOTA_EXCEEDED' => 'Storage full. Delete some documents.',
+      'FILE_IN_USE' => 'This file belongs to a document. Delete the document instead.',
+      'UPLOAD_MISMATCH' || 'UPLOAD_NOT_FOUND' || 'UPLOAD_NOT_COMPLETE' => 'The upload didn\'t finish. Try again.',
+      'IDEMPOTENCY_IN_PROGRESS' => 'Still saving. Try again in a moment.',
+      'CONFLICT' || 'REFERENCE_NOT_FOUND' => 'Something changed meanwhile. Reload and try again.',
+      'RATE_LIMITED' => e.retryAfter == null ? 'Too many requests. Wait a moment.' : 'Too many requests. Try again in ${e.retryAfter} s.',
+      'INTERNAL' => e.requestId == null ? 'Something went wrong.' : 'Something went wrong. Ref ${e.requestId}',
+      'VALIDATION_FAILED' => e.fields.isEmpty ? e.message : 'Check the highlighted fields.',
+      _ => e.message,
+    };
+
+/// Shows [e] as a toast. `NOT_FOUND` also leaves the screen when [popOnNotFound].
+void showApiError(BuildContext context, Object e, {bool popOnNotFound = false}) {
+  if (e is! ApiException) {
+    showToast(context, 'Something went wrong. Try again.', icon: LucideIcons.circleAlert);
+    return;
+  }
+  showToast(context, apiErrorText(e), icon: e.isNetwork ? LucideIcons.wifiOff : LucideIcons.circleAlert);
+  if (popOnNotFound && e.code == 'NOT_FOUND' && Navigator.of(context).canPop()) Navigator.of(context).pop();
+}
+
+/// Field path → message, for `VALIDATION_FAILED` (paths may be nested, e.g.
+/// `client.phone`, `custom.days`).
+Map<String, String> fieldErrors(Object e) => e is ApiException ? e.fields : const {};
+
+/// Opens an official link in the external browser.
+Future<void> openExternal(BuildContext context, String url) async {
+  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
+  if (!ok && context.mounted) showToast(context, 'Couldn\'t open the link.', icon: LucideIcons.circleAlert);
+}
+
+class LoadingBlock extends StatelessWidget {
+  const LoadingBlock({super.key, this.padding = const EdgeInsets.all(Space.xl)});
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: padding, child: const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.navy))));
+}
+
+/// An error in place of content, with a retry.
+class ErrorBlock extends StatelessWidget {
+  const ErrorBlock({super.key, required this.error, this.onRetry});
+  final Object error;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) {
+    final e = error;
+    final text = e is ApiException ? apiErrorText(e) : 'Something went wrong.';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.gutter, vertical: Space.md),
+      child: Column(children: [
+        NoteBox(text, icon: e is ApiException && e.isNetwork ? LucideIcons.wifiOff : LucideIcons.circleAlert, tone: AppColors.oxblood, bg: AppColors.oxbloodSoft),
+        if (onRetry != null) ...[const SizedBox(height: Space.sm), AppButton('Try again', tone: ButtonTone.secondary, icon: LucideIcons.rotateCw, onTap: onRetry)],
+      ]),
+    );
+  }
+}
+
+/// A quiet empty state.
+class EmptyBlock extends StatelessWidget {
+  const EmptyBlock(this.text, {super.key, this.icon = LucideIcons.inbox, this.detail});
+  final String text;
+  final String? detail;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: AppCard(
+          padding: const EdgeInsets.symmetric(vertical: Space.xl, horizontal: Space.md),
+          child: Center(
+            child: Column(children: [
+              Icon(icon, size: 22, color: AppColors.ink4),
+              const SizedBox(height: 8),
+              Text(text, textAlign: TextAlign.center, style: AppText.bodySm.copyWith(color: AppColors.ink2)),
+              if (detail != null) ...[const SizedBox(height: 4), Text(detail!, textAlign: TextAlign.center, style: AppText.caption)],
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Yellow warning box (limitation warnings).
+class WarningBox extends StatelessWidget {
+  const WarningBox(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => NoteBox(text, icon: LucideIcons.triangleAlert, tone: AppColors.amber, bg: AppColors.amberSoft);
+}
+
+/// Checkbox with a label; the whole row toggles.
+class CheckRow extends StatelessWidget {
+  const CheckRow({super.key, required this.value, required this.label, required this.onChanged});
+  final bool value;
+  final String label;
+  final ValueChanged<bool> onChanged;
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: () => onChanged(!value),
+        scale: 0.99,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: value ? AppColors.navy : AppColors.surface,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: value ? AppColors.navy : AppColors.lineStrong, width: 1.4),
+              ),
+              child: value ? const Icon(LucideIcons.check, size: 13, color: Colors.white) : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(label, style: AppText.bodySm.copyWith(color: AppColors.ink))),
+          ]),
+        ),
+      );
+}
+
+/// A day picker; returns a date-only `DateTime` or null.
+Future<DateTime?> pickDay(BuildContext context, {DateTime? initial, DateTime? first, DateTime? last}) {
+  final now = DateTime.now();
+  final f = first ?? DateTime(now.year - 30);
+  final l = last ?? DateTime(now.year + 10);
+  var init = initial ?? now;
+  if (init.isBefore(f)) init = f;
+  if (init.isAfter(l)) init = l;
+  return showDatePicker(context: context, initialDate: init, firstDate: f, lastDate: l);
+}
+
+Future<TimeOfDay?> pickTime(BuildContext context, {TimeOfDay? initial}) => showTimePicker(context: context, initialTime: initial ?? const TimeOfDay(hour: 10, minute: 30));
+
+/// Yes/no confirmation; true when confirmed.
+Future<bool> confirm(BuildContext context, {required String title, required String message, String action = 'Delete', bool destructive = true}) async {
+  final r = await showAppSheet<bool>(
+    context,
+    title: title,
+    subtitle: message,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Builder(builder: (ctx) => AppButton(action, tone: destructive ? ButtonTone.danger : ButtonTone.primary, onTap: () => Navigator.of(ctx).pop(true))),
+        const SizedBox(height: Space.xs),
+        Builder(builder: (ctx) => AppButton('Cancel', tone: ButtonTone.ghost, onTap: () => Navigator.of(ctx).pop(false))),
+      ]),
+    ),
+  );
+  return r == true;
+}

@@ -9,8 +9,8 @@ import '../../data/mock.dart';
 import '../../data/models.dart';
 import '../../state/session.dart';
 import '../advocate/advocate_shell.dart';
-import '../cases/case_detail_screen.dart';
-import '../cases/cases_screen.dart' show CaseCard, relativeDay;
+import '../cases/cases_screen.dart' show relativeDay;
+import 'client_case_screen.dart';
 import '../chat/chat_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../profile/nearby_screen.dart';
@@ -88,7 +88,7 @@ class ClientHome extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: Pressable(
-              onTap: () => push(context, CaseDetailScreen(c: c, clientView: true)),
+              onTap: () => push(context, ClientCaseScreen(c: c, clientView: true)),
               scale: 0.985,
               child: Container(
                 clipBehavior: Clip.antiAlias,
@@ -158,7 +158,7 @@ class ClientHome extends StatelessWidget {
                     leading: const IconTile(LucideIcons.fileText, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
                     title: d.name,
                     subtitle: '${d.pages} pages · shared ${DateFormat('d MMM').format(d.date)}',
-                    onTap: () => push(context, CaseDetailScreen(c: c, clientView: true, initialTab: 2)),
+                    onTap: () => push(context, ClientCaseScreen(c: c, clientView: true, initialTab: 2)),
                   ),
                 ],
               ]),
@@ -245,7 +245,7 @@ class _ClientCases extends StatelessWidget {
         children: [
           const PageHeading('My cases', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
           const SizedBox(height: Space.lg),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: CaseCard(c: Mock.cases.first, clientView: true)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: ClientCaseCard(c: Mock.cases.first, clientView: true)),
           const SectionHeader('Requests'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),

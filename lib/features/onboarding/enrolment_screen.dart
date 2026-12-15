@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/media/pick_file.dart';
 import '../../core/ui.dart';
+import '../courts/court_picker.dart';
 import '../../data/api/advocate_service.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/file_service.dart';
@@ -609,111 +610,6 @@ class _DetailsStepScreenState extends State<DetailsStepScreen> {
       bottomNavigationBar: BottomActionBar(
         child: ro ? AppButton('Done', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop()) : AppButton(busy ? 'Saving…' : 'Save details', onTap: busy ? null : _save),
       ),
-    );
-  }
-}
-
-/// Searchable list of active courts (`GET /v1/courts`), A→Z, paged.
-class CourtPickerScreen extends StatefulWidget {
-  const CourtPickerScreen({super.key, this.selectedId});
-  final String? selectedId;
-  @override
-  State<CourtPickerScreen> createState() => _CourtPickerScreenState();
-}
-
-class _CourtPickerScreenState extends State<CourtPickerScreen> {
-  final q = TextEditingController();
-  final scroll = ScrollController();
-  final items = <Court>[];
-  String? cursor;
-  bool loading = false;
-  bool more = true;
-  ApiException? error;
-  Timer? _debounce;
-  int _seq = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _load(reset: true);
-    scroll.addListener(() {
-      if (scroll.position.extentAfter < 300 && more && !loading) _load();
-    });
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    q.dispose();
-    scroll.dispose();
-    super.dispose();
-  }
-
-  void _onQuery(String _) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => _load(reset: true));
-  }
-
-  Future<void> _load({bool reset = false}) async {
-    final seq = ++_seq; // answers to older searches are dropped
-    setState(() {
-      loading = true;
-      error = null;
-      if (reset) {
-        items.clear();
-        cursor = null;
-        more = true;
-      }
-    });
-    try {
-      final (page, next) = await AdvocateService.instance.courts(q: q.text, cursor: reset ? null : cursor);
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        items.addAll(page);
-        cursor = next;
-        more = next != null;
-      });
-    } on ApiException catch (e) {
-      if (mounted && seq == _seq) setState(() => error = e);
-    } finally {
-      if (mounted && seq == _seq) setState(() => loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const TopBar(title: 'Primary court'),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm),
-          child: AppField(label: 'Search', controller: q, hint: 'Court, district or state', onChanged: _onQuery, prefix: const Icon(LucideIcons.search, size: 18, color: AppColors.ink3)),
-        ),
-        Expanded(
-          child: ListView.separated(
-            controller: scroll,
-            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xl),
-            itemCount: items.length + 1,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              if (i == items.length) {
-                if (error != null) return Padding(padding: const EdgeInsets.all(Space.md), child: NoteBox(error!.message, icon: LucideIcons.circleAlert));
-                if (loading) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))));
-                if (items.isEmpty) return Padding(padding: const EdgeInsets.all(Space.lg), child: Text('No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm));
-                return const SizedBox(height: Space.md);
-              }
-              final c = items[i];
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(c.name, style: AppText.titleSm),
-                subtitle: c.place.isEmpty ? null : Text(c.place, style: AppText.caption),
-                trailing: c.id == widget.selectedId ? const Icon(LucideIcons.check, color: AppColors.green, size: 18) : null,
-                onTap: () => Navigator.of(context).pop(c),
-              );
-            },
-          ),
-        ),
-      ]),
     );
   }
 }

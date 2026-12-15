@@ -4,8 +4,11 @@ import 'package:uuid/uuid.dart';
 import 'api_client.dart';
 import 'api_error.dart';
 import 'auth_service.dart';
+import 'court_service.dart';
 import 'me_service.dart';
 import '../../state/session.dart';
+
+export 'court_service.dart' show Court, CourtRef;
 
 /// State Bar Councils: send the code, show the name. No endpoint; kept here.
 const stateBarCouncils = <String, String>{
@@ -186,20 +189,6 @@ class Verification {
   }
 }
 
-class Court {
-  const Court({required this.id, required this.name, this.kind, this.district, this.state});
-  final String id;
-  final String name;
-  final String? kind;
-  final String? district;
-  final String? state;
-
-  String get place => [?district, ?state].join(', ');
-
-  factory Court.fromJson(Map<String, dynamic> j) =>
-      Court(id: '${j['id']}', name: '${j['name']}', kind: j['kind'] as String?, district: j['district'] as String?, state: j['state'] as String?);
-}
-
 /// Counts on the profile card. 0 until cases, SOS and connections ship.
 class AdvocateStats {
   const AdvocateStats({this.cases = 0, this.sosResponded = 0, this.connections = 0});
@@ -320,7 +309,7 @@ class AdvocateService {
   static const _base = '/v1/advocates/me/verification';
 
   /// Court names seen in the picker, so a saved `primaryCourtId` can be shown.
-  final courtNames = <String, String>{};
+  Map<String, String> get courtNames => CourtService.instance.names;
 
   Future<Verification> verification() async => Verification.fromJson((await api.get(_base))!);
 
@@ -373,14 +362,7 @@ class AdvocateService {
   void resetSubmit() => _submitKey = null;
 
   /// Active courts A→Z, matching [q] against name, district or state.
-  Future<(List<Court>, String?)> courts({String? q, String? cursor, int limit = 20}) async {
-    final j = (await api.get('/v1/courts', query: {'q': q?.trim(), 'cursor': cursor, 'limit': '$limit'}))!;
-    final items = [for (final c in (j['items'] as List? ?? const [])) Court.fromJson((c as Map).cast<String, dynamic>())];
-    for (final c in items) {
-      courtNames[c.id] = c.name;
-    }
-    return (items, j['nextCursor'] as String?);
-  }
+  Future<(List<Court>, String?)> courts({String? q, String? cursor, int limit = 20}) => CourtService.instance.courts(q: q, cursor: cursor, limit: limit);
 
   DigitalId? lastDigitalId;
 

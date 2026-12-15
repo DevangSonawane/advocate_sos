@@ -5,15 +5,18 @@ import 'package:image_picker/image_picker.dart';
 import '../../data/api/file_service.dart';
 import '../ui.dart';
 
-enum PickSource { camera, library, pdf }
+enum PickSource { camera, library, pdf, document }
 
 /// Opens the camera, photo library or file browser and returns the chosen
 /// file with its type, or null if the person cancelled. Photos are
 /// re-encoded as JPEG (max 2400 px), so they stay well under the limits.
 Future<LocalFile?> pickLocalFile(BuildContext context, PickSource source, {bool frontCamera = false}) async {
   try {
-    if (source == PickSource.pdf) {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['pdf']);
+    if (source == PickSource.pdf || source == PickSource.document) {
+      final f = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: source == PickSource.pdf ? const ['pdf'] : const ['pdf', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'heic'],
+      );
       if (f == null) return null;
       final bytes = await f.xFile.readAsBytes();
       return LocalFile(bytes: bytes, name: f.name, mime: LocalFile.mimeFor(f.name) ?? 'application/pdf');
@@ -46,7 +49,8 @@ Future<LocalFile?> pickLocalFile(BuildContext context, PickSource source, {bool 
 
 /// Bottom sheet: take a photo, choose one, or (if [allowPdf]) choose a PDF.
 /// [onRemove] adds a "Remove" option.
-Future<LocalFile?> pickFileSheet(BuildContext context, {required String title, bool allowPdf = false, bool frontCamera = false, VoidCallback? onRemove}) async {
+/// [allowDocuments] offers any case-document file (PDF, DOCX, images).
+Future<LocalFile?> pickFileSheet(BuildContext context, {required String title, bool allowPdf = false, bool allowDocuments = false, bool frontCamera = false, VoidCallback? onRemove}) async {
   final source = await showAppSheet<Object>(
     context,
     title: title,
@@ -59,6 +63,7 @@ Future<LocalFile?> pickFileSheet(BuildContext context, {required String title, b
           const SizedBox(height: 8),
           AppButton('Choose from library', icon: LucideIcons.images, tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop(PickSource.library)),
           if (allowPdf) ...[const SizedBox(height: 8), AppButton('Choose a PDF', icon: LucideIcons.fileText, tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop(PickSource.pdf))],
+          if (allowDocuments) ...[const SizedBox(height: 8), AppButton('Choose a file', icon: LucideIcons.fileText, tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop(PickSource.document))],
           if (onRemove != null) ...[const SizedBox(height: 8), AppButton('Remove photo', icon: LucideIcons.trash2, tone: ButtonTone.ghost, onTap: () => Navigator.of(context).pop('remove'))],
         ],
       ),
