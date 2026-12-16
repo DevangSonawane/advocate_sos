@@ -14,14 +14,23 @@ import 'notes_screen.dart';
 /// visible range is fetched (a month grid is at most 42 days; never over 92).
 /// Items sit on their `date` (the India day), never on `startsAt`.
 class DiaryScreen extends StatefulWidget {
-  const DiaryScreen({super.key});
+  const DiaryScreen({super.key, this.standalone = false, this.initialDate, this.highlightId});
+
+  /// Pushed on its own (from a notification) rather than as a shell tab.
+  final bool standalone;
+
+  /// `YYYY-MM-DD` to open on, in day view.
+  final String? initialDate;
+
+  /// Diary item to highlight (a reminder's event id).
+  final String? highlightId;
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
 }
 
 class _DiaryScreenState extends State<DiaryScreen> {
-  int view = 0; // 0 month, 1 week, 2 day
-  late DateTime selected = Fmt.todayIst();
+  late int view = widget.initialDate != null ? 2 : 0; // 0 month, 1 week, 2 day
+  late DateTime selected = widget.initialDate != null ? Fmt.day(widget.initialDate!) : Fmt.todayIst();
   late DateTime month = DateTime(selected.year, selected.month);
 
   List<DiaryItem> items = const [];
@@ -137,14 +146,20 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = _body(context);
+    return widget.standalone ? Scaffold(appBar: const TopBar(), body: body) : body;
+  }
+
+  Widget _body(BuildContext context) {
     final today = Fmt.todayIst();
     return SafeArea(
+      top: !widget.standalone,
       bottom: false,
       child: RefreshIndicator(
         onRefresh: () => _load(force: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: Space.dock),
+          padding: EdgeInsets.only(bottom: widget.standalone ? Space.xxl : Space.dock),
           children: [
             PageHeading(
               'Diary',
@@ -252,7 +267,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
             const SizedBox(height: Space.sm),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: Text('Times are India time. Reminders are saved; notifications start in a later update.', style: AppText.caption),
+              child: Text('Times are India time. Reminders arrive as notifications at the times you set.', style: AppText.caption),
             ),
           ],
         ),
@@ -290,7 +305,10 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 child: Column(children: [
                   for (var i = 0; i < list.length; i++) ...[
                     if (i > 0) const Hairline(indent: 84),
-                    DiaryItemRow(item: list[i], onTap: () => _open(list[i])),
+                    if (widget.highlightId != null && list[i].id == widget.highlightId)
+                      ColoredBox(color: AppColors.navySoft, child: DiaryItemRow(item: list[i], onTap: () => _open(list[i])))
+                    else
+                      DiaryItemRow(item: list[i], onTap: () => _open(list[i])),
                   ],
                 ]),
               ),

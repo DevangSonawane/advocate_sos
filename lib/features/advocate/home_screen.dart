@@ -16,7 +16,7 @@ import '../network/careers_screen.dart';
 import '../network/proxy_screen.dart';
 import '../premium/broadcast_screen.dart';
 import '../profile/nearby_screen.dart';
-import '../profile/notifications_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
 import '../profile/account_widgets.dart';
 import '../../data/api/me_service.dart';
@@ -96,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ]),
               ),
-              // Badge from GET /v1/me counts (hidden at 0); the demo keeps its dot.
+              // Bell badge: unread count (hidden at 0); the demo keeps its dot.
               ListenableBuilder(
                 listenable: Session.instance,
                 builder: (_, _) => CircleIconButton(

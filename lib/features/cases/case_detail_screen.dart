@@ -645,7 +645,7 @@ class _HearingsTabState extends State<_HearingsTab> {
         _list('Upcoming', upcoming, empty: 'No upcoming hearings.'),
         _list('Past', past, empty: 'No past hearings.'),
         const SizedBox(height: Space.md),
-        _pad(const NoteBox('Hearing reminders (7 pm the evening before, 8 am on the day) are saved. Notifications start in a later update.', icon: LucideIcons.bellDot)),
+        _pad(const NoteBox('You get a hearing reminder at 7 pm the evening before and 8 am on the day.', icon: LucideIcons.bellDot)),
       ]);
 }
 

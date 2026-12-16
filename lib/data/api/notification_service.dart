@@ -1,0 +1,184 @@
+import 'dart:async';
+
+import '../../state/session.dart';
+import 'demo_backend.dart';
+
+Map<String, dynamic> _map(Object? v) => v is Map ? v.cast<String, dynamic>() : <String, dynamic>{};
+
+/// One row of the bell list (`GET /v1/notifications`, guide M9 §3).
+class AppNotification {
+  const AppNotification({required this.id, required this.type, required this.title, this.body, this.data = const {}, this.deepLink, this.priority = 'normal', this.readAt, required this.createdAt});
+
+  final String id;
+
+  /// Event type, e.g. `hearing.reminder` (guide §2). Unknown types are fine.
+  final String type;
+  final String title;
+
+  /// May be null: show the title only.
+  final String? body;
+
+  /// Ids and dates, with real JSON types (push data is all strings).
+  final Map<String, dynamic> data;
+
+  /// `advo360://…` route, or null.
+  final String? deepLink;
+
+  /// low | normal | high | critical
+  final String priority;
+  final DateTime? readAt;
+  final DateTime createdAt;
+
+  bool get unread => readAt == null;
+
+  AppNotification markedRead() =>
+      AppNotification(id: id, type: type, title: title, body: body, data: data, deepLink: deepLink, priority: priority, readAt: readAt ?? DateTime.now(), createdAt: createdAt);
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+    id: '${j['id']}',
+    type: '${j['type'] ?? ''}',
+    title: '${j['title'] ?? ''}',
+    body: j['body'] as String?,
+    data: _map(j['data']),
+    deepLink: j['deepLink'] as String?,
+    priority: '${j['priority'] ?? 'normal'}',
+    readAt: DateTime.tryParse('${j['readAt']}'),
+    createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime.now(),
+  );
+
+  /// From a socket `notification:new` (no data, priority or time: it is new).
+  factory AppNotification.fromSocket(Map<String, dynamic> j) => AppNotification(
+    id: '${j['notificationId']}',
+    type: '${j['type'] ?? ''}',
+    title: '${j['title'] ?? ''}',
+    body: j['body'] as String?,
+    deepLink: j['deepLink'] as String?,
+    createdAt: DateTime.now(),
+  );
+}
+
+/// One switch on the notification settings screen.
+class NotificationPref {
+  const NotificationPref({required this.type, required this.label, required this.group, required this.push, required this.editable});
+  final String type;
+  final String label;
+
+  /// reminders | account | sos | work | social | billing
+  final String group;
+  final bool push;
+
+  /// False → shown on and disabled ("Always on").
+  final bool editable;
+
+  NotificationPref withPush(bool v) => NotificationPref(type: type, label: label, group: group, push: v, editable: editable);
+
+  factory NotificationPref.fromJson(Map<String, dynamic> j) =>
+      NotificationPref(type: '${j['type']}', label: '${j['label'] ?? j['type']}', group: '${j['group'] ?? 'account'}', push: j['push'] != false, editable: j['editable'] == true);
+
+  static String groupLabel(String g) => switch (g) {
+    'reminders' => 'Reminders',
+    'account' => 'Account',
+    'sos' => 'SOS',
+    'work' => 'Work',
+    'social' => 'Messages',
+    'billing' => 'Billing',
+    _ => g,
+  };
+}
+
+class NotificationPrefs {
+  const NotificationPrefs({this.showDetailsOnLockScreen = false, this.items = const []});
+  final bool showDetailsOnLockScreen;
+  final List<NotificationPref> items;
+
+  factory NotificationPrefs.fromJson(Map<String, dynamic>? j) =>
+      NotificationPrefs(showDetailsOnLockScreen: j?['showDetailsOnLockScreen'] == true, items: [for (final i in (j?['items'] as List? ?? const [])) NotificationPref.fromJson(_map(i))]);
+}
+
+/// Types the backend sends today (guide M9 §2 "Live now"). Others are listed
+/// by the prefs API ahead of their modules and hidden until they ship.
+const liveNotificationTypes = {
+  'hearing.reminder',
+  'diary.reminder',
+  'limitation.reminder',
+  'verification.in_review',
+  'verification.approved',
+  'verification.rejected',
+  'advocate.suspended',
+  'advocate.reinstated',
+  'account.restored',
+  'system.test',
+};
+
+/// Module 9: the bell list, unread count, mark read and settings. Keeps the
+/// badge in [Session.counts] current.
+class NotificationService {
+  NotificationService._();
+  static final instance = NotificationService._();
+
+  final _incoming = StreamController<void>.broadcast();
+
+  /// Fires when a new notification arrives (push in the foreground or the
+  /// socket's `notification:new`): an open bell list reloads.
+  Stream<void> get incoming => _incoming.stream;
+  void announce() => _incoming.add(null);
+
+  Future<(List<AppNotification>, String?)> list({String? cursor, bool unreadOnly = false, int limit = 20}) async {
+    final j = await activeApi().get('/v1/notifications', query: {'limit': '$limit', 'cursor': cursor, 'unread': unreadOnly ? 'true' : null});
+    return ([for (final i in (j?['items'] as List? ?? const [])) AppNotification.fromJson(_map(i))], j?['nextCursor'] as String?);
+  }
+
+  Future<int> unreadCount() async {
+    final j = await activeApi().get('/v1/notifications/unread-count');
+    final n = (j?['count'] as num?)?.toInt() ?? 0;
+    Session.instance.setNotificationCount(n);
+    return n;
+  }
+
+  /// Best-effort badge refresh (app start / resume, after a push).
+  Future<void> refreshCount() async {
+    if (Session.instance.user == null) return;
+    try {
+      await unreadCount();
+    } catch (_) {}
+  }
+
+  /// Marks rows read (1–100 ids). Returns how many changed.
+  Future<int> markRead(List<String> ids) async {
+    if (ids.isEmpty) return 0;
+    final j = await activeApi().post('/v1/notifications/read', auth: true, body: {'ids': ids.take(100).toList()});
+    final n = (j?['updated'] as num?)?.toInt() ?? 0;
+    if (n > 0) Session.instance.setNotificationCount(Session.instance.counts.notifications - n);
+    return n;
+  }
+
+  /// "Mark all as read".
+  Future<int> markAllRead() async {
+    final j = await activeApi().post('/v1/notifications/read', auth: true, body: {'all': true});
+    Session.instance.setNotificationCount(0);
+    return (j?['updated'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Fire-and-forget mark read (opening from a push or a row).
+  void markReadQuietly(String? id) {
+    if (id == null || id.isEmpty || Session.instance.user == null) return;
+    markRead([id]).catchError((_) => 0);
+  }
+
+  Future<NotificationPrefs> prefs() async => NotificationPrefs.fromJson(await activeApi().get('/v1/notifications/prefs'));
+
+  /// Sends only what changed; returns the full settings.
+  Future<NotificationPrefs> updatePrefs({bool? showDetailsOnLockScreen, Map<String, bool>? push}) async {
+    final j = await activeApi().put(
+      '/v1/notifications/prefs',
+      body: {
+        'showDetailsOnLockScreen': ?showDetailsOnLockScreen,
+        if (push != null && push.isNotEmpty)
+          'items': [
+            for (final e in push.entries) {'type': e.key, 'push': e.value},
+          ],
+      },
+    );
+    return NotificationPrefs.fromJson(j);
+  }
+}

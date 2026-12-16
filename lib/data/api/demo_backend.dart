@@ -35,6 +35,9 @@ class DemoBackend {
   /// Requests seen, as `METHOD /path?query` (tests check paging and ranges).
   final log = <String>[];
 
+  final _notifs = <Map<String, dynamic>>[];
+  final _prefPush = <String, bool>{};
+  bool _showDetails = false;
   final _courts = <Map<String, dynamic>>[];
   final _holidays = <Map<String, dynamic>>[];
   final _cases = <Map<String, dynamic>>[];
@@ -89,6 +92,7 @@ class DemoBackend {
     _idem.clear();
     log.clear();
     _seq = 0;
+    _seedNotifications();
 
     Map<String, dynamic> court(String id, String name, String kind, String? district, String state, String? city, {String? hc, Map<String, String?> links = const {}}) => {
           'id': id,
@@ -292,6 +296,7 @@ class DemoBackend {
 
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
+    if (p[1] == 'notifications') return _notificationsRoute(r, p, u);
     if (mth == 'PUT') return _notFound();
 
     switch (p[1]) {
@@ -1223,6 +1228,78 @@ class DemoBackend {
       },
       null
     );
+  }
+}
+
+extension on DemoBackend {
+  // ───────────────────────── Module 9 (bell list, prefs) ─────────────────────────
+
+  static const _advocatePrefTypes = [
+    ('hearing.reminder', 'Hearing reminders', 'reminders', true),
+    ('diary.reminder', 'Diary reminders', 'reminders', true),
+    ('limitation.reminder', 'Limitation deadlines', 'reminders', true),
+    ('verification.approved', 'Verification approved', 'account', false),
+    ('verification.rejected', 'Verification needs changes', 'account', false),
+    ('advocate.suspended', 'Account suspended', 'account', false),
+    ('advocate.reinstated', 'Account active again', 'account', false),
+  ];
+
+  void _seedNotifications() {
+    _notifs.clear();
+    _prefPush.clear();
+    _showDetails = false;
+    final now = DateTime.now().toUtc();
+    String ago(Duration d) => now.subtract(d).toIso8601String();
+    _notifs.addAll([
+      {'id': _id('ntf'), 'type': 'hearing.reminder', 'title': 'Hearing tomorrow', 'body': 'Patil v. State · District Court, Pune', 'data': {'slot': 'evening_before'}, 'deepLink': 'advo360://notifications', 'priority': 'normal', 'readAt': null, 'createdAt': ago(const Duration(minutes: 2))},
+      {'id': _id('ntf'), 'type': 'limitation.reminder', 'title': 'Limitation deadline in 7 days', 'body': 'Appeal against order · Last date 2027-01-15', 'data': {'daysBefore': 7}, 'deepLink': 'advo360://notifications', 'priority': 'normal', 'readAt': null, 'createdAt': ago(const Duration(hours: 3))},
+      {'id': _id('ntf'), 'type': 'diary.reminder', 'title': 'Appointment at 15:00', 'body': 'Client meeting · Mehta v. Mehta', 'data': {'kind': 'appointment'}, 'deepLink': 'advo360://notifications', 'priority': 'normal', 'readAt': ago(const Duration(hours: 20)), 'createdAt': ago(const Duration(days: 1))},
+      {'id': _id('ntf'), 'type': 'verification.approved', 'title': 'Your verification was approved', 'body': 'Welcome to the Bar. Your Digital ID is ready.', 'data': {}, 'deepLink': 'advo360://digital-id', 'priority': 'high', 'readAt': ago(const Duration(days: 2)), 'createdAt': ago(const Duration(days: 3))},
+    ]);
+  }
+
+  http.Response _notificationsRoute(http.Request r, List<String> p, Uri u) {
+    final mth = r.method;
+    if (p.length == 2 && mth == 'GET') {
+      final unread = u.queryParameters['unread'] == 'true';
+      return _json(200, _page([for (final n in _notifs) if (!unread || n['readAt'] == null) n], u, (n) => n));
+    }
+    if (p.length == 3 && p[2] == 'unread-count' && mth == 'GET') return _json(200, {'count': _notifs.where((n) => n['readAt'] == null).length});
+    if (p.length == 3 && p[2] == 'read' && mth == 'POST') {
+      final b = _body(r);
+      final ids = b['ids'];
+      if ((ids == null) == (b['all'] != true)) return _invalid([('ids', 'Send either ids (up to 100) or all: true.')]);
+      var n = 0;
+      for (final x in _notifs) {
+        if (x['readAt'] == null && (b['all'] == true || (ids as List).contains(x['id']))) {
+          x['readAt'] = _now();
+          n++;
+        }
+      }
+      return _json(200, {'updated': n});
+    }
+    if (p.length == 3 && p[2] == 'prefs') {
+      if (mth == 'PUT') {
+        final b = _body(r);
+        if (b.isEmpty) return _invalid([('', 'Send at least one field.')]);
+        if (b['showDetailsOnLockScreen'] is bool) _showDetails = b['showDetailsOnLockScreen'] as bool;
+        final items = (b['items'] as List? ?? const []);
+        for (var i = 0; i < items.length; i++) {
+          final it = (items[i] as Map).cast<String, dynamic>();
+          final t = _advocatePrefTypes.where((x) => x.$1 == it['type']).firstOrNull;
+          if (t == null) return _invalid([('items.$i.type', 'Unknown notification type.')]);
+          if (!t.$4) return _invalid([('items.$i.type', 'This notification type cannot be turned off.')]);
+          _prefPush[t.$1] = it['push'] == true;
+        }
+      } else if (mth != 'GET') {
+        return _notFound();
+      }
+      return _json(200, {
+        'showDetailsOnLockScreen': _showDetails,
+        'items': [for (final t in _advocatePrefTypes) {'type': t.$1, 'label': t.$2, 'group': t.$3, 'push': _prefPush[t.$1] ?? true, 'editable': t.$4}],
+      });
+    }
+    return _notFound();
   }
 }
 

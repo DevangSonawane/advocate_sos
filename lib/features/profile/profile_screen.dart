@@ -1,4 +1,5 @@
 import 'account_security.dart';
+import '../notifications/notification_settings_screen.dart';
 import 'appearance_setting.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
@@ -275,10 +276,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   title: 'Résumé & visibility',
                   onTap: () => push(context, const ResumeScreen()),
                 ),
-                const ListRow(
-                  leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2),
+                ListRow(
+                  leading: const Icon(LucideIcons.bell, size: 20, color: AppColors.ink2),
                   title: 'Notifications',
-                  subtitle: 'Critical Alerts on',
+                  subtitle: 'Reminders, account alerts, lock screen',
+                  onTap: () => push(context, const NotificationSettingsScreen()),
                 ),
                 const ListRow(
                   leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2),

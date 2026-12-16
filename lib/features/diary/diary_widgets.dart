@@ -306,7 +306,7 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
                   })),
           ]),
           _err('remindBeforeMin'),
-          Padding(padding: const EdgeInsets.only(top: 6), child: Text(reminders.isEmpty ? 'No reminder.' : 'Reminders are saved; notifications start in a later update.', style: AppText.caption)),
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(reminders.isEmpty ? 'No reminder.' : 'You\'ll get a notification at each reminder time.', style: AppText.caption)),
           const SizedBox(height: Space.md),
           AppField(label: 'Note', controller: note, hint: 'Bring the sale deed', maxLines: 3, error: errors['note']),
         ],

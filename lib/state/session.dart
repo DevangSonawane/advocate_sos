@@ -45,6 +45,14 @@ class Session extends ChangeNotifier {
     setUser(me.user);
   }
 
+  /// Bell badge (unread notifications), from `GET /v1/notifications/unread-count`.
+  void setNotificationCount(int n) {
+    final v = n < 0 ? 0 : n;
+    if (v == counts.notifications) return;
+    counts = MeCounts(unreadChat: counts.unreadChat, notifications: v, newLeads: counts.newLeads, clientRequests: counts.clientRequests);
+    notifyListeners();
+  }
+
   void setRole(Role r) {
     role = r;
     notifyListeners();

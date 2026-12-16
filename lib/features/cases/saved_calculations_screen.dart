@@ -240,7 +240,7 @@ class _CalculationDetailScreenState extends State<CalculationDetailScreen> {
                     ListRow(
                       leading: const Icon(LucideIcons.bellDot, size: 18, color: AppColors.ink2),
                       title: x.remindersAt.isEmpty ? 'No reminders left' : x.remindersAt.map(Fmt.date).join(' · '),
-                      subtitle: '9:00 AM, 15, 7 and 2 days before. Saved; notifications start in a later update.',
+                      subtitle: 'Reminders at 9:00 AM, 15, 7 and 2 days before the last date.',
                     ),
                     ListRow(
                       leading: const Icon(LucideIcons.calendarCheck, size: 18, color: AppColors.ink2),

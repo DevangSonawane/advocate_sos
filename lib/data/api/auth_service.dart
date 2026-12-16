@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../services/push_service.dart';
+import '../../services/realtime_service.dart';
 import '../../state/session.dart';
 import 'api_client.dart';
 import 'api_config.dart';
@@ -18,6 +20,7 @@ import 'token_store.dart';
 class AuthService {
   AuthService._() {
     api.onSessionEnded = (message) {
+      _dropLive();
       Session.instance.setUser(null);
       onSessionEnded?.call(message);
     };
@@ -162,7 +165,16 @@ class AuthService {
     return user;
   }
 
+  /// Closes the socket and forgets the sent push token. Done before logout
+  /// so our own `session:ended` doesn't race the sign-out screen.
+  void _dropLive() {
+    RealtimeService.instance.reset();
+    PushService.instance.forgetSentToken();
+  }
+
+  /// Logout clears the push token on the server (guide M9 §1.2).
   Future<void> logOut() async {
+    _dropLive();
     final rt = tokens.refreshToken;
     try {
       if (rt != null) await api.post('/v1/auth/logout', body: {'refreshToken': rt});
@@ -185,17 +197,27 @@ class AuthService {
   Future<void> endSession(String id) => api.delete('/v1/auth/sessions/$id');
 
   /// Push token and permission state for this device (call after sign-in and
-  /// whenever they change).
-  Future<void> updateDevice({String? pushToken, bool? criticalAlertsGranted, String? locationPermission}) async {
+  /// whenever they change). [clearPushToken] sends `pushToken: null` (OS
+  /// notifications turned off): no pushes reach this device.
+  Future<void> updateDevice({String? pushToken, bool clearPushToken = false, bool? criticalAlertsGranted, String? locationPermission}) async {
     final d = await device();
-    await api.put('/v1/me/devices/${d['deviceId']}', body: {
-      'pushToken': ?pushToken,
-      'criticalAlertsGranted': ?criticalAlertsGranted,
-      'locationPermission': ?locationPermission,
-      if (d['appVersion'] != null) 'appVersion': d['appVersion'],
-      if (d['model'] != null) 'model': d['model'],
-      'platform': d['platform'],
-    });
+    try {
+      await api.put('/v1/me/devices/${d['deviceId']}', body: {
+        if (clearPushToken) 'pushToken': null else 'pushToken': ?pushToken,
+        'criticalAlertsGranted': ?criticalAlertsGranted,
+        'locationPermission': ?locationPermission,
+        if (d['appVersion'] != null) 'appVersion': d['appVersion'],
+        if (d['model'] != null) 'model': d['model'],
+        'platform': d['platform'],
+      });
+    } on ApiException catch (e) {
+      // "No active session for this device" (guide M9 §1.2, §7): this
+      // device's session is gone on the server. Sign in again.
+      if (e.status == 404 && e.code == 'NOT_FOUND') {
+        await endLocally('Your session on this device has ended. Please sign in again.');
+      }
+      rethrow;
+    }
   }
 
   /// Best-effort device sync; never blocks the UI or throws.
@@ -208,8 +230,20 @@ class AuthService {
     }
   }
 
+  /// The server ended this session (realtime `session:ended`, suspended at
+  /// connect): forget it here and leave the signed-in screens.
+  Future<void> endLocally(String? message) async {
+    if (Session.instance.user == null && tokens.refreshToken == null) return;
+    _dropLive();
+    await tokens.clear();
+    api.clearCache();
+    Session.instance.setUser(null);
+    onSessionEnded?.call(message);
+  }
+
   /// Schedules deletion after 30 days and logs out everywhere.
   Future<void> deleteAccount({String? reason}) async {
+    _dropLive();
     await api.delete('/v1/me', body: {'reason': ?reason});
     await tokens.clear();
     api.clearCache();

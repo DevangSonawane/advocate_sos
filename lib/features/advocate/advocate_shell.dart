@@ -1,4 +1,5 @@
 import '../../core/ui.dart';
+import '../../services/live_updates.dart';
 import '../cases/cases_screen.dart';
 import '../diary/diary_screen.dart';
 import '../network/network_screen.dart';
@@ -14,6 +15,14 @@ class AdvocateShell extends StatefulWidget {
 
 class _AdvocateShellState extends State<AdvocateShell> {
   late int index = widget.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) startLiveUpdates(context);
+    });
+  }
 
   void go(int i) => setState(() => index = i);
 

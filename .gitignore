@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase config (public app ids, but kept out of the repo)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist

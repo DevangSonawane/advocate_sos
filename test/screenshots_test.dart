@@ -58,7 +58,7 @@ import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/premium/premium_screen.dart';
 import 'package:advocate_sos/features/profile/nearby_screen.dart';
-import 'package:advocate_sos/features/profile/notifications_screen.dart';
+import 'package:advocate_sos/features/notifications/notifications_screen.dart';
 import 'package:advocate_sos/features/profile/profile_screen.dart';
 import 'package:advocate_sos/features/profile/digital_id_screen.dart';
 import 'package:advocate_sos/features/profile/edit_profile_screen.dart';

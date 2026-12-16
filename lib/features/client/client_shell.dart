@@ -3,6 +3,9 @@ import '../profile/appearance_setting.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
+import '../../services/live_updates.dart';
+import '../notifications/notification_settings_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../profile/account_widgets.dart';
 import '../profile/edit_profile_screen.dart';
 import '../../data/mock.dart';
@@ -24,6 +27,14 @@ class ClientShell extends StatefulWidget {
 
 class _ClientShellState extends State<ClientShell> {
   late int index = widget.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) startLiveUpdates(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +92,16 @@ class ClientHome extends StatelessWidget {
                   Text('Kunal Bhosale', style: AppText.title.copyWith(fontSize: 18)),
                 ]),
               ),
-              const CircleIconButton(LucideIcons.bell, size: 44, badge: true),
+              // Bell badge: unread count (hidden at 0); the demo keeps its dot.
+              ListenableBuilder(
+                listenable: Session.instance,
+                builder: (_, _) => CircleIconButton(
+                  LucideIcons.bell,
+                  size: 44,
+                  badge: Session.instance.user == null || Session.instance.counts.notifications > 0,
+                  onTap: () => push(context, const NotificationsScreen()),
+                ),
+              ),
             ]),
           ),
           const SizedBox(height: Space.xl),
@@ -305,7 +325,7 @@ class _ClientAccount extends StatelessWidget {
           const AppearanceSetting(),
           const SectionHeader('Settings'),
           GroupedList(inset: 52, children: [
-            const ListRow(leading: Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications'),
+            ListRow(leading: const Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications', onTap: () => push(context, const NotificationSettingsScreen())),
             const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy'),
             ListRow(leading: const Icon(LucideIcons.monitorSmartphone, size: 20, color: AppColors.ink2), title: 'Logged-in devices', onTap: () => push(context, const DevicesScreen())),
             const ListRow(leading: Icon(LucideIcons.circleHelp, size: 20, color: AppColors.ink2), title: 'Help'),

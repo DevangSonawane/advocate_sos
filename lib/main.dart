@@ -5,10 +5,17 @@ import 'data/api/auth_service.dart';
 import 'data/api/me_service.dart';
 import 'features/onboarding/auth_flow.dart';
 import 'features/onboarding/welcome_screen.dart';
+import 'services/live_updates.dart';
+import 'services/push_service.dart';
+import 'state/nav.dart';
 import 'state/session.dart';
 
-void main() {
+export 'state/nav.dart' show navigatorKey;
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Firebase push (guide M9 §1). Never blocks the app if it fails.
+  await PushService.instance.init();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(appOverlayStyle);
   // A session that ends (reset or signed out elsewhere, advocate suspended)
@@ -21,8 +28,6 @@ void main() {
   runApp(const AdvocateSosApp());
 }
 
-final navigatorKey = GlobalKey<NavigatorState>();
-
 class AdvocateSosApp extends StatefulWidget {
   const AdvocateSosApp({super.key, this.home});
 
@@ -34,9 +39,15 @@ class AdvocateSosApp extends StatefulWidget {
 }
 
 class _AdvocateSosAppState extends State<AdvocateSosApp> {
-  // Review results arrive without push for now: re-read GET /v1/me whenever
-  // the app comes back to the foreground (API guide §4, §7).
-  late final _life = AppLifecycleListener(onResume: MeService.instance.refreshQuietly);
+  // Foreground: re-read GET /v1/me, the bell badge and the push token, and
+  // connect the socket. Background: disconnect it; push covers that.
+  late final _life = AppLifecycleListener(
+    onResume: () {
+      MeService.instance.refreshQuietly();
+      resumeLiveUpdates();
+    },
+    onPause: pauseLiveUpdates,
+  );
 
   @override
   void dispose() {
