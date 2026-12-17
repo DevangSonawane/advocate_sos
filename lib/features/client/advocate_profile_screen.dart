@@ -101,7 +101,6 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
       appBar: TopBar(actions: [
         // No Block on your own profile (CANNOT_BLOCK_SELF).
         if (!mine) CircleIconButton(LucideIcons.ellipsis, onTap: _more),
-        const SizedBox(width: Space.gutter),
       ]),
       body: c == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())

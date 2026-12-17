@@ -76,7 +76,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: TopBar(
         actions: [
           CircleIconButton(LucideIcons.settings2, onTap: () => push(context, const NotificationSettingsScreen())),
-          const SizedBox(width: Space.sm),
         ],
       ),
       body: ListenableBuilder(
@@ -92,7 +91,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               onRefresh: _refresh,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: Space.xxl),
+                padding: EdgeInsets.only(bottom: pageBottom(context)),
                 children: [
                   PageHeading('Notifications', trailing: unread > 0 && !_markingAll ? TextLink('Mark all as read', onTap: _markAll) : null),
                   const SizedBox(height: Space.md),

@@ -83,7 +83,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool get pending => card?.pending ?? (u?.advocateStatus == 'pending');
 
   Future<void> _pickCourt() async {
-    final c = await push<Court>(context, CourtPickerScreen(selectedId: courtId), fullscreen: true);
+    final c = await showPageSheet<Court>(context, CourtPickerScreen(selectedId: courtId));
     if (c == null || !mounted) return;
     setState(() {
       courtId = c.id;

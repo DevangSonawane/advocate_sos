@@ -5,6 +5,8 @@ import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'buttons.dart';
 
+export 'toast.dart';
+
 /// Detail-screen top bar: back button, centered compact title, actions.
 class TopBar extends StatelessWidget implements PreferredSizeWidget {
   const TopBar({super.key, this.title, this.actions = const [], this.showBack = true, this.background = AppColors.paper, this.foreground = AppColors.ink});
@@ -43,9 +45,11 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
                     ? const SizedBox()
                     : Text(title!, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm.copyWith(color: foreground)),
               ),
-              SizedBox(
-                width: 88,
-                child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              // At least as wide as the back slot so the title stays centred;
+              // grows when the actions need more room.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 88),
+                child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.end, children: [
                   for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: 8), actions[i]],
                 ]),
               ),
@@ -202,6 +206,7 @@ Future<T?> showAppSheet<T>(BuildContext context, {required String title, require
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: AppColors.paper,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
     builder: (ctx) => Padding(
@@ -235,22 +240,17 @@ Future<T?> showAppSheet<T>(BuildContext context, {required String title, require
   );
 }
 
-void showToast(BuildContext context, String message, {IconData icon = LucideIcons.circleCheck}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.navy,
-      elevation: 0,
-      margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-      shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
-      content: Row(children: [
-        Icon(icon, color: Colors.white, size: 18),
-        const SizedBox(width: 10),
-        Expanded(child: Text(message, style: AppText.label.copyWith(color: Colors.white, fontWeight: FontWeight.w500))),
-      ]),
-    ));
-}
+/// Shows a full page (a picker with its own top bar and list) as a
+/// partial-height sheet, so the screen underneath stays visible.
+Future<T?> showPageSheet<T>(BuildContext context, Widget page, {double heightFactor = 0.78}) => showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.paper,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+      builder: (_) => FractionallySizedBox(heightFactor: heightFactor, child: Padding(padding: const EdgeInsets.only(top: Space.xs), child: page)),
+    );
 
 /// Bottom inset for pinned action bars: the full system inset (3-button
 /// navigation is ~48dp), with a small floor on devices without one.
@@ -259,18 +259,6 @@ double _bottomInset(BuildContext context) {
   return b < 8 ? 8 : b;
 }
 
-/// A toast with an action, e.g. "Lead deleted · Undo".
-void showUndoToast(BuildContext context, String message, {required VoidCallback onUndo, String action = 'Undo'}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.navy,
-      elevation: 0,
-      duration: const Duration(seconds: 6),
-      margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-      shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
-      content: Text(message, style: AppText.label.copyWith(color: Colors.white, fontWeight: FontWeight.w500)),
-      action: SnackBarAction(label: action, textColor: const Color(0xFFE6CD98), onPressed: onUndo),
-    ));
-}
+/// Bottom padding for a pushed page's scroll view, so its last item clears
+/// the system navigation bar.
+double pageBottom(BuildContext context) => Space.xxl + MediaQuery.paddingOf(context).bottom;

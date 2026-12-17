@@ -106,7 +106,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
               value: hc?.name ?? 'Any',
               leading: LucideIcons.landmark,
               onTap: () async {
-                final c = await push<Court>(ctx, const CourtPickerScreen(title: 'High Court', kinds: ['high_court'], allowNone: true), fullscreen: true);
+                final c = await showPageSheet<Court>(ctx, const CourtPickerScreen(title: 'High Court', kinds: ['high_court'], allowNone: true));
                 if (c != null) set(() => hc = c.id.isEmpty ? null : c);
               },
             ),
@@ -148,7 +148,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
         child: ListView.separated(
           controller: scroll,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(0, Space.sm, 0, Space.xxl),
+          padding: EdgeInsets.fromLTRB(0, Space.sm, 0, pageBottom(context)),
           itemCount: items.length + 2,
           separatorBuilder: (_, i) => i == 0 ? const SizedBox(height: Space.sm) : const Padding(padding: EdgeInsets.symmetric(horizontal: Space.gutter), child: Divider(height: 1)),
           itemBuilder: (context, i) {

@@ -32,7 +32,7 @@ class _ClientCaseScreenState extends State<ClientCaseScreen> {
         if (!widget.clientView) CircleIconButton(LucideIcons.ellipsis, onTap: () {}),
       ]),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),

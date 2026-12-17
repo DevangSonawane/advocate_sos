@@ -14,7 +14,7 @@ class DisplayBoardScreen extends StatelessWidget {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('Display boards', eyebrow: 'District Court, Pune', subtitle: 'Items now being heard in the courts where you have matters today.'),
           const SizedBox(height: Space.lg),

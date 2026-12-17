@@ -62,7 +62,7 @@ class _RecentlyDeletedScreenState extends State<RecentlyDeletedScreen> {
             onRefresh: () => pager.load(reset: true),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(0, Space.sm, 0, Space.xxl),
+              padding: EdgeInsets.fromLTRB(0, Space.sm, 0, pageBottom(context)),
               children: [
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: Space.gutter),

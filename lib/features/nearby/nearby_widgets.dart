@@ -91,7 +91,7 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Practice area', style: AppText.label),
           const SizedBox(height: Space.xs),

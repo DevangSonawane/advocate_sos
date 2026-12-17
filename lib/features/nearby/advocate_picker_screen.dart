@@ -60,7 +60,7 @@ class _AdvocatePickerScreenState extends State<AdvocatePickerScreen> {
               if (n.metrics.extentAfter < 300) pager.more();
               return false;
             },
-            child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.md),
                 child: SearchField(hint: 'Advocate name', controller: q, onChanged: _changed, autofocus: true),

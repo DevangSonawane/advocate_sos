@@ -475,11 +475,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         appBar: TopBar(actions: [
           if (saving) Padding(padding: const EdgeInsets.only(right: 8), child: Text('Saving…', style: AppText.caption)),
           CircleIconButton(n?.pinned == true ? LucideIcons.pinOff : LucideIcons.pin, color: n?.pinned == true ? AppColors.brass : null, onTap: _pin),
-          const SizedBox(width: 8),
           CircleIconButton(LucideIcons.trash2, onTap: _delete),
-          const SizedBox(width: Space.gutter),
         ]),
-        body: ListView(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xxl), children: [
+        body: ListView(padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, pageBottom(context)), children: [
           TextField(
             controller: title,
             style: AppText.h2,

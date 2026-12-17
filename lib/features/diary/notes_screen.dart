@@ -83,9 +83,7 @@ class _NotesScreenState extends State<NotesScreen> {
           await push(context, const DeletedNotesScreen());
           pager.load(reset: true);
         }),
-        const SizedBox(width: 8),
         CircleIconButton(LucideIcons.plus, onTap: () => _open()),
-        const SizedBox(width: Space.gutter),
       ]),
       body: ListenableBuilder(
         listenable: pager,
@@ -96,7 +94,7 @@ class _NotesScreenState extends State<NotesScreen> {
               if (n.metrics.extentAfter < 400) pager.more();
               return false;
             },
-            child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
               PageHeading('My notes', subtitle: widget.caseTitle == null ? 'Private to you' : 'Linked to ${widget.caseTitle}'),
               const SizedBox(height: Space.md),
               Padding(
@@ -234,7 +232,7 @@ class _DeletedNotesScreenState extends State<DeletedNotesScreen> {
                 if (n.metrics.extentAfter < 300) pager.more();
                 return false;
               },
-              child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+              child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
                 const PageHeading('Recently deleted', subtitle: 'Deleted notes stay here for 30 days, then they\'re gone for good.'),
                 const SizedBox(height: Space.md),
                 if (pager.items.isEmpty && pager.error != null)

@@ -151,7 +151,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
         onRefresh: _reload,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: Space.xxl),
+          padding: EdgeInsets.only(bottom: pageBottom(context)),
           children: [
             if (c == null && error == null) const LoadingBlock(),
             if (c == null && error != null) ErrorBlock(error: error!, onRetry: _reload),

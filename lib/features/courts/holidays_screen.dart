@@ -40,7 +40,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
     return Scaffold(
       appBar: const TopBar(title: 'Court holidays'),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
@@ -70,7 +70,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
             selected: court != null ? 3 : (state == null ? 0 : (state == 'Goa' ? 2 : 1)),
             onSelect: (i) async {
               if (i == 3) {
-                final c = await push<Court>(context, CourtPickerScreen(title: 'Court', selectedId: court?.id), fullscreen: true);
+                final c = await showPageSheet<Court>(context, CourtPickerScreen(title: 'Court', selectedId: court?.id));
                 if (c == null || !mounted) return;
                 court = c;
               } else {

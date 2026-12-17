@@ -175,7 +175,7 @@ class _ResumeScreenState extends State<ResumeScreen> {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('My résumé', subtitle: 'Share it with chambers and firms on Advo360.'),
           const SizedBox(height: Space.lg),

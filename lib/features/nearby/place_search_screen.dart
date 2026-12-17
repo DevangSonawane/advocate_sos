@@ -79,7 +79,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
     final text = q.text.trim();
     return Scaffold(
       appBar: TopBar(title: widget.title),
-      body: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+      body: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.md),
           child: SearchField(hint: google ? 'Area, landmark or address' : 'Area or city, e.g. Kothrud', controller: q, onChanged: _changed, autofocus: true),

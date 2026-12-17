@@ -152,9 +152,7 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
     return Scaffold(
       appBar: TopBar(actions: [
         const Call112Button(compact: true),
-        const SizedBox(width: 8),
         CircleIconButton(LucideIcons.plus, onTap: () => _edit()),
-        const SizedBox(width: Space.gutter),
       ]),
       body: l == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
@@ -199,7 +197,7 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, Space.xxl),
+                    padding: EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, pageBottom(context)),
                     child: Column(children: [
                       if (l.length < 10) AppButton('Add contact', tone: ButtonTone.secondary, icon: LucideIcons.plus, onTap: () => _edit()),
                       const SizedBox(height: Space.md),
@@ -276,7 +274,7 @@ class _ContactFormState extends State<_ContactForm> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AppField(label: 'Name', controller: name, error: errors['name'], textInputAction: TextInputAction.next),
           const SizedBox(height: Space.sm),

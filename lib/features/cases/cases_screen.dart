@@ -88,7 +88,7 @@ class _CasesScreenState extends State<CasesScreen> {
               value: c?.name ?? 'Any court',
               leading: LucideIcons.landmark,
               onTap: () async {
-                final p = await push<Court>(ctx, CourtPickerScreen(title: 'Court', selectedId: c?.id, allowNone: true), fullscreen: true);
+                final p = await showPageSheet<Court>(ctx, CourtPickerScreen(title: 'Court', selectedId: c?.id, allowNone: true));
                 if (p != null) set(() => c = p.id.isEmpty ? null : p);
               },
             ),

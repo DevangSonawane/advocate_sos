@@ -157,7 +157,8 @@ class GroupedList extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rLg, border: Border.all(color: AppColors.cardEdge), boxShadow: Shadows.soft),
       clipBehavior: Clip.antiAlias,
-      child: Column(children: items),
+      // Hug the rows: in a bottom sheet a max-size column fills the screen.
+      child: Column(mainAxisSize: MainAxisSize.min, children: items),
     );
   }
 }

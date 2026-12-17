@@ -66,11 +66,11 @@ class _SmsFallbackScreenState extends State<SmsFallbackScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TopBar(title: 'Send by SMS', actions: [Padding(padding: EdgeInsets.only(right: Space.gutter), child: Call112Button(compact: true))]),
+      appBar: const TopBar(title: 'Send by SMS', actions: [Call112Button(compact: true)]),
       body: loading
           ? const LoadingBlock()
           : ListView(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.xxl),
+              padding: EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, pageBottom(context)),
               children: [
                 const NoteBox('No data? Send an SMS from your phone to your contacts with your location. Standard SMS charges apply.', icon: LucideIcons.wifiOff, tone: AppColors.amber, bg: AppColors.amberSoft),
                 const SizedBox(height: Space.xl),

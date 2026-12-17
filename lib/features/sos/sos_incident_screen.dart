@@ -54,7 +54,7 @@ class _SosIncidentScreenState extends State<SosIncidentScreen> {
     final i = inc;
     if (i == null) {
       return Scaffold(
-        appBar: const TopBar(title: 'SOS', actions: [Padding(padding: EdgeInsets.only(right: Space.gutter), child: Call112Button(compact: true))]),
+        appBar: const TopBar(title: 'SOS', actions: [Call112Button(compact: true)]),
         body: error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock(),
       );
     }

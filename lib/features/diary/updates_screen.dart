@@ -17,7 +17,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('Legal updates', subtitle: 'Edited by the Advo360 desk and your Bar Association.'),
           const SizedBox(height: Space.md),
@@ -89,7 +89,7 @@ class ArticleScreen extends StatelessWidget {
         CircleIconButton(LucideIcons.share, onTap: () {}),
       ]),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.xxl),
+        padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, pageBottom(context)),
         children: [
           Text(u.category.toUpperCase(), style: AppText.overline.copyWith(color: AppColors.brass)),
           const SizedBox(height: 12),

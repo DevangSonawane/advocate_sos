@@ -101,7 +101,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: Space.xxl),
+          padding: EdgeInsets.only(bottom: pageBottom(context)),
           children: [
             const PageHeading('Notifications', subtitle: 'Choose which alerts reach this phone. Everything still shows in the bell list.'),
             if (osOff) ...[

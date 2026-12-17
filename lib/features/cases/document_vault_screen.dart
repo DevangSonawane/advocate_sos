@@ -59,7 +59,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
             onRefresh: () => docs.load(reset: true),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: Space.xxl),
+              padding: EdgeInsets.only(bottom: pageBottom(context)),
               children: [
                 const PageHeading('Document vault'),
                 const SizedBox(height: Space.lg),
@@ -89,14 +89,18 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
                 const SizedBox(height: Space.md),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: GridView.count(
-                    crossAxisCount: 2,
+                  child: GridView(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,
-                    mainAxisSpacing: Space.sm,
-                    crossAxisSpacing: Space.sm,
-                    childAspectRatio: 1.75,
+                    // Fixed height that follows the text size: an aspect ratio
+                    // clips the labels on narrow phones.
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: Space.sm,
+                      crossAxisSpacing: Space.sm,
+                      mainAxisExtent: 56 + MediaQuery.textScalerOf(context).scale(44),
+                    ),
                     children: [
                       for (final f in documentFolders)
                         AppCard(

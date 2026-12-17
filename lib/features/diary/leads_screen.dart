@@ -49,7 +49,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   void initState() {
     super.initState();
     _reload();
-    MeService.instance.fetch().catchError((_) => MeService.instance.fetch());
+    MeService.instance.refreshQuietly();
   }
 
   @override
@@ -142,14 +142,11 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return Scaffold(
       appBar: TopBar(actions: [
         CircleIconButton(LucideIcons.slidersHorizontal, badge: source != null || matter != null, onTap: _filters),
-        const SizedBox(width: 8),
         CircleIconButton(LucideIcons.ellipsis, onTap: () async {
           await push(context, const DeletedLeadsScreen());
           _afterOpen();
         }),
-        const SizedBox(width: 8),
         CircleIconButton(LucideIcons.plus, onTap: _add),
-        const SizedBox(width: Space.gutter),
       ]),
       body: ListenableBuilder(
         listenable: pager,
@@ -160,7 +157,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
               if (n.metrics.extentAfter < 400) pager.more();
               return false;
             },
-            child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
               const PageHeading('Leads', subtitle: 'Enquiries from people who may hire you'),
               const SizedBox(height: Space.md),
               Padding(
@@ -344,7 +341,7 @@ class _LeadFormState extends State<LeadForm> {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           AppField(label: 'Name', controller: name, error: errors['name'], textInputAction: TextInputAction.next),
           const SizedBox(height: Space.sm),
@@ -432,7 +429,7 @@ class _DeletedLeadsScreenState extends State<DeletedLeadsScreen> {
                 if (n.metrics.extentAfter < 300) pager.more();
                 return false;
               },
-              child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+              child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
                 const PageHeading('Recently deleted', subtitle: 'Deleted leads stay here for 30 days, then they\'re gone for good.'),
                 const SizedBox(height: Space.md),
                 if (pager.items.isEmpty && pager.error != null)

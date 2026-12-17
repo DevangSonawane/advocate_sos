@@ -109,7 +109,7 @@ Future<void> _holidaySheet(BuildContext context, DiaryItem i) {
       padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
       child: AppCard(
         padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
-        child: Column(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           KeyValue('Kind', h?.holidayKind == 'vacation' ? 'Vacation' : 'Holiday'),
           KeyValue('Scope', switch (h?.scope) { 'state' => h?.state ?? 'State', 'court' => 'This court', _ => 'National' }),
           if (h?.holidayKind == 'vacation') KeyValue('Filing', Holiday.filingLabel(h?.filingOpen)),
@@ -141,7 +141,7 @@ Future<bool> addDiaryEntry(BuildContext context, {DateTime? day}) async {
   );
   if (kind == null || !context.mounted) return false;
   if (kind == 'hearing') {
-    final c = await push<CaseInfo>(context, const CasePickerScreen(activeOnly: true, title: 'Hearing for which case?'), fullscreen: true);
+    final c = await showPageSheet<CaseInfo>(context, const CasePickerScreen(activeOnly: true, title: 'Hearing for which case?'));
     if (c == null || !context.mounted) return false;
     try {
       final h = await addHearingSheet(context, c.id);
@@ -152,9 +152,15 @@ Future<bool> addDiaryEntry(BuildContext context, {DateTime? day}) async {
       return false;
     }
   }
-  final saved = await push<DiaryEntry>(context, DiaryEntryForm(kind: kind, day: day), fullscreen: true);
-  return saved != null;
+  return await showDiaryEntryForm(context, kind: kind, day: day) != null;
 }
+
+/// New / edit appointment or reminder, as a sheet like the other add forms.
+Future<DiaryEntry?> showDiaryEntryForm(BuildContext context, {required String kind, DiaryEntry? edit, DateTime? day}) => showAppSheet<DiaryEntry>(
+      context,
+      title: '${edit == null ? 'New' : 'Edit'} $kind',
+      child: DiaryEntryForm(kind: kind, edit: edit, day: day),
+    );
 
 /// Create or edit an appointment / reminder (`POST` / `PATCH /v1/diary/events`).
 class DiaryEntryForm extends StatefulWidget {
@@ -182,6 +188,14 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
   late final reminders = <int>{...?e?.remindBeforeMin, if (e == null) appt ? 60 : 0};
   Map<String, String> errors = {};
   bool busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [title, place, note]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
 
   DateTime get wall => DateTime(day.year, day.month, day.day, time.hour, time.minute);
 
@@ -226,8 +240,8 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
       Navigator.of(context).pop(saved);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => errors = err.fields);
-      if (err.fields.isEmpty) showApiError(context, err);
+      // A toast would be hidden behind the sheet, so show it in the form.
+      setState(() => errors = err.fields.isEmpty ? {'form': apiErrorText(err)} : err.fields);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -237,22 +251,21 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: TopBar(
-        title: '${e == null ? 'New' : 'Edit'} ${appt ? 'appointment' : 'reminder'}',
-        showBack: false,
-        actions: [CircleIconButton(LucideIcons.x, onTap: () => Navigator.of(context).pop())],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.xxl),
-        children: [
+    // Part-height: the fields scroll and Save stays in view.
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.62),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           AppField(label: 'Title', controller: title, hint: appt ? 'Client meeting: Deshpande' : 'File vakalatnama', error: errors['title']),
           const SizedBox(height: Space.md),
           Row(children: [
             Expanded(
               child: SelectField(
                 label: 'Date',
-                value: DateFormat('EEE, d MMM y').format(day),
+                value: DateFormat('d MMM y').format(day),
                 icon: LucideIcons.calendar,
                 onTap: () async {
                   final d = await pickDay(context, initial: day);
@@ -291,7 +304,7 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
             value: caseRef?.title ?? 'Not linked',
             leading: LucideIcons.briefcase,
             onTap: () async {
-              final c = await push<CaseInfo>(context, CasePickerScreen(selectedId: caseRef?.id, allowNone: true), fullscreen: true);
+              final c = await showPageSheet<CaseInfo>(context, CasePickerScreen(selectedId: caseRef?.id, allowNone: true));
               if (c != null) setState(() => caseRef = c.id.isEmpty ? null : DiaryCaseRef(id: c.id, title: c.title, caseNo: c.caseNo));
             },
           ),
@@ -315,9 +328,18 @@ class _DiaryEntryFormState extends State<DiaryEntryForm> {
           Padding(padding: const EdgeInsets.only(top: 6), child: Text(reminders.isEmpty ? 'No reminder.' : 'You\'ll get a notification at each reminder time.', style: AppText.caption)),
           const SizedBox(height: Space.md),
           AppField(label: 'Note', controller: note, hint: 'Bring the sale deed', maxLines: 3, error: errors['note']),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(child: AppButton(busy ? 'Saving…' : 'Save', onTap: busy ? null : _save)),
+            ]),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.sm),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _err('form'),
+            if (errors['form'] != null) const SizedBox(height: Space.xs),
+            AppButton(busy ? 'Saving…' : 'Save', onTap: busy ? null : _save),
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -371,16 +393,16 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen> {
       appBar: TopBar(actions: [
         if (x != null && !limitation)
           CircleIconButton(LucideIcons.pencil, onTap: () async {
-            final saved = await push<DiaryEntry>(context, DiaryEntryForm(kind: x.kind, edit: x), fullscreen: true);
+            final saved = await showDiaryEntryForm(context, kind: x.kind, edit: x);
             if (saved != null && mounted) setState(() => e = saved);
           }),
       ]),
       body: x == null
           ? (error == null ? const LoadingBlock() : ErrorBlock(error: error!, onRetry: _load))
           : ListView(
-              padding: const EdgeInsets.only(bottom: Space.xxl),
+              padding: EdgeInsets.only(bottom: pageBottom(context)),
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0), child: Pill(DiaryItem.kindLabel(x.kind), tone: x.kind == 'appointment' ? Tone.brass : Tone.neutral)),
+                Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0), child: Align(alignment: Alignment.centerLeft, child: Pill(DiaryItem.kindLabel(x.kind), tone: x.kind == 'appointment' ? Tone.brass : Tone.neutral))),
                 PageHeading(x.title, padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
                 const SizedBox(height: Space.lg),
                 Padding(

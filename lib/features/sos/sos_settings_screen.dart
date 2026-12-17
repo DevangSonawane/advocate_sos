@@ -61,11 +61,11 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TopBar(actions: [Padding(padding: EdgeInsets.only(right: Space.gutter), child: Call112Button(compact: true))]),
+      appBar: const TopBar(actions: [Call112Button(compact: true)]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: Space.xxl),
+          padding: EdgeInsets.only(bottom: pageBottom(context)),
           children: [
             const PageHeading('SOS settings'),
             if (client) ..._clientSections(context) else ..._advocateSections(context),

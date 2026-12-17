@@ -48,7 +48,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
       subtitle: 'It will need to log in again. SOS alerts stop reaching that device.',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-        child: Column(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           AppButton('Sign out device', tone: ButtonTone.danger, onTap: () => Navigator.of(context).pop(true)),
           const SizedBox(height: 6),
           AppButton('Cancel', tone: ButtonTone.ghost, onTap: () => Navigator.of(context).pop(false)),
@@ -132,7 +132,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 return RefreshIndicator(
                   onRefresh: _reload,
                   child: ListView(
-                    padding: const EdgeInsets.only(bottom: Space.xxl),
+                    padding: EdgeInsets.only(bottom: pageBottom(context)),
                     children: [
                       const SectionHeader('This device'),
                       if (current.isEmpty)

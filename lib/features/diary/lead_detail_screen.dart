@@ -173,7 +173,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       title: l.stage == 'quoted' ? 'Update quote' : 'Send a fee quote',
       child: StatefulBuilder(
         builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppField(label: 'Amount (₹)', controller: amount, keyboard: const TextInputType.numberWithOptions(decimal: true), prefix: const Text('₹ '), error: err),
             const SizedBox(height: Space.sm),
@@ -248,13 +248,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     try {
       await LeadService.instance.delete(l.id);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
       final nav = Navigator.of(context);
       showUndoToast(context, 'Lead deleted', onUndo: () async {
         try {
           await LeadService.instance.restore(l.id);
-          messenger.showSnackBar(const SnackBar(content: Text('Lead restored.'), behavior: SnackBarBehavior.floating));
-        } catch (_) {}
+          if (nav.mounted) showToast(nav.context, 'Lead restored');
+        } catch (e) {
+          if (nav.mounted) showApiError(nav.context, e);
+        }
       });
       nav.maybePop();
     } catch (e) {
@@ -271,7 +272,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       subtitle: subtitle,
       child: StatefulBuilder(
         builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppField(label: label, controller: c, maxLines: 4, error: err),
             const SizedBox(height: Space.md),
@@ -344,16 +345,14 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
       appBar: TopBar(actions: [
         if (l != null && l.deletedAt == null) ...[
           if (!l.retained) CircleIconButton(LucideIcons.pencil, onTap: _edit),
-          const SizedBox(width: 8),
           CircleIconButton(LucideIcons.trash2, onTap: _delete),
         ],
-        const SizedBox(width: Space.gutter),
       ]),
       body: l == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
           : RefreshIndicator(
               onRefresh: _load,
-              child: ListView(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.xxl), children: [
+              child: ListView(padding: EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, pageBottom(context)), children: [
                 Row(children: [
                   Avatar(l.name, size: 56),
                   const SizedBox(width: Space.md),
@@ -447,7 +446,7 @@ class _ConsultFormState extends State<_ConsultForm> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           SelectField(
             label: 'When',
@@ -501,7 +500,7 @@ class _ConvertFormState extends State<_ConvertForm> {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           AppField(label: 'Case title', controller: title),
           const SizedBox(height: Space.md),

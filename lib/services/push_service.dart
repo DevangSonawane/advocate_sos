@@ -268,54 +268,15 @@ class PushService {
     NotificationService.instance.announce();
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
-    final messenger = ScaffoldMessenger.maybeOf(ctx);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.navy,
-          elevation: 0,
-          duration: const Duration(seconds: 5),
-          margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-          shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
-          content: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              messenger.hideCurrentSnackBar();
-              openDeepLink(deepLink ?? 'advo360://notifications');
-              NotificationService.instance.markReadQuietly(id);
-            },
-            child: Row(
-              children: [
-                const Icon(LucideIcons.bell, color: Colors.white, size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: AppText.label.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                      ),
-                      if (body != null && body.isNotEmpty)
-                        Text(
-                          body,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption.copyWith(color: Colors.white70),
-                        ),
-                    ],
-                  ),
-                ),
-                const Icon(LucideIcons.chevronRight, color: Colors.white70, size: 18),
-              ],
-            ),
-          ),
-        ),
-      );
+    showBannerToast(
+      ctx,
+      title: title,
+      body: body,
+      onTap: () {
+        openDeepLink(deepLink ?? 'advo360://notifications');
+        NotificationService.instance.markReadQuietly(id);
+      },
+    );
   }
 
   /// A tapped push: open its screen, mark it read. Waits for the signed-in

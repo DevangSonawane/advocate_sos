@@ -40,7 +40,7 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
           }
           final c = snap.data;
           return ListView(
-            padding: const EdgeInsets.only(bottom: Space.xxl),
+            padding: EdgeInsets.only(bottom: pageBottom(context)),
             children: [
               PageHeading(c?.name ?? widget.initialName ?? 'Court'),
               if (c == null) const LoadingBlock() else ..._body(c),

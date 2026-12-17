@@ -53,7 +53,7 @@ class _SosHistoryScreenState extends State<SosHistoryScreen> {
               if (n.metrics.extentAfter < 300) pager.more();
               return false;
             },
-            child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
                 child: Segmented(items: const ['Raised', 'Responded'], index: tab, onChanged: (i) {

@@ -158,7 +158,7 @@ class _LimitationScreenState extends State<LimitationScreen> {
     return Scaffold(
       appBar: TopBar(actions: [CircleIconButton(LucideIcons.bookmarkCheck, onTap: () => push(context, const SavedCalculationsScreen()))]),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('Limitation'),
           if (widget.caseInfo != null) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 6, Space.gutter, 0), child: Text('For ${widget.caseInfo!.title}', style: AppText.bodySm)),
@@ -267,7 +267,7 @@ class _LimitationScreenState extends State<LimitationScreen> {
                 value: court?.name ?? 'Choose court',
                 leading: LucideIcons.landmark,
                 onTap: () async {
-                  final c = await push<Court>(context, CourtPickerScreen(title: 'Court', selectedId: court?.id, allowNone: true), fullscreen: true);
+                  final c = await showPageSheet<Court>(context, CourtPickerScreen(title: 'Court', selectedId: court?.id, allowNone: true));
                   if (c != null) _edit(() => court = c.id.isEmpty ? null : CourtRef(id: c.id, name: c.name));
                 },
               ),
@@ -290,7 +290,7 @@ class _LimitationScreenState extends State<LimitationScreen> {
                   value: linkCase?.title ?? 'Not linked',
                   leading: LucideIcons.briefcase,
                   onTap: () async {
-                    final c = await push<CaseInfo>(context, CasePickerScreen(selectedId: linkCase?.id, allowNone: true), fullscreen: true);
+                    final c = await showPageSheet<CaseInfo>(context, CasePickerScreen(selectedId: linkCase?.id, allowNone: true));
                     if (c != null) setState(() => linkCase = c.id.isEmpty ? null : c);
                   },
                 ),

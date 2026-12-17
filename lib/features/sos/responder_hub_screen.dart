@@ -65,22 +65,22 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
     final t = AvailabilityTracker.instance;
     return Scaffold(
-      body: RefreshIndicator(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
         onRefresh: () async {
           await t.load();
           await _load();
         },
         child: ListView(
-          padding: EdgeInsets.only(top: pad.top + Space.xs, bottom: Space.dock),
+          padding: const EdgeInsets.only(bottom: Space.dock),
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: Row(children: [
-                Text('SOS', style: AppText.h1),
-                const Spacer(),
+            PageHeading(
+              'SOS',
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+              trailing: Row(children: [
                 const Call112Button(compact: true),
                 const SizedBox(width: 8),
                 CircleIconButton(LucideIcons.history, onTap: () => push(context, const SosHistoryScreen())),
@@ -141,6 +141,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
             ]),
           ],
         ),
+      ),
       ),
     );
   }

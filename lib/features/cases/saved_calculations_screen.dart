@@ -54,7 +54,7 @@ class _SavedCalculationsScreenState extends State<SavedCalculationsScreen> {
               onRefresh: () => pager.load(reset: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(0, Space.sm, 0, Space.xxl),
+                padding: EdgeInsets.fromLTRB(0, Space.sm, 0, pageBottom(context)),
                 children: [
                   for (final c in pager.items)
                     Padding(
@@ -192,7 +192,7 @@ class _CalculationDetailScreenState extends State<CalculationDetailScreen> {
   }
 
   Future<void> _link() async {
-    final picked = await push<CaseInfo>(context, CasePickerScreen(selectedId: c!.caseId, allowNone: true, title: 'Link to case'), fullscreen: true);
+    final picked = await showPageSheet<CaseInfo>(context, CasePickerScreen(selectedId: c!.caseId, allowNone: true, title: 'Link to case'));
     if (picked != null) _patch({'caseId': picked.id.isEmpty ? null : picked.id});
   }
 
@@ -225,7 +225,7 @@ class _CalculationDetailScreenState extends State<CalculationDetailScreen> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: Space.xxl),
+                padding: EdgeInsets.only(bottom: pageBottom(context)),
                 children: [
                   PageHeading(x.title),
                   if (x.createdAt != null)

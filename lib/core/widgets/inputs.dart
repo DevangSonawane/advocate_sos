@@ -121,7 +121,7 @@ class SelectField extends StatelessWidget {
               decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rMd, border: Border.all(color: AppColors.line)),
               child: Row(children: [
                 if (leading != null) ...[Icon(leading, size: 17, color: AppColors.ink3), const SizedBox(width: 10)],
-                Expanded(child: Text(value, style: AppText.bodyStrong.copyWith(fontWeight: FontWeight.w400))),
+                Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyStrong.copyWith(fontWeight: FontWeight.w400))),
                 Icon(icon, size: 17, color: AppColors.ink3),
               ]),
             ),

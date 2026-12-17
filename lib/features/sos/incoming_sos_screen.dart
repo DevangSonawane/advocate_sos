@@ -240,7 +240,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
       title: title,
       child: Builder(
         builder: (ctx) => Padding(
-          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppField(label: 'Reason (optional)', hint: hint, controller: c, maxLines: 3),
             const SizedBox(height: Space.md),

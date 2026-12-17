@@ -19,7 +19,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('Library'),
           const SizedBox(height: Space.md),

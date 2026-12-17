@@ -542,7 +542,7 @@ class _DetailsStepScreenState extends State<DetailsStepScreen> {
   }
 
   Future<void> _pickCourt() async {
-    final court = await push<Court>(context, CourtPickerScreen(selectedId: courtId), fullscreen: true);
+    final court = await showPageSheet<Court>(context, CourtPickerScreen(selectedId: courtId));
     if (court != null) {
       setState(() {
         courtId = court.id;

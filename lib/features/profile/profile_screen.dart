@@ -94,7 +94,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: Space.xxl),
+          padding: EdgeInsets.only(bottom: pageBottom(context)),
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),

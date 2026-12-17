@@ -20,7 +20,7 @@ class _ClientRequestsScreenState extends State<ClientRequestsScreen> {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('Client requests', subtitle: 'People who found you on Advo360 and asked for a consultation.'),
           const SizedBox(height: Space.lg),

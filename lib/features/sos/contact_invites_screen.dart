@@ -60,7 +60,7 @@ class _ContactInvitesScreenState extends State<ContactInvitesScreen> {
       appBar: const TopBar(),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+        child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
           const PageHeading('Contact requests', subtitle: 'People who want you as their trusted contact. You\'ll get their SOS alerts and live location.'),
           const SizedBox(height: Space.md),
           if (l == null)

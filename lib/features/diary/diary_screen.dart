@@ -219,7 +219,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   ),
                 ),
                 const SizedBox(width: Space.sm),
-                AppButton('Today', compact: true, tone: ButtonTone.secondary, onTap: () {
+                AppButton('Today', compact: true, expand: false, tone: ButtonTone.secondary, onTap: () {
                   setState(() {
                     selected = today;
                     month = DateTime(today.year, today.month);
@@ -228,7 +228,11 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 }),
               ]),
             ),
-            const SizedBox(height: Space.md),
+            // The arrows need a visible period (PageHeading hides its eyebrow).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, Space.sm),
+              child: Text(_heading, style: AppText.title),
+            ),
             if (view == 0)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.gutter),

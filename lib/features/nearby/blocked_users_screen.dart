@@ -54,7 +54,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                 if (n.metrics.extentAfter < 300) pager.more();
                 return false;
               },
-              child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+              child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
                 const PageHeading('Blocked users', subtitle: 'They can\'t find you in Nearby, search, profiles or SOS, and you can\'t find them.'),
                 const SizedBox(height: Space.md),
                 if (pager.items.isEmpty && pager.error != null)

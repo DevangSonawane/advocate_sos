@@ -95,7 +95,7 @@ class _ChamberLocationFieldState extends State<ChamberLocationField> {
       subtitle: 'This is what others see, e.g. "Shivajinagar".',
       child: Builder(
         builder: (ctx) => Padding(
-          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppField(label: 'Area', controller: area, hint: 'e.g. Shivajinagar'),
             const SizedBox(height: Space.sm),

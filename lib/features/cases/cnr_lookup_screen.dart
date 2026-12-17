@@ -14,7 +14,7 @@ class _CnrLookupScreenState extends State<CnrLookupScreen> {
     return Scaffold(
       appBar: const TopBar(),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
+        padding: EdgeInsets.only(bottom: pageBottom(context)),
         children: [
           const PageHeading('CNR lookup', subtitle: 'Enter the 16-character Case Number Record printed on any order or cause list.'),
           const SizedBox(height: Space.xl),
