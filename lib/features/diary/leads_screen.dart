@@ -3,9 +3,11 @@ import 'dart:async';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/case_service.dart' show caseTypes;
+import '../../data/api/client_lead_service.dart';
 import '../../data/api/lead_service.dart';
 import '../../data/api/me_service.dart';
 import '../../data/api/pager.dart';
+import '../cases/client_requests_screen.dart';
 import 'lead_detail_screen.dart';
 
 export 'lead_detail_screen.dart' show LeadDetailScreen;
@@ -33,6 +35,7 @@ class LeadsScreen extends StatefulWidget {
 
 class _LeadsScreenState extends State<LeadsScreen> {
   static const _stages = ['open', 'new', 'contacted', 'consultation', 'quoted', 'retained', 'closed', 'all'];
+  int leadType = 0; // 0 = Manual leads, 1 = User-created Client leads
   int stage = 0;
   String? source;
   String? matter;
@@ -141,72 +144,106 @@ class _LeadsScreenState extends State<LeadsScreen> {
     final s = summary;
     return Scaffold(
       appBar: TopBar(actions: [
-        CircleIconButton(LucideIcons.slidersHorizontal, badge: source != null || matter != null, onTap: _filters),
-        CircleIconButton(LucideIcons.ellipsis, onTap: () async {
-          await push(context, const DeletedLeadsScreen());
-          _afterOpen();
-        }),
-        CircleIconButton(LucideIcons.plus, onTap: _add),
+        if (leadType == 0) ...[
+          CircleIconButton(LucideIcons.slidersHorizontal, badge: source != null || matter != null, onTap: _filters),
+          CircleIconButton(LucideIcons.ellipsis, onTap: () async {
+            await push(context, const DeletedLeadsScreen());
+            _afterOpen();
+          }),
+          CircleIconButton(LucideIcons.plus, onTap: _add),
+        ] else
+          ListenableBuilder(
+            listenable: ClientLeadService.instance,
+            builder: (context, _) => Pressable(
+              onTap: () => showAddCreditsSheet(context),
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: AppColors.brassSoft, borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(LucideIcons.coins, size: 15, color: AppColors.brass),
+                  const SizedBox(width: 6),
+                  Text('${ClientLeadService.instance.credits} cr', style: AppText.label),
+                ]),
+              ),
+            ),
+          ),
       ]),
-      body: ListenableBuilder(
-        listenable: pager,
-        builder: (context, _) => RefreshIndicator(
-          onRefresh: _reload,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 400) pager.more();
-              return false;
-            },
-            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
-              const PageHeading('Leads', subtitle: 'Enquiries from people who may hire you'),
-              const SizedBox(height: Space.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: AppCard(
-                  child: Row(children: [
-                    _Stat(s == null ? '–' : '${s.open}', 'Open'),
-                    _Stat(s == null ? '–' : '${s.byStage['new'] ?? 0}', 'New', hot: (s?.byStage['new'] ?? 0) > 0),
-                    _Stat(s == null ? '–' : '${s.retained}', 'Retained'),
-                    _Stat(s == null ? '–' : Fmt.rupees(s.feesQuotedPaise), 'Quoted'),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: Space.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: SearchField(hint: 'Name, phone, enquiry or area', controller: q, onChanged: _query),
-              ),
-              const SizedBox(height: Space.md),
-              ChipRow(
-                labels: [for (final x in _stages) x == 'open' ? 'Open' : (x == 'all' ? 'All' : leadStageLabel(x))],
-                counts: [for (final x in _stages) x == 'open' ? s?.open : (x == 'all' ? null : s?.byStage[x])],
-                selected: stage,
-                onSelect: (i) {
-                  setState(() => stage = i);
-                  pager.load(reset: true);
-                },
-              ),
-              const SizedBox(height: Space.md),
-              if (pager.items.isEmpty && pager.error != null)
-                ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
-              else if (pager.items.isEmpty && (pager.loading || !pager.loaded))
-                const LoadingBlock()
-              else if (pager.items.isEmpty)
-                EmptyBlock(query != null ? 'No leads match' : 'No leads here', icon: LucideIcons.inbox, detail: 'Add walk-ins, calls and referrals with +.')
-              else
-                for (final l in pager.items)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-                    child: LeadCard(lead: l, onTap: () async {
-                      await push(context, LeadDetailScreen(leadId: l.id, initial: l));
-                      _afterOpen();
-                    }),
-                  ),
-              if (pager.loading && pager.items.isNotEmpty) const LoadingBlock(),
-            ]),
+      body: Column(children: [
+        const PageHeading('Leads', subtitle: 'Manual enquiries & user-created nearby client leads'),
+        const SizedBox(height: Space.sm),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+          child: Segmented(
+            items: const ['Manual leads', 'Client leads'],
+            index: leadType,
+            onChanged: (i) => setState(() => leadType = i),
           ),
         ),
-      ),
+        const SizedBox(height: Space.sm),
+        Expanded(
+          child: leadType == 1
+              ? const ClientRequestsView(embedded: true)
+              : ListenableBuilder(
+                  listenable: pager,
+                  builder: (context, _) => RefreshIndicator(
+                    onRefresh: _reload,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.metrics.extentAfter < 400) pager.more();
+                        return false;
+                      },
+                      child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
+                        const SizedBox(height: Space.xs),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                          child: AppCard(
+                            child: Row(children: [
+                              _Stat(s == null ? '–' : '${s.open}', 'Open'),
+                              _Stat(s == null ? '–' : '${s.byStage['new'] ?? 0}', 'New', hot: (s?.byStage['new'] ?? 0) > 0),
+                              _Stat(s == null ? '–' : '${s.retained}', 'Retained'),
+                              _Stat(s == null ? '–' : Fmt.rupees(s.feesQuotedPaise), 'Quoted'),
+                            ]),
+                          ),
+                        ),
+                        const SizedBox(height: Space.md),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                          child: SearchField(hint: 'Name, phone, enquiry or area', controller: q, onChanged: _query),
+                        ),
+                        const SizedBox(height: Space.md),
+                        ChipRow(
+                          labels: [for (final x in _stages) x == 'open' ? 'Open' : (x == 'all' ? 'All' : leadStageLabel(x))],
+                          counts: [for (final x in _stages) x == 'open' ? s?.open : (x == 'all' ? null : s?.byStage[x])],
+                          selected: stage,
+                          onSelect: (i) {
+                            setState(() => stage = i);
+                            pager.load(reset: true);
+                          },
+                        ),
+                        const SizedBox(height: Space.md),
+                        if (pager.items.isEmpty && pager.error != null)
+                          ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
+                        else if (pager.items.isEmpty && (pager.loading || !pager.loaded))
+                          const LoadingBlock()
+                        else if (pager.items.isEmpty)
+                          EmptyBlock(query != null ? 'No leads match' : 'No leads here', icon: LucideIcons.inbox, detail: 'Add walk-ins, calls and referrals with +.')
+                        else
+                          for (final l in pager.items)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                              child: LeadCard(lead: l, onTap: () async {
+                                await push(context, LeadDetailScreen(leadId: l.id, initial: l));
+                                _afterOpen();
+                              }),
+                            ),
+                        if (pager.loading && pager.items.isNotEmpty) const LoadingBlock(),
+                      ]),
+                    ),
+                  ),
+                ),
+        ),
+      ]),
     );
   }
 }

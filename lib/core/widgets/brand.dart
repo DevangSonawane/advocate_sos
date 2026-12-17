@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 
-/// Advo360 brand marks: the "A" monogram and the wordmark.
+/// Advo360 brand marks: the Lady Justice emblem and the wordmark.
 
 /// Width / height of assets/images/monogram.png.
-const monogramAspect = 1517 / 1018;
+const monogramAspect = 900 / 914;
 
-/// The client's "A" monogram, cut from the brand sheet (tool/extract_monogram.py).
+/// The Advocate 360 Lady Justice & compass emblem (assets/images/monogram.png).
 class Monogram extends StatelessWidget {
   const Monogram({super.key, this.width, this.height, this.glint});
 

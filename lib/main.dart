@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import 'core/ui.dart';
@@ -25,7 +27,22 @@ Future<void> main() async {
     final ctx = navigatorKey.currentContext;
     if (ctx != null) showToast(ctx, message ?? 'Your session has ended. Please sign in again.', icon: LucideIcons.logOut);
   };
+  await _preloadEmblem();
   runApp(const AdvocateSosApp());
+}
+
+/// Decodes the emblem while the native splash is still up, so the first
+/// Flutter frame already shows it and the hand-over has no blank flash.
+Future<void> _preloadEmblem() {
+  final done = Completer<void>();
+  void finish() {
+    if (!done.isCompleted) done.complete();
+  }
+
+  const AssetImage('assets/images/monogram.png')
+      .resolve(ImageConfiguration.empty)
+      .addListener(ImageStreamListener((_, _) => finish(), onError: (_, _) => finish()));
+  return done.future.timeout(const Duration(seconds: 1), onTimeout: () {});
 }
 
 class AdvocateSosApp extends StatefulWidget {

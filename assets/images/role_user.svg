@@ -1,41 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
   <defs>
-    <clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath>
-    <linearGradient id="sweater" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5A7FD6"/>
-      <stop offset="1" stop-color="#3A5CB0"/>
+    <clipPath id="c"><circle cx="120" cy="120" r="102"/></clipPath>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EBCB78"/><stop offset="0.5" stop-color="#C9992F"/><stop offset="1" stop-color="#E3BE62"/>
     </linearGradient>
-    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#E8C65C"/>
-      <stop offset="1" stop-color="#B98F2E"/>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#244B70"/><stop offset="1" stop-color="#0D2240"/>
     </linearGradient>
   </defs>
-  <g clip-path="url(#c)">
-    <!-- shoulders -->
-    <path d="M12 122 C12 97 33 82 60 82 C87 82 108 97 108 122 Z" fill="url(#sweater)"/>
-    <path d="M47 84 Q60 95 73 84" fill="none" stroke="#2F4C94" stroke-width="3" stroke-linecap="round"/>
-    <!-- neck -->
-    <rect x="52" y="62" width="16" height="23" rx="7" fill="#E2A97F"/>
-    <!-- ears -->
-    <circle cx="43.5" cy="50" r="4.2" fill="#E9B48A"/>
-    <circle cx="76.5" cy="50" r="4.2" fill="#E9B48A"/>
-    <!-- head -->
-    <ellipse cx="60" cy="48" rx="16.5" ry="18.5" fill="#EDBE96"/>
-    <!-- hair -->
-    <path d="M43 47 C40 30 51 24 61 24 C72 24 81 31 77 47 C75 40 70 35.5 63 35 C56 38 48 39.5 43 47 Z" fill="#3B2A22"/>
-    <path d="M58 25 C64 27 69 30 72 36 C66 33 61 32 56 33 Z" fill="#4B372D"/>
-    <!-- face -->
-    <path d="M50.5 44.5 Q54 42.8 57 44.2" fill="none" stroke="#3B2A22" stroke-width="1.5" stroke-linecap="round"/>
-    <path d="M63 44.2 Q66 42.8 69.5 44.5" fill="none" stroke="#3B2A22" stroke-width="1.5" stroke-linecap="round"/>
-    <circle cx="54" cy="49.5" r="1.9" fill="#2B1F1A"/>
-    <circle cx="66" cy="49.5" r="1.9" fill="#2B1F1A"/>
-    <circle cx="50.5" cy="55.5" r="2.8" fill="#F29C82" opacity="0.45"/>
-    <circle cx="69.5" cy="55.5" r="2.8" fill="#F29C82" opacity="0.45"/>
-    <path d="M55.5 57 Q60 61 64.5 57" fill="none" stroke="#9A5236" stroke-width="1.8" stroke-linecap="round"/>
-  </g>
-  <!-- speech bubble with question -->
-  <path d="M86 35 L82 43 L93 36 Z" fill="#B98F2E"/>
-  <rect x="79" y="11" width="32" height="26" rx="10" fill="url(#bubble)" stroke="#FFFFFF" stroke-width="2.5"/>
-  <path d="M91 20.5 C91 16.8 99.5 16.8 99.5 20.8 C99.5 24 95.2 24 95.2 27.2" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="95.2" cy="31.2" r="1.6" fill="#FFFFFF"/>
+  <!-- Compass ring from the Advocate 360 emblem -->
+  <circle cx="120" cy="120" r="118" fill="url(#gold)"/>
+  <circle cx="120" cy="120" r="114" fill="url(#ring)"/>
+  <g stroke="#D9B45A" stroke-width="3"><path d="M25.3 75.8 L18.5 72.7"/><path d="M60.1 34.4 L55.8 28.3"/><path d="M120.0 15.5 L120.0 8.0"/><path d="M179.9 34.4 L184.2 28.3"/><path d="M214.7 75.8 L221.5 72.7"/></g>
+  <circle cx="120" cy="120" r="103" fill="#F8F6F0" stroke="url(#gold)" stroke-width="3.5"/>
+  <g clip-path="url(#c)"><g transform="translate(-13.2 -10) scale(1.11)">
+    <!-- Jacket and open shirt -->
+    <path d="M36 240 C38 190 48 167 68 159 L105 142 H135 L172 159 C192 167 202 190 204 240 Z" fill="#23507F" stroke="#0E2442" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M60 184 C55 200 54 214 54 232 M180 184 C185 200 186 214 186 232" fill="none" stroke="#4D7DAD" stroke-width="3" stroke-linecap="round"/>
+    <path d="M103 143 L120 208 L137 143 Z" fill="#FFFFFF" stroke="#0E2442" stroke-width="2.5" stroke-linejoin="round"/>
+    <!-- Neck and face -->
+    <path d="M106 112 V140 C106 150 134 150 134 140 V112 Z" fill="#D6A273" stroke="#0E2442" stroke-width="3"/>
+    <path d="M95 78 C95 60 104 52 120 52 C136 52 145 60 145 78 V94 C145 108 132 125 120 125 C108 125 95 108 95 94 Z" fill="#EFC79B" stroke="#0E2442" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M143.5 80 V94 C143.5 107 131.5 123.5 120 123.5 C129 116 135 104 135 88 Z" fill="#D6A273"/>
+    <g fill="none" stroke="#0E2442" stroke-linecap="round">
+      <path d="M101.5 83.5 C104.5 81 109 81 112.5 82.8" stroke-width="2.6"/>
+      <path d="M127.5 82.8 C131 81 135.5 81 138.5 83.5" stroke-width="2.6"/>
+      <path d="M103 90.5 C105.5 88.6 109.5 88.6 112 90.8" stroke-width="2.2"/>
+      <path d="M128 90.8 C130.5 88.6 134.5 88.6 137 90.5" stroke-width="2.2"/>
+      <path d="M121.5 91 L123.5 102 L118.5 103" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M113.5 111 C117 112.4 123 112.4 126.5 111" stroke-width="2.2"/>
+    </g>
+    <circle cx="107.8" cy="91.2" r="1.9" fill="#0E2442"/><circle cx="132.2" cy="91.2" r="1.9" fill="#0E2442"/>
+    <path d="M107.5 139 L120 166 L132.5 139 C130 148 110 148 107.5 139 Z" fill="#D6A273"/>
+    <path d="M106 136 L120 167 L111 178 L99 146 Z" fill="#FFFFFF" stroke="#0E2442" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M134 136 L120 167 L129 178 L141 146 Z" fill="#FFFFFF" stroke="#0E2442" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M102 143 L87 172 L98 177 L93 185 L119 216 L120 206 Z" fill="#1A3F68" stroke="#0E2442" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M138 143 L153 172 L142 177 L147 185 L121 216 L120 206 Z" fill="#1A3F68" stroke="#0E2442" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- Short beard and side-parted hair -->
+    <path d="M95 92 C97 98 99 104 104 107 C109 104 131 104 136 107 C141 104 143 98 145 92 V95 C145 109 132 126 120 126 C108 126 95 109 95 95 Z" fill="#4A3632" stroke="#0E2442" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M113 111.5 C117 114 123 114 127 111.5" fill="none" stroke="#EFC79B" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M94 89 C87 70 90 50 106 43 C124 34 150 42 149 66 C149 75 147 82 146 89 C144 82 143 76 140 70 C128 72 114 68 107 58 C104 68 97 76 94 89 Z" fill="#4A3632" stroke="#0E2442" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M113 53 C120 60 132 63 141 61 M119 47 C126 52 135 54 142 53" fill="none" stroke="#C2944A" stroke-width="2.6" stroke-linecap="round"/>
+  </g></g>
 </svg>

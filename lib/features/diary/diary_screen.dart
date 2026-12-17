@@ -4,11 +4,13 @@ import '../../core/ui.dart';
 import '../../data/api/diary_service.dart';
 import '../advocate/home_screen.dart' show QuickTool, ToolGrid;
 import '../cases/limitation_screen.dart';
+import '../network/proxy_screen.dart';
+import 'bar_association_screen.dart';
 import 'diary_widgets.dart';
 import 'display_board_screen.dart';
 import 'leads_screen.dart';
-import 'library_screen.dart';
 import 'notes_screen.dart';
+import 'police_admin_screen.dart';
 import '../../state/session.dart';
 
 /// Diary (`GET /v1/diary?from&to`): month, week and day views. Only the
@@ -194,10 +196,10 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: Session.instance.counts.newLeads),
                   QuickTool(Glyph.notes, 'My notes', () => _push(const NotesScreen())),
                   QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen())),
-                  QuickTool(Glyph.board, 'Board', () => push(context, const DisplayBoardScreen())),
-                  QuickTool(Glyph.courts, 'Courts', () => push(context, const LibraryScreen(initial: 3))),
-                  QuickTool(Glyph.barDirectory, 'Bar directory', () => push(context, const LibraryScreen(initial: 2))),
-                  QuickTool(Glyph.acts, 'Acts & forms', () => push(context, const LibraryScreen())),
+                  QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen())),
+                  QuickTool(Glyph.proxy, 'Proxy', () => push(context, const ProxyScreen())),
+                  QuickTool(Glyph.barDirectory, 'Bar Assoc.', () => push(context, const BarAssociationScreen())),
+                  QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen())),
                 ]),
               ),
             ),

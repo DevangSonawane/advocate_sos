@@ -131,29 +131,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                 ),
                 Positioned.fromRect(
                   rect: rect.translate(0, 5 * sw),
-                  child: Hero(
-                    tag: 'monogram',
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        Positioned(
-                          left: -rect.width * 0.25,
-                          right: -rect.width * 0.25,
-                          top: rect.height / 2 - rect.width * 0.75,
-                          height: rect.width * 1.5,
-                          child: Opacity(
-                            opacity: settled,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: RadialGradient(colors: [Colors.white.withValues(alpha: 0.07), Colors.white.withValues(alpha: 0)]),
+                  child: Transform.scale(
+                    scale: 1 + 0.015 * sw,
+                    child: Hero(
+                      tag: 'monogram',
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned(
+                            left: -rect.width * 0.25,
+                            right: -rect.width * 0.25,
+                            top: rect.height / 2 - rect.width * 0.75,
+                            height: rect.width * 1.5,
+                            child: Opacity(
+                              opacity: settled,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: RadialGradient(colors: [
+                                    AppColors.gold.withValues(alpha: 0.14),
+                                    Colors.white.withValues(alpha: 0.08),
+                                    Colors.white.withValues(alpha: 0),
+                                  ], stops: const [0.0, 0.45, 1.0]),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned.fill(child: Monogram(glint: glint)),
-                      ],
+                          Positioned.fill(child: Monogram(glint: glint)),
+                        ],
+                      ),
                     ),
                   ),
                 ),

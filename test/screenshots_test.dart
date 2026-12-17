@@ -37,10 +37,12 @@ import 'package:advocate_sos/features/cases/pdf_viewer_screen.dart';
 import 'package:advocate_sos/features/chat/chat_screen.dart';
 import 'package:advocate_sos/features/client/advocate_profile_screen.dart';
 import 'package:advocate_sos/features/client/client_shell.dart';
+import 'package:advocate_sos/features/client/create_lead_screen.dart';
+import 'package:advocate_sos/features/diary/bar_association_screen.dart';
 import 'package:advocate_sos/features/diary/display_board_screen.dart';
 import 'package:advocate_sos/features/diary/leads_screen.dart';
-import 'package:advocate_sos/features/diary/library_screen.dart';
 import 'package:advocate_sos/features/diary/notes_screen.dart';
+import 'package:advocate_sos/features/diary/police_admin_screen.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
 import 'package:advocate_sos/features/network/careers_screen.dart';
 import 'package:advocate_sos/features/network/compose_post_screen.dart';
@@ -241,8 +243,16 @@ void main() {
     '16_sms_fallback': (const SmsFallbackScreen(), null),
     '17_sos_settings': (const SosSettingsScreen(), null),
     '18_diary': (const AdvocateShell(initial: 1), null),
+    '18c_add_entry_sheet': (
+      const AdvocateShell(initial: 1),
+      (t) async {
+        await t.tap(find.text('Add entry'));
+        await t.pump(const Duration(milliseconds: 350));
+      }
+    ),
     '19_display_board': (const DisplayBoardScreen(), null),
-    '20_library': (const LibraryScreen(), null),
+    '20_bar_association': (const BarAssociationScreen(), null),
+    '20b_police_admin': (const PoliceAdminScreen(), null),
     '21_cases': (const AdvocateShell(initial: 3), null),
     '22_case_detail': (CaseDetailScreen(caseId: c.id), null),
     '23_case_fees': (CaseDetailScreen(caseId: c.id, initialTab: 3), null),
@@ -274,6 +284,7 @@ void main() {
     '43_updates': (const UpdatesScreen(), null),
     '44_article': (ArticleScreen(u: Mock.updates.first), null),
     '45_client_home': (const ClientShell(), null),
+    '45c_client_create_lead': (const CreateLeadScreen(), null),
     '46_client_find': (const ClientShell(initial: 1), null),
     '47_client_advocate_profile': (const AdvocateProfileScreen(advocateId: 'adv-a1'), null),
     '48_client_case_status': (ClientCaseScreen(c: c, clientView: true), null),
@@ -288,6 +299,13 @@ void main() {
     ),
     '51_client_requests': (const ClientRequestsScreen(), null),
     '52_leads': (const LeadsScreen(), null),
+    '52b_leads_client_type': (
+      const LeadsScreen(),
+      (t) async {
+        await t.tap(find.text('Client leads'));
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    ),
     '53_lead_detail': (const LeadDetailScreen(leadId: 'lead-4'), null),
     '54_notes': (const NotesScreen(), null),
     '55_note_editor': (const NoteEditorScreen(noteId: 'note-1'), null),

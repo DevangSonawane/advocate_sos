@@ -34,6 +34,8 @@ class _SosScreenState extends State<SosScreen> {
   bool raising = false;
   final note = TextEditingController();
   bool showNote = false;
+  String? problemTag;
+  static const _problems = ['Police / Arrest', 'Harassment', 'Accident', 'Property dispute', 'Urgent bail'];
 
   String get cat => category ?? settings?.defaultCategory ?? 'A';
 
@@ -79,7 +81,11 @@ class _SosScreenState extends State<SosScreen> {
         if (mounted) await _noLocation();
         return;
       }
-      final raised = await SosService.instance.raise(location: p, category: cat, note: showNote ? note.text : null, countdownSec: settings?.countdownSec, key: key);
+      final combinedNote = [
+        if (problemTag != null) 'Issue: $problemTag',
+        if (showNote && note.text.trim().isNotEmpty) note.text.trim(),
+      ].join(' — ');
+      final raised = await SosService.instance.raise(location: p, category: cat, note: combinedNote.isEmpty ? null : combinedNote, countdownSec: settings?.countdownSec, key: key);
       HapticFeedback.heavyImpact();
       note.clear();
       if (!mounted) return;
@@ -225,9 +231,26 @@ class _SosScreenState extends State<SosScreen> {
                   const SizedBox(height: Space.sm),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final p in _problems)
+                          ChoiceChipX(
+                            p,
+                            selected: problemTag == p,
+                            onTap: () => setState(() => problemTag = problemTag == p ? null : p),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                     child: showNote
                         ? AppField(label: 'What\'s happening? (optional)', controller: note, hint: 'Shown only to advocates who accept', maxLines: 2)
-                        : Center(child: TextLink('Add a note for responders', icon: LucideIcons.plus, onTap: () => setState(() => showNote = true))),
+                        : Center(child: TextLink('Add a note for nearest advocate', icon: LucideIcons.plus, onTap: () => setState(() => showNote = true))),
                   ),
                   SectionHeader('Who gets alerted', action: 'Contacts', onAction: () async {
                     await push(context, const TrustedContactsScreen());

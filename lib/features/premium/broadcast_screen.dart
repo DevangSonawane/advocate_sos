@@ -2,7 +2,7 @@ import '../../core/ui.dart';
 import '../../state/session.dart';
 import 'premium_screen.dart';
 
-/// WhatsApp broadcast sharing (premium).
+/// Bulk WhatsApp text broadcast sharing (premium).
 class BroadcastScreen extends StatefulWidget {
   const BroadcastScreen({super.key});
   @override
@@ -10,6 +10,29 @@ class BroadcastScreen extends StatefulWidget {
 }
 
 class _BroadcastScreenState extends State<BroadcastScreen> {
+  final _message = TextEditingController(
+    text: 'Dear client, courts will remain closed on 25 December. Hearings listed that day will be adjourned; we will share new dates here.',
+  );
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendBulk() async {
+    if (_message.text.trim().isEmpty) {
+      showToast(context, 'Enter a message to broadcast.', icon: LucideIcons.circleAlert);
+      return;
+    }
+    setState(() => _sending = true);
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
+    setState(() => _sending = false);
+    showToast(context, 'Bulk WhatsApp text queued for 142 valid contacts', icon: LucideIcons.circleCheck);
+  }
+
   @override
   Widget build(BuildContext context) {
     final premium = Session.instance.premium;
@@ -19,8 +42,8 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
         padding: const EdgeInsets.only(bottom: Space.xxl),
         children: [
           PageHeading(
-            'Broadcast',
-            subtitle: 'Share a message, PDF or photo with your clients on WhatsApp.',
+            'Bulk WhatsApp Broadcast',
+            subtitle: 'Send bulk WhatsApp text messages, court updates or notices to all your clients at once.',
             trailing: premium ? const Pill('Premium', tone: Tone.brass, icon: LucideIcons.crown) : null,
           ),
           const SizedBox(height: Space.lg),
@@ -37,7 +60,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
                 child: Row(children: [
                   const Icon(LucideIcons.crown, size: 20, color: AppColors.brass),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('Broadcasts are a Premium feature. Preview below.', style: AppText.label.copyWith(color: AppColors.ink))),
+                  Expanded(child: Text('Bulk WhatsApp text broadcast is a Premium feature. Preview below.', style: AppText.label.copyWith(color: AppColors.ink))),
                   Text('Upgrade', style: AppText.label.copyWith(color: AppColors.brass)),
                 ]),
               ),
@@ -45,13 +68,13 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const AppField(
-                label: 'Message',
+              AppField(
+                label: 'Bulk WhatsApp text message',
+                controller: _message,
                 maxLines: 4,
-                initial: 'Dear client, courts will remain closed on 25 December. Hearings listed that day will be adjourned; we will share new dates here.',
               ),
               const SizedBox(height: Space.md),
-              Text('Attachment', style: AppText.label.copyWith(color: AppColors.ink2)),
+              Text('Attachment (optional)', style: AppText.label.copyWith(color: AppColors.ink2)),
               const SizedBox(height: 8),
               AppCard(
                 padding: const EdgeInsets.all(12),
@@ -64,7 +87,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
               ),
             ]),
           ),
-          const SectionHeader('Recipients'),
+          const SectionHeader('Bulk text recipients'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
@@ -75,7 +98,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('clients_dec.xlsx', style: AppText.titleSm),
-                      Text('Imported 2 days ago', style: AppText.caption),
+                      Text('Imported 2 days ago · Ready for bulk WhatsApp text', style: AppText.caption),
                     ]),
                   ),
                   const TextLink('Replace'),
@@ -94,17 +117,17 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: Space.gutter),
             child: NoteBox(
-              'Opens in WhatsApp for you to send.',
-              icon: LucideIcons.info,
+              'Sends this bulk WhatsApp text message individually to all 142 consented clients in one batch.',
+              icon: LucideIcons.messageSquareText,
             ),
           ),
         ],
       ),
       bottomNavigationBar: BottomActionBar(
         child: AppButton(
-          'Share via WhatsApp',
+          _sending ? 'Sending bulk WhatsApp text…' : 'Send bulk WhatsApp text',
           icon: LucideIcons.send,
-          onTap: premium ? () => showToast(context, 'Opening WhatsApp share sheet') : null,
+          onTap: _sending ? null : (premium ? _sendBulk : () => push(context, const PremiumScreen(), fullscreen: true)),
         ),
       ),
     );

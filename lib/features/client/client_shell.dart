@@ -3,6 +3,7 @@ import '../profile/appearance_setting.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
+import '../../data/api/client_lead_service.dart';
 import '../../services/live_updates.dart';
 import '../notifications/notification_settings_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -14,6 +15,7 @@ import '../../state/session.dart';
 import '../advocate/advocate_shell.dart';
 import '../cases/cases_screen.dart' show relativeDay;
 import 'client_case_screen.dart';
+import 'create_lead_screen.dart';
 import '../chat/chat_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../nearby/blocked_users_screen.dart';
@@ -193,7 +195,45 @@ class ClientHome extends StatelessWidget {
               ]),
             ),
           ),
-          const SectionHeader('Need another advocate?'),
+          const SectionHeader('Need urgent or legal help?'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              color: AppColors.oxbloodSoft,
+              borderColor: AppColors.oxblood.withValues(alpha: 0.25),
+              onTap: () => onNavigate(2),
+              child: Row(children: [
+                const IconTile(LucideIcons.siren, bg: AppColors.oxblood, fg: Colors.white, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Emergency Legal SOS', style: AppText.titleSm.copyWith(color: AppColors.oxblood)),
+                    Text('Connect instantly with the nearest verified advocate', style: AppText.caption),
+                  ]),
+                ),
+                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.oxblood),
+              ]),
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              onTap: () => push(context, const CreateLeadScreen(), fullscreen: true),
+              child: Row(children: [
+                const IconTile(LucideIcons.filePlus2, bg: AppColors.brassSoft, fg: AppColors.brass, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Post a legal request', style: AppText.titleSm),
+                    Text('Describe your case so nearby advocates can accept & help', style: AppText.caption),
+                  ]),
+                ),
+                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+              ]),
+            ),
+          ),
+          const SizedBox(height: Space.sm),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
@@ -223,35 +263,68 @@ class _ClientCases extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: Space.dock),
-        children: [
-          const PageHeading('My cases', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
-          const SizedBox(height: Space.lg),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: ClientCaseCard(c: Mock.cases.first, clientView: true)),
-          const SectionHeader('Requests'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              child: Row(children: [
-                Avatar(Mock.advocates[2].name, size: 40, verified: true),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Property consultation', style: AppText.titleSm),
-                    Text('${Mock.advocates[2].name} · sent Monday', style: AppText.caption),
+      child: ListenableBuilder(
+        listenable: ClientLeadService.instance,
+        builder: (context, _) {
+          final posted = ClientLeadService.instance.mineAsClient;
+          return ListView(
+            padding: const EdgeInsets.only(bottom: Space.dock),
+            children: [
+              PageHeading(
+                'My cases',
+                padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+                trailing: CircleIconButton(
+                  LucideIcons.plus,
+                  onTap: () => push(context, const CreateLeadScreen(), fullscreen: true),
+                ),
+              ),
+              const SizedBox(height: Space.lg),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: ClientCaseCard(c: Mock.cases.first, clientView: true)),
+              SectionHeader('Requests', action: 'Post request', onAction: () => push(context, const CreateLeadScreen(), fullscreen: true)),
+              for (final req in posted)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                  child: AppCard(
+                    child: Row(children: [
+                      const IconTile(LucideIcons.fileText, bg: AppColors.navySoft, fg: AppColors.navy),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(req.title, style: AppText.titleSm),
+                          Text('${req.matterType} · ${req.area}', style: AppText.caption),
+                        ]),
+                      ),
+                      Pill(
+                        req.state == ClientLeadState.accepted ? 'Accepted' : 'Open nearby',
+                        tone: req.state == ClientLeadState.accepted ? Tone.green : Tone.brass,
+                      ),
+                    ]),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: AppCard(
+                  child: Row(children: [
+                    Avatar(Mock.advocates[2].name, size: 40, verified: true),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Property consultation', style: AppText.titleSm),
+                        Text('${Mock.advocates[2].name} · sent Monday', style: AppText.caption),
+                      ]),
+                    ),
+                    const Pill('Accepted', tone: Tone.green),
                   ]),
                 ),
-                const Pill('Accepted', tone: Tone.green),
-              ]),
-            ),
-          ),
-          const SizedBox(height: Space.md),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: NoteBox('Shared by your advocate. Notes stay private.', icon: LucideIcons.lock),
-          ),
-        ],
+              ),
+              const SizedBox(height: Space.md),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: NoteBox('Shared by your advocate. Notes stay private.', icon: LucideIcons.lock),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

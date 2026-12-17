@@ -19,7 +19,8 @@ enum Glyph {
   nearby(_nearby),
   updates(_updates),
   broadcast(_broadcast),
-  careers(_careers);
+  careers(_careers),
+  police(_police);
 
   const Glyph(this.body);
   final String body;
@@ -140,3 +141,8 @@ const _careers = '''
 <rect x="3" y="7" width="18" height="13" rx="3"/>
 <path d="M9 7V5.6A1.6 1.6 0 0 1 10.6 4h2.8A1.6 1.6 0 0 1 15 5.6V7M3.2 12.2c5.5 2.4 12.1 2.4 17.6 0"/>
 <rect x="10.5" y="12.4" width="3" height="3" rx=".8" $_dot/>''';
+
+const _police = '''
+<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.1-7.5 9.5-4.4-1.4-7.5-4.9-7.5-9.5V6z" $_tint/>
+<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.1-7.5 9.5-4.4-1.4-7.5-4.9-7.5-9.5V6z"/>
+<path d="M12 8.2l1.1 2.3 2.5.3-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.3z"/>''';

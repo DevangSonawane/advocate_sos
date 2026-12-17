@@ -1,91 +1,150 @@
-import '../../core/ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-/// Live Courtroom Display Board Tracker.
-class DisplayBoardScreen extends StatelessWidget {
+import '../../core/ui.dart';
+import '../../data/api/roster_service.dart';
+
+/// Court Roaster (fetched from `GET /v1/roster` with mock fallback).
+class DisplayBoardScreen extends StatefulWidget {
   const DisplayBoardScreen({super.key});
+  @override
+  State<DisplayBoardScreen> createState() => _DisplayBoardScreenState();
+}
+
+class _DisplayBoardScreenState extends State<DisplayBoardScreen> {
+  static const _sessions = ['All', 'Morning', 'Afternoon'];
+  int _session = 0;
+  late Future<RosterResponse> _future = RosterService.instance.fetch();
+
+  Future<void> _reload() async {
+    final s = _session == 0 ? null : _sessions[_session];
+    setState(() {
+      _future = RosterService.instance.fetch(session: s);
+    });
+    await _future.catchError((_) => const RosterResponse(courtTitle: '', updatedAt: '', items: [], officialLinks: []));
+  }
 
   @override
   Widget build(BuildContext context) {
-    const boards = [
-      ('Court Hall 12', 'Addl. Sessions Judge A. R. Joshi', 14, 18, 'Bail Appln. 1187/2025'),
-      ('Court Room 4', 'Civil Judge Sr. Div. S. M. Kale', 6, 22, 'RCS 412/2024'),
-      ('Court No. 7', 'JMFC P. V. Gokhale', 31, 40, 'SCC 2291/2025'),
-    ];
     return Scaffold(
       appBar: const TopBar(),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: pageBottom(context)),
-        children: [
-          const PageHeading('Display boards', eyebrow: 'District Court, Pune', subtitle: 'Items now being heard in the courts where you have matters today.'),
-          const SizedBox(height: Space.lg),
-          for (final b in boards)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-              child: _BoardCard(court: b.$1, judge: b.$2, now: b.$3, mine: b.$4, matter: b.$5),
+      body: FutureBuilder<RosterResponse>(
+        future: _future,
+        builder: (context, snap) {
+          final data = snap.data;
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(bottom: pageBottom(context)),
+              children: [
+                PageHeading(
+                  'Roaster',
+                  eyebrow: data?.courtTitle ?? 'District & Sessions Court, Pune',
+                  subtitle: 'Live bench roaster and item numbers fetched from court display feeds.',
+                  trailing: CircleIconButton(LucideIcons.refreshCw, onTap: _reload),
+                ),
+                const SizedBox(height: Space.md),
+                ChipRow(
+                  labels: _sessions,
+                  selected: _session,
+                  onSelect: (i) {
+                    setState(() => _session = i);
+                    _reload();
+                  },
+                ),
+                const SizedBox(height: Space.lg),
+                if (snap.connectionState != ConnectionState.done && data == null)
+                  const LoadingBlock()
+                else if (snap.hasError && data == null)
+                  ErrorBlock(error: snap.error!, onRetry: _reload)
+                else if (data == null || data.items.isEmpty)
+                  const EmptyBlock('No active benches in this session', icon: LucideIcons.landmark)
+                else ...[
+                  for (final b in data.items)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                      child: _RosterCard(item: b),
+                    ),
+                  const SizedBox(height: Space.xs),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: NoteBox('${data.updatedAt} · Roaster updates automatically from court API feeds.'),
+                  ),
+                  const SectionHeader('Official court roasters'),
+                  GroupedList(children: [
+                    for (final link in data.officialLinks)
+                      ListRow(
+                        title: link.title,
+                        subtitle: link.subtitle,
+                        trailing: const Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink3),
+                        onTap: () => launchUrl(Uri.parse(link.url), mode: LaunchMode.externalApplication).catchError((_) => false),
+                      ),
+                  ]),
+                ],
+              ],
             ),
-          const SizedBox(height: Space.xs),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: NoteBox('Live from public court display boards.'),
-          ),
-          const SectionHeader('Official boards'),
-          const GroupedList(children: [
-            ListRow(title: 'Bombay High Court', subtitle: 'Principal seat · display board', trailing: Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink3)),
-            ListRow(title: 'Supreme Court of India', subtitle: 'Court-wise display board', trailing: Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink3)),
-          ]),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
-class _BoardCard extends StatelessWidget {
-  const _BoardCard({required this.court, required this.judge, required this.now, required this.mine, required this.matter});
-  final String court;
-  final String judge;
-  final int now;
-  final int mine;
-  final String matter;
+class _RosterCard extends StatelessWidget {
+  const _RosterCard({required this.item});
+  final RosterItem item;
 
   @override
   Widget build(BuildContext context) {
-    final ahead = mine - now;
-    final soon = ahead <= 5;
+    final live = item.status == 'Live';
+    final ratio = item.yourItem > 0 ? (item.currentItem / item.yourItem).clamp(0.0, 1.0) : 0.0;
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(court, style: AppText.titleSm),
-              Text(judge, style: AppText.caption),
+              Text('${item.courtRoom} · ${item.courtName}', style: AppText.titleSm),
+              const SizedBox(height: 2),
+              Text('${item.judgeName} · ${item.benchType}', style: AppText.caption),
             ]),
           ),
-          const Pill('Live', tone: Tone.red, dot: true),
+          const SizedBox(width: 8),
+          Pill(item.status, tone: live ? Tone.red : Tone.amber, dot: live),
         ]),
         const SizedBox(height: Space.md),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          _Num(label: 'Now', value: now),
+          _Num(label: 'Now', value: item.currentItem),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Icon(LucideIcons.arrowRight, size: 16, color: AppColors.ink4.withValues(alpha: 0.8)),
           ),
-          _Num(label: 'Your item', value: mine, highlight: true),
+          _Num(label: 'Your item', value: item.yourItem, highlight: true),
           const Spacer(),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('$ahead', style: AppText.numeral(28, color: soon ? AppColors.oxblood : AppColors.ink)),
+            Text('${item.itemsAhead}', style: AppText.numeral(28, color: item.isSoon ? AppColors.oxblood : AppColors.ink)),
             Text('items ahead', style: AppText.caption),
           ]),
         ]),
         const SizedBox(height: Space.md),
         ClipRRect(
           borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(value: now / mine, minHeight: 4, color: soon ? AppColors.oxblood : AppColors.navy, backgroundColor: AppColors.surfaceSunk),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 4,
+            color: item.isSoon ? AppColors.oxblood : AppColors.navy,
+            backgroundColor: AppColors.surfaceSunk,
+          ),
         ),
         const SizedBox(height: 10),
         Row(children: [
-          Text(matter, style: AppText.caption.copyWith(color: AppColors.ink2)),
-          const Spacer(),
-          Text(soon ? 'Head to court' : 'Alert at 5 items', style: AppText.caption.copyWith(color: soon ? AppColors.oxblood : AppColors.ink3, fontWeight: FontWeight.w600)),
+          Expanded(
+            child: Text('${item.caseNo} · ${item.matterTitle}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: AppColors.ink2)),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            item.isSoon ? 'Head to court' : item.session,
+            style: AppText.caption.copyWith(color: item.isSoon ? AppColors.oxblood : AppColors.ink3, fontWeight: FontWeight.w600),
+          ),
         ]),
       ]),
     );

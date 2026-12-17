@@ -6,7 +6,9 @@ import '../../data/api/case_service.dart';
 import '../../data/api/court_service.dart';
 import '../../data/api/diary_service.dart';
 import '../cases/case_detail_screen.dart';
+import '../cases/case_form_screen.dart';
 import '../cases/case_picker.dart';
+import '../cases/limitation_screen.dart';
 import '../cases/saved_calculations_screen.dart';
 import 'lead_detail_screen.dart';
 import 'notes_screen.dart';
@@ -122,37 +124,36 @@ Future<void> _holidaySheet(BuildContext context, DiaryItem i) {
 
 // ───────────────────────────── Add / edit entry ─────────────────────────────
 
-/// "Add entry": appointment, reminder, or a hearing (pick a case, then
-/// `POST /v1/cases/{id}/hearings`; hearings aren't diary entries).
+/// "Add entry": Case, My notes, or Limitations.
 Future<bool> addDiaryEntry(BuildContext context, {DateTime? day}) async {
   final kind = await showAppSheet<String>(
     context,
-    title: 'Add to diary',
+    title: 'Add entry',
     child: Builder(
       builder: (ctx) => Padding(
         padding: const EdgeInsets.only(bottom: Space.md),
         child: GroupedList(inset: 68, children: [
-          ListRow(leading: const IconTile(LucideIcons.users), title: 'Appointment', subtitle: 'Meeting with a time and length', onTap: () => Navigator.of(ctx).pop('appointment')),
-          ListRow(leading: const IconTile(LucideIcons.bell), title: 'Reminder', subtitle: 'Something to do at a time', onTap: () => Navigator.of(ctx).pop('reminder')),
-          ListRow(leading: const IconTile(LucideIcons.gavel), title: 'Hearing', subtitle: 'Add a date to one of your cases', onTap: () => Navigator.of(ctx).pop('hearing')),
+          ListRow(leading: const IconTile(LucideIcons.briefcase), title: 'Case', subtitle: 'Add a new case to your practice', onTap: () => Navigator.of(ctx).pop('case')),
+          ListRow(leading: const IconTile(LucideIcons.notebookPen), title: 'My notes', subtitle: 'Write a private note or checklist', onTap: () => Navigator.of(ctx).pop('notes')),
+          ListRow(leading: const IconTile(LucideIcons.hourglass), title: 'Limitations', subtitle: 'Calculate and save a filing deadline', onTap: () => Navigator.of(ctx).pop('limitation')),
         ]),
       ),
     ),
   );
   if (kind == null || !context.mounted) return false;
-  if (kind == 'hearing') {
-    final c = await showPageSheet<CaseInfo>(context, const CasePickerScreen(activeOnly: true, title: 'Hearing for which case?'));
-    if (c == null || !context.mounted) return false;
-    try {
-      final h = await addHearingSheet(context, c.id);
-      if (h != null && context.mounted) showToast(context, 'Hearing added on ${Fmt.date(h.date)}');
-      return h != null;
-    } on ApiException catch (e) {
-      if (context.mounted) showApiError(context, e);
+  switch (kind) {
+    case 'case':
+      await push(context, const CaseFormScreen(), fullscreen: true);
+      return true;
+    case 'notes':
+      await push(context, const NoteEditorScreen());
+      return true;
+    case 'limitation':
+      await push(context, const LimitationScreen());
+      return true;
+    default:
       return false;
-    }
   }
-  return await showDiaryEntryForm(context, kind: kind, day: day) != null;
 }
 
 /// New / edit appointment or reminder, as a sheet like the other add forms.
