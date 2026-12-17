@@ -27,6 +27,9 @@ class LocalFile {
         'heic' || 'heif' => 'image/heic',
         'pdf' => 'application/pdf',
         'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'm4a' => 'audio/m4a',
+        'aac' => 'audio/aac',
+        'mp3' => 'audio/mpeg',
         _ => null,
       };
 }
@@ -66,6 +69,8 @@ const uploadRules = <String, UploadRule>{
   'verification': UploadRule({'image/jpeg', 'image/png', 'image/heic', 'application/pdf'}, 10 * _mb, 'JPEG, PNG, HEIC or PDF'),
   // Case documents and the vault (M6 guide §2.10).
   'document': UploadRule({..._images, 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 25 * _mb, 'JPEG, PNG, WebP, HEIC, PDF or DOCX'),
+  // My notes voice recording (M13 §13.d): AAC/m4a or mp3, ≤ 15 MB, ≤ 10 min.
+  'note_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
 };
 
 /// Module 2: upload → PUT bytes → complete, with the retry rules from the
@@ -90,11 +95,12 @@ class FileService {
 
   /// Uploads [f] and returns the completed file. [onProgress] gets 0…1 while
   /// the bytes are sent.
-  Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress}) async {
+  /// [durationSec] is required for audio (`note_voice`, max 600 s).
+  Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress, int? durationSec}) async {
     final problem = check(f, purpose);
     if (problem != null) throw ApiException('VALIDATION_FAILED', problem, fields: {'file': problem});
     final hash = sha256.convert(f.bytes).toString();
-    final body = {'purpose': purpose, 'mime': f.mime, 'sizeBytes': f.bytes.length, 'sha256': hash};
+    final body = {'purpose': purpose, 'mime': f.mime, 'sizeBytes': f.bytes.length, 'sha256': hash, 'durationSec': ?durationSec};
 
     // A link lasts 10 minutes; if it lapses, start again once with a new key.
     for (var attempt = 0;; attempt++) {

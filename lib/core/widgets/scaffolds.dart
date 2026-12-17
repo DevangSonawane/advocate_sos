@@ -258,3 +258,19 @@ double _bottomInset(BuildContext context) {
   final b = MediaQuery.paddingOf(context).bottom;
   return b < 8 ? 8 : b;
 }
+
+/// A toast with an action, e.g. "Lead deleted · Undo".
+void showUndoToast(BuildContext context, String message, {required VoidCallback onUndo, String action = 'Undo'}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.navy,
+      elevation: 0,
+      duration: const Duration(seconds: 6),
+      margin: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+      shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
+      content: Text(message, style: AppText.label.copyWith(color: Colors.white, fontWeight: FontWeight.w500)),
+      action: SnackBarAction(label: action, textColor: const Color(0xFFE6CD98), onPressed: onUndo),
+    ));
+}

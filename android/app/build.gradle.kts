@@ -7,7 +7,8 @@ plugins {
 
 android {
     namespace = "com.advo360.app"
-    compileSdk = flutter.compileSdkVersion
+    // androidx.core 1.19 (via the notification packages) needs 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

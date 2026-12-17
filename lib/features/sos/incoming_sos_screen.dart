@@ -1,188 +1,429 @@
-import '../../core/ui.dart';
+import 'dart:async';
 
-/// What a responder sees when a nearby advocate raises an SOS: a full-bleed
-/// map with the route to them, the request, and a slide-to-respond control
-/// so an alert can't be accepted by accident.
+import '../../core/ui.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/sos_service.dart';
+import '../../services/location_service.dart';
+import '../../services/push_service.dart';
+import '../../services/realtime_service.dart';
+import '../../services/sos_runtime.dart';
+import 'incident_report_screen.dart';
+import 'sos_call_screen.dart';
+import 'sos_widgets.dart';
+
+/// The advocate's side of an SOS (guide §11.b "Advocate: alert").
+///
+/// **Alert:** `seen` + `brief` → category, rounded distance and time only
+/// (no name, no place). Slide to accept, or decline. `sos:closed` dismisses.
+/// **Responding** (after accept): exact location, note, chat, call,
+/// navigation, on the way → reached (with location), withdraw, false alert.
 class IncomingSosScreen extends StatefulWidget {
-  const IncomingSosScreen({super.key, this.initialStage = 0});
-  final int initialStage;
+  const IncomingSosScreen({super.key, required this.incidentId});
+  final String incidentId;
   @override
   State<IncomingSosScreen> createState() => _IncomingSosScreenState();
 }
 
 class _IncomingSosScreenState extends State<IncomingSosScreen> {
-  late int stage = widget.initialStage; // 0 incoming, 1 accepted, 2 on the way, 3 reached
-
-  // The advocate in trouble sits at the map origin; you are south-west.
-  static const _you = Offset(-0.8, 0.85);
-  static const _route = [_you, Offset(-0.8, 0.28), Offset(-0.1, 0.18), Offset.zero];
+  String get id => widget.incidentId;
+  SosBrief? brief;
+  SosAccepted? acc;
+  late SosResponder? me = acc?.responder;
+  GeoPoint? requesterAt;
+  GeoPoint? myAt;
+  Object? error;
+  bool busy = false;
+  bool closed = false;
+  SosLocationSharer? _sharer;
+  StreamSubscription<SocketEvent>? _events;
 
   @override
-  Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
-    final soft = Colors.white.withValues(alpha: 0.72);
-    final youAt = stage >= 2 ? const Offset(-0.45, 0.24) : _you;
-    return Scaffold(
-      backgroundColor: AppColors.paper,
-      body: Stack(children: [
-        Positioned.fill(
-          child: LiveMap(
-            zoom: 150,
-            focus: const Offset(-0.4, 0.42),
-            anchor: const Offset(0.5, 0.36),
-            selfLabel: 'Harshad',
-            routes: stage >= 3 ? const [] : [stage >= 2 ? [youAt, const Offset(-0.1, 0.18), Offset.zero] : _route],
-            pins: [LivePin(youAt, label: 'You', kind: stage > 0 ? LivePinKind.accepted : LivePinKind.alerted, tag: stage == 3 ? null : (stage >= 2 ? '2 min' : '6 min'))],
-          ),
-        ),
-        // Alert card
-        Positioned(
-          top: pad.top + 6,
-          left: 12,
-          right: 12,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 16),
-            decoration: BoxDecoration(
-              color: AppColors.oxblood,
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: const [BoxShadow(color: Color(0x449B1C1C), blurRadius: 24, offset: Offset(0, 10))],
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                  child: Text('SOS · CATEGORY A', style: AppText.overline.copyWith(color: Colors.white, fontSize: 10, letterSpacing: 1.2)),
-                ),
-                const SizedBox(width: 8),
-                Text('2 min ago', style: AppText.caption.copyWith(color: soft)),
-                const Spacer(),
-                CircleIconButton(LucideIcons.x, size: 36, onTap: () => Navigator.of(context).pop(), filled: false, color: Colors.white),
-              ]),
-              const SizedBox(height: 6),
-              Text(stage == 0 ? 'Adv. Harshad Jadhav needs help' : 'You\'re responding to Harshad', style: AppText.h2.copyWith(color: Colors.white)),
-              const SizedBox(height: 6),
-              Row(children: [
-                const Icon(LucideIcons.mapPin, size: 14, color: Colors.white),
-                const SizedBox(width: 6),
-                Text('Yerawada Police Station', style: AppText.label.copyWith(color: Colors.white, fontWeight: FontWeight.w500)),
-              ]),
-            ]),
-          ),
-        ),
-        // Sheet
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
-            padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, pad.bottom + Space.sm),
-            decoration: const BoxDecoration(
-              color: AppColors.paper,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-              boxShadow: [BoxShadow(color: Color(0x1A15181F), blurRadius: 24, offset: Offset(0, -6))],
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Avatar('Adv. Harshad Jadhav', size: 46, verified: true),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Adv. Harshad Jadhav', style: AppText.titleSm),
-                    const SizedBox(height: 2),
-                    Text('Labour & Service · 12 yrs · MAH/2990/2013', style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ]),
-                ),
-              ]),
-              const SizedBox(height: Space.md),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), boxShadow: Shadows.soft),
-                child: Text(
-                  '"Client\'s family being intimidated outside the station. Need a colleague urgently."',
-                  style: AppText.body.copyWith(color: AppColors.ink, fontStyle: FontStyle.italic),
-                ),
-              ),
-              const SizedBox(height: Space.md),
-              Row(children: [
-                _Stat(stage >= 2 ? '0.4 km' : '1.2 km', 'Distance'),
-                _Stat(stage >= 2 ? '2 min' : '6 min', 'By road'),
-                const _Stat('2', 'Also responding'),
-              ]),
-              const SizedBox(height: Space.lg),
-              if (stage == 0)
-                Row(children: [
-                  Pressable(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      width: 62,
-                      height: 62,
-                      decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle, boxShadow: Shadows.soft),
-                      child: const Icon(LucideIcons.x, color: AppColors.ink2),
-                    ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(child: SlideAction(label: 'Slide to respond', onComplete: () => setState(() => stage = 1))),
-                ])
-              else ...[
-                _ResponderStepper(stage: stage),
-                const SizedBox(height: Space.md),
-                Row(children: [
-                  CircleIconButton(LucideIcons.phone, size: 56, onTap: () {}),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: AppButton(
-                      switch (stage) { 1 => 'I\'m on my way', 2 => 'I\'ve reached', _ => 'Done' },
-                      tone: ButtonTone.dark,
-                      onTap: () => stage >= 3 ? Navigator.of(context).pop() : setState(() => stage++),
-                    ),
-                  ),
-                ]),
-              ],
-            ]),
-          ),
-        ),
-      ]),
-    );
+  void initState() {
+    super.initState();
+    SosRuntime.instance.showing.add(id);
+    _events = RealtimeService.instance.events.listen(_onEvent);
+    _load();
   }
-}
 
-class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label);
-  final String value;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value, style: AppText.h3),
-          const SizedBox(height: 2),
-          Text(label, style: AppText.caption),
-        ]),
-      );
-}
+  Future<void> _load() async {
+    setState(() => error = null);
+    try {
+      final b = await SosService.instance.brief(id);
+      if (!mounted) return;
+      setState(() => brief = b);
+      if (b.accepted) {
+        // Already responding (app restart): accepting again returns the same answer.
+        await _accepted(await SosService.instance.accept(id));
+        return;
+      }
+      if (b.status != 'active' && b.status != 'responding') {
+        _stopAlarm();
+        return;
+      }
+      // Stops the repeat pushes.
+      SosService.instance.seen(id).catchError((_) {});
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      _stopAlarm();
+      if (e.code == 'NOT_FOUND') {
+        showToast(context, 'This SOS is no longer open.', icon: LucideIcons.circleAlert);
+        _close();
+      } else {
+        setState(() => error = e);
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
 
-class _ResponderStepper extends StatelessWidget {
-  const _ResponderStepper({required this.stage});
-  final int stage;
-  @override
-  Widget build(BuildContext context) {
-    const labels = ['Accepted', 'On the way', 'Reached'];
-    return Row(children: [
-      for (var i = 0; i < 3; i++) ...[
-        if (i > 0) const SizedBox(width: 6),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              height: 4,
-              decoration: BoxDecoration(color: i < stage ? AppColors.green : AppColors.line, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 8),
-            Text(labels[i], style: AppText.label.copyWith(color: i < stage ? AppColors.ink : AppColors.ink3)),
+  void _stopAlarm() => PushService.instance.stopSosAlarm(id);
+
+  Future<void> _accepted(SosAccepted a) async {
+    _stopAlarm();
+    if (!mounted) return;
+    setState(() {
+      acc = a;
+      me = a.responder;
+      requesterAt = a.exactLocation;
+    });
+    await RealtimeService.instance.request('sos:join', {'incidentId': id});
+    if (me?.status == 'on_the_way') _startSharing();
+    LocationService.instance.here(ask: false).then((p) {
+      if (p != null && mounted) setState(() => myAt = p);
+    });
+  }
+
+  void _startSharing() {
+    _sharer ??= SosLocationSharer(id, interval: const Duration(seconds: 10))..start();
+    _sharer!.last.addListener(() {
+      if (mounted) setState(() => myAt = _sharer?.last.value ?? myAt);
+    });
+  }
+
+  void _onEvent(SocketEvent e) {
+    if (e.name == 'connect') {
+      if (acc != null) RealtimeService.instance.request('sos:join', {'incidentId': id});
+      _load();
+      return;
+    }
+    final d = e.data;
+    if (d['incidentId'] != id) return;
+    switch (e.name) {
+      case 'sos:closed':
+        if (acc != null) return;
+        _stopAlarm();
+        showToast(context, d['reason'] == 'enough_responders' ? 'Enough advocates have already accepted this SOS. Thank you.' : 'This SOS has ended.', icon: LucideIcons.circleCheck);
+        _close();
+      case 'sos:location':
+        if (d['from'] == 'requester') {
+          final p = GeoPoint.fromJson(d);
+          if (p != null) setState(() => requesterAt = p);
+        }
+      case 'sos:responder':
+        final r = SosResponder.fromJson((d['responder'] as Map).cast<String, dynamic>());
+        if (r.id == me?.id) setState(() => me = r);
+      case 'sos:status':
+        setState(() => brief = brief == null ? null : SosBrief(incidentId: id, category: brief!.category, distanceKm: brief!.distanceKm, raisedAt: brief!.raisedAt, status: '${d['status']}', acceptedCount: (d['counts'] as Map?)?['accepted'] as int? ?? brief!.acceptedCount, myStatus: brief!.myStatus, band: brief!.band));
+      case 'sos:ended':
+        _ended();
+    }
+  }
+
+  void _ended() {
+    if (closed) return;
+    closed = true;
+    _stopLive();
+    if (!mounted) return;
+    if (acc == null) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    showToast(context, 'The SOS has ended. Thank you for responding.');
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => IncidentReportScreen(incidentId: id)));
+  }
+
+  void _stopLive() {
+    _sharer?.stop();
+    _sharer = null;
+    _stopAlarm();
+    if (acc != null) RealtimeService.instance.emit('sos:leave', {'incidentId': id});
+  }
+
+  void _close() {
+    if (closed) return;
+    closed = true;
+    _stopLive();
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  Future<void> _run(Future<void> Function() f) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await f();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      switch (e.code) {
+        case 'SOS_ALREADY_ACCEPTED':
+          showToast(context, e.message.isEmpty ? 'Enough advocates have already accepted this SOS. Thank you.' : e.message, icon: LucideIcons.circleCheck);
+          _close();
+        case 'NOT_FOUND':
+          showToast(context, 'This SOS is no longer open.', icon: LucideIcons.circleAlert);
+          _close();
+        case 'SOS_STATE_CONFLICT':
+          showToast(context, e.message, icon: LucideIcons.circleAlert);
+          _load();
+        case 'ADVOCATE_NOT_VERIFIED' || 'FORBIDDEN':
+          showToast(context, 'Only verified advocates can respond to SOS alerts.', icon: LucideIcons.circleAlert);
+          _close();
+        default:
+          showApiError(context, e);
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _accept() => _run(() async => _accepted(await SosService.instance.accept(id)));
+
+  Future<void> _decline() => _run(() async {
+        await SosService.instance.decline(id);
+        _close();
+      });
+
+  Future<void> _onTheWay() => _run(() async {
+        final p = await LocationService.instance.here(timeout: const Duration(seconds: 8));
+        final r = await SosService.instance.setStatus(id, 'on_the_way', location: p);
+        if (!mounted) return;
+        setState(() {
+          me = r;
+          myAt = p ?? myAt;
+        });
+        _startSharing();
+        if (requesterAt != null) navigateTo(context, requesterAt!);
+      });
+
+  Future<void> _reached() => _run(() async {
+        final p = await LocationService.instance.here(timeout: const Duration(seconds: 10));
+        final r = await SosService.instance.setStatus(id, 'reached', location: p);
+        _sharer?.stop();
+        _sharer = null;
+        if (!mounted) return;
+        setState(() => me = r);
+        showToast(context, r.reachConfirmed ? 'Marked as reached.' : 'Marked as reached. We couldn\'t confirm you\'re within 150 m.', icon: r.reachConfirmed ? LucideIcons.circleCheck : LucideIcons.info);
+      });
+
+  Future<void> _withdraw() async {
+    final reason = await _askText(title: 'Can\'t go?', hint: 'e.g. Vehicle broke down', action: 'Withdraw', max: 300);
+    if (reason == null) return;
+    await _run(() async {
+      await SosService.instance.withdraw(id, reason: reason);
+      if (mounted) showToast(context, 'You\'ve withdrawn from this SOS.');
+      _close();
+    });
+  }
+
+  Future<void> _falseAlert() async {
+    final note = await _askText(title: 'Report a false alert', hint: 'What happened? Admins review it.', action: 'Report', max: 500);
+    if (note == null) return;
+    await _run(() async {
+      await SosService.instance.falseAlert(id, note: note);
+      if (mounted) showToast(context, 'Reported. You\'ve been taken off this SOS.');
+      _close();
+    });
+  }
+
+  Future<String?> _askText({required String title, required String hint, required String action, required int max}) {
+    final c = TextEditingController();
+    return showAppSheet<String>(
+      context,
+      title: title,
+      child: Builder(
+        builder: (ctx) => Padding(
+          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md + MediaQuery.viewInsetsOf(ctx).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AppField(label: 'Reason (optional)', hint: hint, controller: c, maxLines: 3),
+            const SizedBox(height: Space.md),
+            AppButton(action, tone: ButtonTone.danger, onTap: () {
+              final t = c.text.trim();
+              Navigator.of(ctx).pop(t.length > max ? t.substring(0, max) : t);
+            }),
           ]),
         ),
-      ],
-    ]);
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    if (!closed) _stopLive();
+    _events?.cancel();
+    SosRuntime.instance.showing.remove(id);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (acc != null) return _responding(context);
+    return _alert(context);
+  }
+
+  Widget _alert(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final b = brief;
+    final soft = Colors.white.withValues(alpha: 0.72);
+    final open = b != null && (b.status == 'active' || b.status == 'responding');
+    return Scaffold(
+      backgroundColor: AppColors.oxbloodDeep,
+      body: Padding(
+        padding: EdgeInsets.fromLTRB(Space.gutter, pad.top + Space.sm, Space.gutter, pad.bottom + Space.lg),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            CircleIconButton(LucideIcons.x, size: 40, filled: false, color: Colors.white, onTap: () {
+              _stopAlarm();
+              Navigator.of(context).maybePop();
+            }),
+            const Spacer(),
+            const Call112Button(compact: true, light: true),
+          ]),
+          const Spacer(),
+          if (error != null)
+            ErrorBlock(error: error!, onRetry: _load)
+          else if (b == null)
+            const Center(child: CircularProgressIndicator(color: Colors.white))
+          else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+              child: Text('SOS · CATEGORY ${b.category}', style: AppText.overline.copyWith(color: Colors.white, fontSize: 10, letterSpacing: 1.2)),
+            ),
+            const SizedBox(height: Space.md),
+            Text(open ? 'Someone near you needs help' : 'This SOS has ended', style: AppText.display.copyWith(color: Colors.white)),
+            const SizedBox(height: Space.sm),
+            Text(
+              [
+                if (b.distanceKm != null) 'About ${sosKm(b.distanceKm)} away',
+                if (b.raisedAt != null) agoLabel(b.raisedAt),
+                b.acceptedCount == 0 ? 'No one has accepted yet' : '${b.acceptedCount} accepted',
+              ].join(' · '),
+              style: AppText.body.copyWith(color: soft),
+            ),
+            const SizedBox(height: Space.md),
+            Text(
+              b.category == 'A' ? 'A person may be in danger. ' : 'Urgent legal help is needed. ',
+              style: AppText.bodyStrong.copyWith(color: Colors.white),
+            ),
+            Text('You\'ll see their name, exact location and note once you accept.', style: AppText.bodySm.copyWith(color: soft)),
+          ],
+          const Spacer(),
+          if (open) ...[
+            SlideAction(label: busy ? 'Accepting…' : 'Slide to accept', color: AppColors.green, onComplete: _accept),
+            const SizedBox(height: Space.sm),
+            AppButton('Decline', tone: ButtonTone.secondary, onTap: busy ? null : _decline),
+          ] else if (b != null)
+            AppButton('Close', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).maybePop()),
+        ]),
+      ),
+    );
+  }
+
+  Widget _responding(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final a = acc!;
+    final r = me ?? a.responder;
+    final target = requesterAt ?? a.exactLocation;
+    final pins = <LivePin>[
+      if (target != null && myAt != null) LivePin(kmOffset(target, myAt!), label: 'You', kind: r.status == 'reached' ? LivePinKind.reached : LivePinKind.accepted, tag: r.etaSec == null ? null : etaLabel(r.etaSec)),
+    ];
+    final name = a.requester?.name ?? 'The person';
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
+        backgroundColor: AppColors.paper,
+        body: Stack(children: [
+          Positioned.fill(
+            child: LiveMap(
+              zoom: 120,
+              anchor: const Offset(0.5, 0.3),
+              selfLabel: name.split(' ').first,
+              pins: pins,
+              routes: [if (pins.isNotEmpty && r.status != 'reached') [pins.first.km, Offset.zero]],
+            ),
+          ),
+          Positioned(
+            top: pad.top + 6,
+            left: Space.gutter,
+            right: Space.gutter,
+            child: Row(children: [
+              CircleIconButton(LucideIcons.chevronLeft, size: 42, onTap: () => Navigator.of(context).maybePop()),
+              const SizedBox(width: 8),
+              Flexible(child: SosHeaderPill(text: 'RESPONDING · ${responderStatusLabel(r.status).toUpperCase()}')),
+              const Spacer(),
+              const Call112Button(compact: true),
+            ]),
+          ),
+          DraggableScrollableSheet(
+            initialChildSize: 0.55,
+            minChildSize: 0.3,
+            maxChildSize: 0.92,
+            builder: (context, scroll) => Container(
+              decoration: const BoxDecoration(
+                color: AppColors.paper,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                boxShadow: [BoxShadow(color: Color(0x1F15181F), blurRadius: 24, offset: Offset(0, -6))],
+              ),
+              child: ListView(
+                controller: scroll,
+                padding: EdgeInsets.fromLTRB(Space.gutter, 10, Space.gutter, pad.bottom + Space.lg),
+                children: [
+                  Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)))),
+                  const SizedBox(height: Space.md),
+                  Row(children: [
+                    Avatar(name, size: 48, photoUrl: a.requester?.photoUrl),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(name, style: AppText.h3),
+                        const SizedBox(height: 2),
+                        Text(target?.at == null ? 'Live location' : 'Location ${agoLabel(target!.at)}', style: AppText.caption),
+                      ]),
+                    ),
+                    if (brief != null) CategoryPill(brief!.category),
+                  ]),
+                  const SizedBox(height: Space.md),
+                  ResponderSteps(step: r.step),
+                  if (a.addressText != null) ...[const SizedBox(height: Space.md), NoteBox(a.addressText!, icon: LucideIcons.mapPin)],
+                  if (a.note != null && a.note!.isNotEmpty) ...[const SizedBox(height: Space.xs), NoteBox('"${a.note}"', icon: LucideIcons.stickyNote, tone: AppColors.oxblood, bg: AppColors.oxbloodSoft)],
+                  const SizedBox(height: Space.md),
+                  Row(children: [
+                    Expanded(child: AppButton('Navigate', tone: ButtonTone.secondary, icon: LucideIcons.navigation, onTap: target == null ? null : () => navigateTo(context, target))),
+                    const SizedBox(width: Space.xs),
+                    Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: 'SOS', threadId: a.chatThreadId))),
+                    const SizedBox(width: Space.xs),
+                    Expanded(child: AppButton('Call', tone: ButtonTone.secondary, icon: LucideIcons.phone, onTap: () => startSosCall(context, incidentId: id, name: name))),
+                  ]),
+                  const SizedBox(height: Space.lg),
+                  if (r.status == 'accepted')
+                    AppButton(busy ? 'Sending…' : 'I\'m on my way', icon: LucideIcons.car, onTap: busy ? null : _onTheWay)
+                  else if (r.status == 'on_the_way')
+                    AppButton(busy ? 'Sending…' : 'I\'ve reached', tone: ButtonTone.danger, icon: LucideIcons.mapPinCheck, onTap: busy ? null : _reached)
+                  else
+                    NoteBox(r.reachConfirmed ? 'You\'ve reached them. Stay until they mark themselves safe.' : 'Marked as reached. Stay until they mark themselves safe.', icon: LucideIcons.circleCheck, tone: AppColors.green, bg: AppColors.greenSoft),
+                  if (r.status == 'on_the_way') ...[
+                    const SizedBox(height: Space.xs),
+                    const Center(child: LiveLocationBadge(text: 'Sharing your live location with them')),
+                  ],
+                  const SizedBox(height: Space.md),
+                  GroupedList(margin: EdgeInsets.zero, children: [
+                    if (r.status != 'reached') ListRow(title: 'I can\'t go', subtitle: 'Withdraw so others can respond', leading: const Icon(LucideIcons.undo2, size: 18, color: AppColors.ink2), onTap: busy ? null : _withdraw),
+                    ListRow(title: 'Report a false alert', subtitle: 'Goes to admins for review', leading: const Icon(LucideIcons.flag, size: 18, color: AppColors.oxblood), onTap: busy ? null : _falseAlert),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 }

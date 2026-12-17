@@ -8,8 +8,27 @@ import '../data/api/api_error.dart';
 import '../data/api/auth_service.dart';
 import '../data/api/me_service.dart';
 import '../data/api/notification_service.dart';
+import '../features/notifications/deep_link.dart';
 import '../state/session.dart';
 import 'push_service.dart';
+import 'sos_runtime.dart';
+
+/// One server event: its name and payload.
+typedef SocketEvent = ({String name, Map<String, dynamic> data});
+
+/// SOS events screens listen to (guide M11 §11.g).
+const sosSocketEvents = [
+  'sos:incoming',
+  'sos:status',
+  'sos:responder',
+  'sos:location',
+  'sos:closed',
+  'sos:ended',
+  'sos:call:ringing',
+  'sos:call:answered',
+  'sos:call:declined',
+  'sos:call:ended',
+];
 
 /// The live connection while the app is in the foreground (guide M10 §5).
 /// One socket per app. Push covers the background; everything here can
@@ -30,6 +49,37 @@ class RealtimeService {
   bool _authRetried = false;
 
   bool get connected => _socket?.connected ?? false;
+
+  final _events = StreamController<SocketEvent>.broadcast();
+
+  /// Every SOS event, plus `connect` after each (re)connect: events sent
+  /// while offline are not replayed, so open screens refetch on it.
+  Stream<SocketEvent> get events => _events.stream;
+
+  /// Events named [name] only.
+  Stream<Map<String, dynamic>> on(String name) => _events.stream.where((e) => e.name == name).map((e) => e.data);
+
+  /// Emit with an acknowledgement (`{ ok: true }` / `{ ok: false, code }`).
+  /// Null when not connected or no answer within [timeout].
+  Future<Map<String, dynamic>?> request(String event, Map<String, dynamic> data, {Duration timeout = const Duration(seconds: 6)}) async {
+    final s = _socket;
+    if (s == null || !s.connected) return null;
+    final c = Completer<Map<String, dynamic>?>();
+    try {
+      s.emitWithAck(event, data, ack: (dynamic r, [dynamic _]) {
+        if (!c.isCompleted) c.complete(r is Map ? r.cast<String, dynamic>() : (r is List && r.isNotEmpty && r.first is Map ? (r.first as Map).cast<String, dynamic>() : {'ok': true}));
+      });
+    } catch (_) {
+      return null;
+    }
+    return c.future.timeout(timeout, onTimeout: () => null);
+  }
+
+  /// Fire and forget (e.g. `sos:leave`).
+  void emit(String event, Map<String, dynamic> data) {
+    final s = _socket;
+    if (s != null && s.connected) s.emit(event, data);
+  }
 
   bool get _signedIn => Session.instance.user != null && AuthService.instance.tokens.refreshToken != null;
 
@@ -85,6 +135,11 @@ class RealtimeService {
       ..on('me:changed', (_) => MeService.instance.refreshQuietly())
       ..on('session:expired', (_) => _reconnectFresh())
       ..on('session:ended', (d) => _onSessionEnded(d));
+    for (final name in sosSocketEvents) {
+      s.on(name, (d) {
+        if (d is Map) _events.add((name: name, data: d.cast<String, dynamic>()));
+      });
+    }
     return s;
   }
 
@@ -94,12 +149,15 @@ class RealtimeService {
     NotificationService.instance.refreshCount();
     NotificationService.instance.announce();
     MeService.instance.refreshQuietly();
+    _events.add((name: 'connect', data: const {}));
+    // Requester → GET /sos/active; advocate → GET /sos/incoming (§11.g).
+    SosRuntime.instance.catchUp();
   }
 
   void _onNotification(dynamic d) {
     if (d is! Map) return;
     final n = AppNotification.fromSocket(d.cast<String, dynamic>());
-    PushService.instance.showBanner(id: n.id, title: n.title, body: n.body, deepLink: n.deepLink);
+    PushService.instance.showBanner(id: n.id, title: n.title, body: n.body, deepLink: deepLinkForPush({'type': n.type, for (final e in n.data.entries) e.key: '${e.value}', 'deepLink': ?n.deepLink}));
   }
 
   /// Access token expired mid-connection: the server disconnects. Refresh

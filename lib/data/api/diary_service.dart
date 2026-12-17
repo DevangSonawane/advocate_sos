@@ -95,6 +95,8 @@ class DiaryItem {
     this.hearing,
     this.remindBeforeMin,
     this.limitationCalcId,
+    this.leadId,
+    this.noteId,
     this.holiday,
   });
 
@@ -127,6 +129,12 @@ class DiaryItem {
   /// Set for a saved limitation calculation's "Last date" entry: open the
   /// calculation; no edit or delete here.
   final String? limitationCalcId;
+
+  /// Set on a lead's follow-up / consultation (opens the lead).
+  final String? leadId;
+
+  /// Set on a note's reminder (opens the note).
+  final String? noteId;
   final DiaryHoliday? holiday;
 
   bool get isEvent => kind == 'appointment' || kind == 'reminder';
@@ -154,6 +162,8 @@ class DiaryItem {
       hearing: DiaryHearing.fromJson(j['hearing']),
       remindBeforeMin: ev == null ? null : [for (final m in (ev['remindBeforeMin'] as List? ?? const [])) (m as num).toInt()],
       limitationCalcId: ev?['limitationCalcId'] as String?,
+      leadId: (ev?['leadId'] ?? j['leadId']) as String?,
+      noteId: (ev?['noteId'] ?? j['noteId']) as String?,
       holiday: DiaryHoliday.fromJson(j['holiday']),
     );
   }
@@ -193,6 +203,8 @@ class DiaryEntry {
     this.caseRef,
     this.remindBeforeMin = const [],
     this.limitationCalcId,
+    this.leadId,
+    this.noteId,
   });
   final String id;
 
@@ -207,6 +219,12 @@ class DiaryEntry {
   final List<int> remindBeforeMin;
   final String? limitationCalcId;
 
+  /// Set on a lead's follow-up / consultation (opens the lead).
+  final String? leadId;
+
+  /// Set on a note's reminder (opens the note).
+  final String? noteId;
+
   factory DiaryEntry.fromJson(Map<String, dynamic> j) => DiaryEntry(
         id: '${j['id']}',
         kind: '${j['kind']}',
@@ -218,6 +236,8 @@ class DiaryEntry {
         caseRef: DiaryCaseRef.fromJson(j['case']),
         remindBeforeMin: [for (final m in (j['remindBeforeMin'] as List? ?? const [])) (m as num).toInt()],
         limitationCalcId: j['limitationCalcId'] as String?,
+        leadId: j['leadId'] as String?,
+        noteId: j['noteId'] as String?,
       );
 }
 

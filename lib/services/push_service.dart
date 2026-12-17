@@ -13,6 +13,7 @@ import '../data/api/notification_service.dart';
 import '../features/notifications/deep_link.dart';
 import '../state/nav.dart';
 import '../state/session.dart';
+import 'sos_runtime.dart';
 
 /// Pushes that arrive while the app is in the background or closed are shown
 /// by the OS; nothing to do here until the user taps.
@@ -36,6 +37,23 @@ class PushService {
     importance: Importance.high,
   );
 
+  /// SOS pushes are `critical` and come on this channel (guide M11 §0):
+  /// importance max, alarm sound, vibration. They ignore the user's
+  /// notification settings.
+  static const sosChannel = AndroidNotificationChannel(
+    'sos_alarm',
+    'SOS alerts',
+    description: 'Someone near you needs help. Rings like an alarm.',
+    importance: Importance.max,
+    playSound: true,
+    sound: UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+    enableVibration: true,
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+  );
+
+  final _local = FlutterLocalNotificationsPlugin();
+  bool _localReady = false;
+
   bool _ready = false;
   bool get ready => _ready;
 
@@ -53,10 +71,16 @@ class PushService {
   /// the bell list and socket still work.
   Future<void> init() async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+    // Channels first, on their own: the SOS alarm must work even when
+    // Firebase isn't configured (socket alerts).
+    try {
+      await _createChannels();
+    } catch (e) {
+      debugPrint('Notification channels failed: $e');
+    }
     try {
       await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
-      await _createChannel();
       // iOS: we show our own in-app banner in the foreground, so the system
       // one stays off (one banner per notification).
       await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: false, badge: true, sound: false);
@@ -75,16 +99,62 @@ class PushService {
     }
   }
 
-  Future<void> _createChannel() async {
-    if (!Platform.isAndroid) return;
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
+  Future<void> _createChannels() async {
+    await _local.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),
+      // A tap on our own local alert (in-app SOS alarm).
+      onDidReceiveNotificationResponse: (r) {
+        final link = r.payload;
+        if (link != null && link.isNotEmpty) openDeepLink(link);
+      },
     );
-    await plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(defaultChannel);
+    _localReady = true;
+    if (!Platform.isAndroid) return;
+    final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.createNotificationChannel(defaultChannel);
+    await android?.createNotificationChannel(sosChannel);
+  }
+
+  /// Rings the alarm for an SOS alert while the app is open (the system
+  /// doesn't show pushes in the foreground). Fixed text: never names or
+  /// places. iOS: time-sensitive (critical alerts wait for Apple).
+  Future<void> ringSosAlarm({required String incidentId, String category = 'A', String? distance}) async {
+    if (!_localReady) return;
+    try {
+      await _local.show(
+        id: incidentId.hashCode & 0x7fffffff,
+        title: 'SOS nearby',
+        body: 'Category $category${distance == null ? '' : ' · $distance away'}',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            sosChannel.id,
+            sosChannel.name,
+            channelDescription: sosChannel.description,
+            importance: Importance.max,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.alarm,
+            fullScreenIntent: true,
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+            timeoutAfter: 60000,
+          ),
+          iOS: const DarwinNotificationDetails(presentAlert: true, presentSound: true, interruptionLevel: InterruptionLevel.timeSensitive),
+        ),
+        payload: 'advo360://sos/$incidentId/incoming',
+      );
+    } catch (e) {
+      debugPrint('SOS alarm failed: $e');
+    }
+  }
+
+  /// Stop the ringing (alert seen, accepted, declined or closed).
+  Future<void> stopSosAlarm(String incidentId) async {
+    if (!_localReady) return;
+    try {
+      await _local.cancel(id: incidentId.hashCode & 0x7fffffff);
+    } catch (_) {}
   }
 
   bool get _signedIn => Session.instance.user != null && AuthService.instance.tokens.refreshToken != null;
@@ -177,7 +247,16 @@ class PushService {
   void forgetSentToken() => _lastSentToken = null;
 
   void _onForeground(RemoteMessage m) {
-    showBanner(id: m.data['notificationId'] as String?, title: m.notification?.title ?? 'Advo360', body: m.notification?.body, deepLink: m.data['deepLink'] as String?);
+    final data = m.data.map((k, v) => MapEntry(k, '$v'));
+    // SOS: an alert opens at once (with the alarm); a call opens the call
+    // screen. Both may also come over the socket: the runtime de-duplicates.
+    if (SosRuntime.instance.onPush(data)) {
+      final id = data['notificationId'];
+      if (id != null) _shown.add(id);
+      NotificationService.instance.refreshCount();
+      return;
+    }
+    showBanner(id: data['notificationId'], title: m.notification?.title ?? 'Advo360', body: m.notification?.body, deepLink: deepLinkForPush(data));
   }
 
   /// In-app banner for a new notification, at most once per id. Refreshes
@@ -248,7 +327,7 @@ class PushService {
     }
     final id = m.data['notificationId'] as String?;
     if (id != null) _shown.add(id);
-    openDeepLink(m.data['deepLink'] as String? ?? 'advo360://notifications');
+    openDeepLink(deepLinkForPush(m.data.map((k, v) => MapEntry(k, '$v'))));
     NotificationService.instance.markReadQuietly(id);
     NotificationService.instance.refreshCount();
   }

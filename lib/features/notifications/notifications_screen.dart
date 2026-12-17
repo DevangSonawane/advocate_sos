@@ -50,7 +50,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       pager.replaceWhere((x) => x.id == n.id, (x) => tab == 1 ? null : x.markedRead());
       NotificationService.instance.markReadQuietly(n.id);
     }
-    openDeepLink(n.deepLink, context: context);
+    openDeepLink(deepLinkForPush({'type': n.type, for (final e in n.data.entries) e.key: '${e.value}', 'deepLink': ?n.deepLink}), context: context);
   }
 
   Future<void> _markAll() async {

@@ -70,6 +70,24 @@ class ApiClient {
     }
   }
 
+  /// `POST /v1/sos` must never fail because the access token lapsed (SOS
+  /// guide §0): it goes out at once, with no refresh first, carrying the
+  /// access token if we have one **and** `X-Refresh-Token`, which the server
+  /// checks instead (without rotating it). A dropped connection is retried
+  /// with the same `Idempotency-Key`, so one press is one SOS.
+  Future<Map<String, dynamic>?> raiseSos(String path, {required Object body, required String key}) async {
+    for (var i = 0;; i++) {
+      final headers = {'Idempotency-Key': key, if (tokens.refreshToken != null) 'X-Refresh-Token': tokens.refreshToken!};
+      try {
+        return (await _rawRes('POST', path, body: body, auth: true, headers: headers)).body;
+      } on ApiException catch (e) {
+        final again = e.isNetwork || e.code == 'IDEMPOTENCY_IN_PROGRESS';
+        if (!again || i >= 4) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: e.code == 'IDEMPOTENCY_IN_PROGRESS' ? 800 : 500 * (i + 1)));
+      }
+    }
+  }
+
   Future<Map<String, dynamic>?> get(String path, {Map<String, String?>? query, bool auth = true}) => _send('GET', _withQuery(path, query), auth: auth);
   Future<Map<String, dynamic>?> post(String path, {Object? body, bool auth = false, Map<String, String>? headers}) => _send('POST', path, body: body, auth: auth, headers: headers);
   Future<Map<String, dynamic>?> put(String path, {Object? body, bool auth = true}) => _send('PUT', path, body: body, auth: auth);

@@ -1,142 +1,114 @@
-import 'package:intl/intl.dart';
-
 import '../../core/ui.dart';
-import '../../data/mock.dart';
-import '../../data/models.dart';
+import '../../data/api/sos_service.dart';
+import 'sos_widgets.dart';
 
-/// Auto-generated incident report.
-class IncidentReportScreen extends StatelessWidget {
-  const IncidentReportScreen({super.key, required this.incident});
-  final Incident incident;
+/// After an SOS: `GET /v1/sos/{id}/report` (guide §11.b step 5). Every
+/// time is shown in IST.
+class IncidentReportScreen extends StatefulWidget {
+  const IncidentReportScreen({super.key, required this.incidentId});
+  final String incidentId;
+  @override
+  State<IncidentReportScreen> createState() => _IncidentReportScreenState();
+}
+
+class _IncidentReportScreenState extends State<IncidentReportScreen> {
+  SosReport? r;
+  Object? error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => error = null);
+    try {
+      final x = await SosService.instance.report(widget.incidentId);
+      if (mounted) setState(() => r = x);
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  String _t(DateTime? t) => t == null ? '–' : '${Fmt.time(t)}, ${Fmt.date(Fmt.ymd(Fmt.toIst(t)))}';
+
+  String _gap(DateTime? a, DateTime? b) {
+    if (a == null || b == null) return '–';
+    final s = b.difference(a).inSeconds;
+    return s < 60 ? '$s s' : '${s ~/ 60} min ${s % 60} s';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final i = incident;
-    final t = i.date;
-    String at(int m) => DateFormat('h:mm a').format(t.add(Duration(minutes: m)));
-    final timeline = [
-      (at(0), 'SOS raised', 'Category ${i.category} · countdown completed'),
-      (at(0), 'Alerted 8 advocates within 2 km', '5 trusted contacts notified by push and SMS'),
-      (at(1), 'Adv. Rohan Deshpande accepted', '0.8 km away'),
-      (at(2), 'Expanded to 5 km band', '4 more advocates alerted'),
-      (at(7), 'Adv. Rohan Deshpande reached', 'Confirmed on location'),
-      (at(10), 'Bar Association informed', 'Secretary acknowledged'),
-      (at(42), 'Marked safe by you', 'Live location sharing stopped'),
-    ];
-
+    final x = r;
     return Scaffold(
-      appBar: TopBar(title: i.id, actions: [CircleIconButton(LucideIcons.share, onTap: () => showToast(context, 'Report PDF ready to share'))]),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
-        children: [
-          PageHeading(
-            'Incident report',
-            eyebrow: DateFormat('EEEE, d MMMM y').format(t),
-          ),
-          const SizedBox(height: Space.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Row(children: [
-              _Stat(value: i.duration, label: 'Duration'),
-              _Stat(value: '${i.responders}', label: 'Responders'),
-              const _Stat(value: '7 min', label: 'First arrival'),
-            ]),
-          ),
-          const SectionHeader('Summary'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
-              child: Column(children: [
-                KeyValue('Category', i.category == 'A' ? 'A · Immediate (30 min)' : 'B · Can wait (1 h+)'),
-                KeyValue('Location', i.place),
-                const KeyValue('Coordinates', '18.5308° N, 73.8475° E', mono: true),
-                KeyValue('Outcome', i.outcome, valueColor: AppColors.green),
-              ]),
-            ),
-          ),
-          const SectionHeader('Timeline'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              child: Column(children: [
-                for (var k = 0; k < timeline.length; k++)
-                  IntrinsicHeight(
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 64, child: Text(timeline[k].$1, style: AppText.caption.copyWith(color: AppColors.ink2))),
-                      Column(children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          margin: const EdgeInsets.only(top: 3),
-                          decoration: BoxDecoration(color: k == 0 ? AppColors.oxblood : (k == timeline.length - 1 ? AppColors.green : AppColors.ink3), shape: BoxShape.circle),
-                        ),
-                        if (k < timeline.length - 1) Expanded(child: Container(width: 1, color: AppColors.line, margin: const EdgeInsets.symmetric(vertical: 3))),
-                      ]),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(timeline[k].$2, style: AppText.label),
-                            const SizedBox(height: 2),
-                            Text(timeline[k].$3, style: AppText.caption),
-                          ]),
-                        ),
-                      ),
-                    ]),
+      appBar: const TopBar(title: 'SOS report', actions: [Padding(padding: EdgeInsets.only(right: Space.gutter), child: Call112Button(compact: true))]),
+      body: x == null
+          ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+                PageHeading(
+                  x.code,
+                  eyebrow: sosCategoryLabel(x.category).toUpperCase(),
+                  subtitle: x.status == 'resolved' ? sosResolutionLabel(x.resolution) : sosStatusLabel(x.status),
+                  trailing: CategoryPill(x.category),
+                ),
+                const SizedBox(height: Space.md),
+                GroupedList(children: [
+                  KeyValue('Raised', _t(x.raisedAt)),
+                  KeyValue('Sent', _t(x.activatedAt)),
+                  KeyValue('First accept', x.firstAcceptAt == null ? '–' : '${Fmt.time(x.firstAcceptAt!)} · after ${_gap(x.activatedAt, x.firstAcceptAt)}'),
+                  KeyValue('First reached', x.firstReachAt == null ? '–' : '${Fmt.time(x.firstReachAt!)} · after ${_gap(x.activatedAt, x.firstReachAt)}'),
+                  KeyValue('Ended', _t(x.endedAt)),
+                  if (x.maxBand != null) KeyValue('Search reached', '${x.maxBand} km'),
+                ]),
+                if (x.location != null) ...[
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: AppButton('Open location in maps', tone: ButtonTone.secondary, icon: LucideIcons.mapPin, onTap: () => navigateTo(context, x.location!)),
                   ),
-              ]),
-            ),
-          ),
-          const SectionHeader('Responders'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              padding: EdgeInsets.zero,
-              child: Column(children: [
-                for (var k = 0; k < Mock.responders.length; k++) ...[
-                  if (k > 0) const Hairline(indent: 64),
-                  ListRow(
-                    leading: Avatar(Mock.responders[k].name, size: 36, verified: true),
-                    title: Mock.responders[k].name,
-                    subtitle: Mock.responders[k].court,
-                    trailing: Text('${Mock.responders[k].distanceKm} km', style: AppText.caption),
+                ],
+                if (x.responders.isNotEmpty) ...[
+                  const SectionHeader('Responders'),
+                  GroupedList(children: [
+                    for (final p in x.responders)
+                      ListRow(
+                        leading: Avatar(p.name, size: 36, verified: true),
+                        title: p.name,
+                        subtitle: [
+                          responderStatusLabel(p.status),
+                          if (p.acceptedAt != null) 'accepted ${Fmt.time(p.acceptedAt!)}',
+                          if (p.reachedAt != null) 'reached ${Fmt.time(p.reachedAt!)}${p.reachConfirmed ? ' (confirmed)' : ''}',
+                        ].join(' · '),
+                      ),
+                  ]),
+                ],
+                if (x.calls.isNotEmpty) ...[
+                  const SectionHeader('Call requests'),
+                  GroupedList(children: [
+                    for (final c in x.calls)
+                      ListRow(
+                        leading: const Icon(LucideIcons.phone, size: 18, color: AppColors.ink2),
+                        title: '${c.status[0].toUpperCase()}${c.status.substring(1)}',
+                        subtitle: [if (c.startedAt != null) Fmt.time(c.startedAt!), if (c.durationSec != null) '${c.durationSec} s'].join(' · '),
+                      ),
+                  ]),
+                ],
+                if (x.timeline.isNotEmpty) ...[
+                  const SectionHeader('Timeline'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: TimelineList(rows: [
+                      for (final t in x.timeline)
+                        (Fmt.time(t.at), t.text, null, t.kind.contains('reach') || t.kind.contains('resolve') ? AppColors.green : (t.kind.contains('raise') || t.kind.contains('activ') ? AppColors.oxblood : null)),
+                    ]),
                   ),
                 ],
               ]),
             ),
-          ),
-          const SizedBox(height: Space.xl),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Column(children: [
-              AppButton('Download PDF report', icon: LucideIcons.download, tone: ButtonTone.secondary, onTap: () => showToast(context, 'Saved to Files')),
-              const SizedBox(height: Space.xs),
-              AppButton('Report as false alert', tone: ButtonTone.ghost, onTap: () => showToast(context, 'Sent to admins for review', icon: LucideIcons.flag)),
-            ]),
-          ),
-        ],
-      ),
     );
   }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-  final String value;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Container(
-          margin: const EdgeInsets.only(right: 8),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rMd, border: Border.all(color: AppColors.line)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: AppText.numeral(24)),
-            const SizedBox(height: 6),
-            Text(label, style: AppText.caption),
-          ]),
-        ),
-      );
 }

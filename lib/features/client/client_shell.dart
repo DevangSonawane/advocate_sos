@@ -16,7 +16,13 @@ import '../cases/cases_screen.dart' show relativeDay;
 import 'client_case_screen.dart';
 import '../chat/chat_screen.dart';
 import '../onboarding/auth_flow.dart';
-import '../profile/nearby_screen.dart';
+import '../nearby/blocked_users_screen.dart';
+import '../nearby/find_advocates_view.dart';
+import '../sos/contact_invites_screen.dart';
+import '../sos/sos_history_screen.dart';
+import '../sos/sos_screen.dart';
+import '../sos/sos_settings_screen.dart';
+import '../sos/trusted_contacts_screen.dart';
 
 class ClientShell extends StatefulWidget {
   const ClientShell({super.key, this.initial = 0});
@@ -43,14 +49,8 @@ class _ClientShellState extends State<ClientShell> {
       body: IndexedStack(index: index, children: [
         ClientHome(onNavigate: (i) => setState(() => index = i)),
         const FindAdvocatesView(),
+        const SosScreen(),
         const _ClientCases(),
-        const MessagesScreen(
-          showBack: false,
-          threads: [
-            ChatThread('Adv. Meera Kulkarni', 'Yes. It is listed as item 18 in Hall 12…', '9:04', unread: 1, subtitle: 'Your advocate'),
-            ChatThread('Adv. Vikram Patil', 'Request received. I can see you on Friday.', 'Mon', subtitle: 'Consultation request'),
-          ],
-        ),
         const _ClientAccount(),
       ]),
       bottomNavigationBar: AppTabBar(
@@ -59,14 +59,21 @@ class _ClientShellState extends State<ClientShell> {
         items: const [
           (LucideIcons.house, 'Home'),
           (LucideIcons.search, 'Find'),
+          (LucideIcons.siren, 'SOS'),
           (LucideIcons.briefcase, 'My cases'),
-          (LucideIcons.messageCircle, 'Messages'),
           (LucideIcons.circleUser, 'Account'),
         ],
+        sosIndex: 2,
       ),
     );
   }
 }
+
+/// Demo threads until Module 10 chat is wired to the API.
+const clientThreads = [
+  ChatThread('Adv. Meera Kulkarni', 'Yes. It is listed as item 18 in Hall 12…', '9:04', unread: 1, subtitle: 'Your advocate'),
+  ChatThread('Adv. Vikram Patil', 'Request received. I can see you on Friday.', 'Mon', subtitle: 'Consultation request'),
+];
 
 class ClientHome extends StatelessWidget {
   const ClientHome({super.key, required this.onNavigate});
@@ -92,6 +99,8 @@ class ClientHome extends StatelessWidget {
                   Text('Kunal Bhosale', style: AppText.title.copyWith(fontSize: 18)),
                 ]),
               ),
+              CircleIconButton(LucideIcons.messageCircle, size: 44, onTap: () => push(context, const MessagesScreen(threads: clientThreads))),
+              const SizedBox(width: 8),
               // Bell badge: unread count (hidden at 0); the demo keeps its dot.
               ListenableBuilder(
                 listenable: Session.instance,
@@ -166,7 +175,7 @@ class ClientHome extends StatelessWidget {
               ]),
             ),
           ),
-          SectionHeader('Shared with you', action: 'All', onAction: () => onNavigate(2)),
+          SectionHeader('Shared with you', action: 'All', onAction: () => onNavigate(3)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: AppCard(
@@ -202,52 +211,6 @@ class ClientHome extends StatelessWidget {
               ]),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class FindAdvocatesView extends StatefulWidget {
-  const FindAdvocatesView({super.key});
-  @override
-  State<FindAdvocatesView> createState() => _FindAdvocatesViewState();
-}
-
-class _FindAdvocatesViewState extends State<FindAdvocatesView> {
-  int area = 0;
-  static const areas = ['All', 'Criminal', 'Family', 'Property', 'Consumer', 'Labour'];
-
-  @override
-  Widget build(BuildContext context) {
-    final list = Mock.advocates.where((a) => area == 0 || a.practice.contains(areas[area]) || a.areas.contains(areas[area])).toList();
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: Space.dock),
-        children: [
-          PageHeading(
-            'Find an advocate',
-            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-            trailing: CircleIconButton(LucideIcons.map, onTap: () => push(context, const NearbyScreen(title: 'Near you'))),
-          ),
-          const SizedBox(height: Space.md),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: SearchField(hint: 'Name, court or type of case', trailing: Icon(LucideIcons.slidersHorizontal, size: 17, color: AppColors.ink2)),
-          ),
-          const SizedBox(height: Space.md),
-          ChipRow(labels: areas, selected: area, onSelect: (i) => setState(() => area = i)),
-          const SizedBox(height: Space.md),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-            child: Row(children: [
-              const Icon(LucideIcons.mapPin, size: 13, color: AppColors.ink3),
-              const SizedBox(width: 6),
-              Text('Shivajinagar, Pune · ${list.length} verified advocates', style: AppText.caption),
-            ]),
-          ),
-          for (final a in list) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: AdvocateTile(a: a)),
         ],
       ),
     );
@@ -321,12 +284,19 @@ class _ClientAccount extends StatelessWidget {
               ]),
             ),
           ),
+          const SectionHeader('Safety'),
+          GroupedList(inset: 52, children: [
+            ListRow(leading: const Icon(LucideIcons.heartHandshake, size: 20, color: AppColors.ink2), title: 'Trusted contacts', onTap: () => push(context, const TrustedContactsScreen())),
+            ListRow(leading: const Icon(LucideIcons.siren, size: 20, color: AppColors.ink2), title: 'SOS settings', onTap: () => push(context, const SosSettingsScreen())),
+            ListRow(leading: const Icon(LucideIcons.history, size: 20, color: AppColors.ink2), title: 'SOS history', onTap: () => push(context, const SosHistoryScreen())),
+            ListRow(leading: const Icon(LucideIcons.userCheck, size: 20, color: AppColors.ink2), title: 'Contact requests', onTap: () => push(context, const ContactInvitesScreen())),
+          ]),
           const SectionHeader('Appearance'),
           const AppearanceSetting(),
           const SectionHeader('Settings'),
           GroupedList(inset: 52, children: [
             ListRow(leading: const Icon(LucideIcons.bell, size: 20, color: AppColors.ink2), title: 'Notifications', onTap: () => push(context, const NotificationSettingsScreen())),
-            const ListRow(leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy'),
+            ListRow(leading: const Icon(LucideIcons.lock, size: 20, color: AppColors.ink2), title: 'Privacy & blocked users', onTap: () => push(context, const BlockedUsersScreen())),
             ListRow(leading: const Icon(LucideIcons.monitorSmartphone, size: 20, color: AppColors.ink2), title: 'Logged-in devices', onTap: () => push(context, const DevicesScreen())),
             const ListRow(leading: Icon(LucideIcons.circleHelp, size: 20, color: AppColors.ink2), title: 'Help'),
             ListRow(

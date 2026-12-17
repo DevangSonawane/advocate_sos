@@ -4,48 +4,139 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 
 import '../../core/ui.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/sos_service.dart';
+import '../../services/realtime_service.dart';
+import '../../services/sos_runtime.dart';
 import 'sos_active_screen.dart';
+import 'sos_widgets.dart';
 
-/// Full-screen countdown before an SOS is dispatched. Cancellable.
+/// Countdown before the SOS goes out (guide §11.b "Client: raise" 2–3).
+/// The timer is drawn from `countdownEndsAt`; when it runs out the server
+/// sends the SOS by itself, so we only refetch and move to the live screen.
 class SosCountdownScreen extends StatefulWidget {
-  const SosCountdownScreen({super.key, this.categoryA = true, this.seconds = 5, this.autoStart = true});
-  final bool categoryA;
-  final int seconds;
-  final bool autoStart;
+  const SosCountdownScreen({super.key, required this.incident, this.raised});
+  final SosIncident incident;
+
+  /// The raise result (who's in range), when we just raised it.
+  final SosRaised? raised;
   @override
   State<SosCountdownScreen> createState() => _SosCountdownScreenState();
 }
 
 class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Duration(seconds: widget.seconds),
-  );
+  late SosIncident inc = widget.incident;
+  late final DateTime ends = inc.countdownEndsAt ?? DateTime.now().add(const Duration(seconds: 5));
+  late final int total = math.max(1, ends.difference(inc.createdAt ?? DateTime.now()).inMilliseconds);
+  late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: total));
   Timer? _tick;
-  late int left = widget.seconds;
+  int left = 0;
+  bool busy = false;
+  bool moved = false;
+  StreamSubscription<SocketEvent>? _events;
+  SosLocationSharer? _sharer;
 
   @override
   void initState() {
     super.initState();
-    if (widget.autoStart) {
-      _c.forward();
-      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        HapticFeedback.heavyImpact();
-        setState(() => left--);
-        if (left <= 0) _send();
-      });
+    SosRuntime.instance.showing.add(inc.id);
+    final remaining = ends.difference(DateTime.now()).inMilliseconds;
+    _c.value = (1 - remaining / total).clamp(0, 1);
+    _c.forward();
+    left = (remaining / 1000).ceil().clamp(0, 99);
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
+    RealtimeService.instance.request('sos:join', {'incidentId': inc.id});
+    _events = RealtimeService.instance.events.where((e) => e.data['incidentId'] == inc.id).listen(_onEvent);
+    // Start sharing location now, so responders get a fresh point at once.
+    _sharer = SosLocationSharer(inc.id)..start();
+  }
+
+  void _onTick() {
+    if (!mounted) return;
+    final l = (ends.difference(DateTime.now()).inMilliseconds / 1000).ceil().clamp(0, 99);
+    if (l != left) {
+      HapticFeedback.heavyImpact();
+      setState(() => left = l);
+    }
+    if (l <= 0) {
+      _tick?.cancel();
+      _poll();
     }
   }
 
-  void _send() {
-    _tick?.cancel();
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SosActiveScreen(categoryA: widget.categoryA)));
+  void _onEvent(SocketEvent e) {
+    if (e.name == 'sos:status' && e.data['status'] != 'countdown') _poll();
+    if (e.name == 'sos:ended') _poll();
+  }
+
+  /// Timer ended: the server sends it. Fetch until it's no longer a countdown.
+  Future<void> _poll() async {
+    for (var i = 0; i < 6 && mounted && !moved; i++) {
+      try {
+        final now = await SosService.instance.incident(inc.id);
+        if (now.status != 'countdown') return _go(now);
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    // Still nothing: move on anyway, the live screen refetches.
+    if (mounted && !moved) _go(inc.copyWith(status: 'active'));
+  }
+
+  void _go(SosIncident now) {
+    if (moved || !mounted) return;
+    moved = true;
+    _sharer?.stop();
+    _sharer = null;
+    if (now.ended) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SosActiveScreen(incident: now)));
+  }
+
+  Future<void> _sendNow() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      _go(await SosService.instance.sendNow(inc.id));
+    } on ApiException catch (e) {
+      if (e.code == 'SOS_STATE_CONFLICT') return _poll();
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await SosService.instance.cancel(inc.id, reason: 'Pressed by mistake');
+      _tick?.cancel();
+      moved = true;
+      if (mounted) {
+        showToast(context, 'SOS cancelled. No one was alerted.');
+        Navigator.of(context).pop();
+      }
+    } on ApiException catch (e) {
+      // Too late: it was sent. Only "I'm safe" ends it now.
+      if (e.code == 'SOS_STATE_CONFLICT') {
+        if (mounted) showToast(context, e.message.isEmpty ? 'Your SOS was already sent. Use "I\'m safe" to end it.' : e.message, icon: LucideIcons.circleAlert);
+        return _poll();
+      }
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   @override
   void dispose() {
     _tick?.cancel();
+    _events?.cancel();
+    _sharer?.stop();
+    if (!moved) RealtimeService.instance.emit('sos:leave', {'incidentId': inc.id});
+    SosRuntime.instance.showing.remove(inc.id);
     _c.dispose();
     super.dispose();
   }
@@ -54,132 +145,125 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     const anchor = Offset(0.5, 0.33);
-    return Scaffold(
-      backgroundColor: AppColors.paper,
-      body: Stack(children: [
-        // Preview of exactly who is about to be alerted.
-        Positioned.fill(
-          child: LiveMap(
-            zoom: 78,
-            anchor: anchor,
-            rings: const [2],
-            showSelf: false,
-            pins: [for (final p in _nearby) LivePin(p, kind: LivePinKind.nearby)],
-          ),
-        ),
-        Positioned.fill(
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, _) => DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, anchor.dy * 2 - 1),
-                  radius: 0.75,
-                  colors: [AppColors.oxblood.withValues(alpha: 0.16 + 0.1 * _c.value), AppColors.oxblood.withValues(alpha: 0)],
+    final r = widget.raised;
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: AppColors.paper,
+        body: Stack(children: [
+          // No pins for other advocates: we never show their positions.
+          const Positioned.fill(child: LiveMap(zoom: 78, anchor: anchor, rings: [2, 5, 10], activeRing: 0, sweep: true)),
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, anchor.dy * 2 - 1),
+                    radius: 0.75,
+                    colors: [AppColors.oxblood.withValues(alpha: 0.16 + 0.1 * _c.value), AppColors.oxblood.withValues(alpha: 0)],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        Positioned(
-          top: pad.top + 8,
-          left: Space.gutter,
-          right: Space.gutter,
-          child: Row(children: [
-            Flexible(child: _TopPill(icon: LucideIcons.siren, text: widget.categoryA ? 'Category A · Immediate' : 'Category B · Can wait', red: true)),
-            const Spacer(),
-            const Flexible(child: _TopPill(icon: LucideIcons.navigation, text: 'Shivajinagar')),
-          ]),
-        ),
-        // Countdown sits exactly on your position.
-        LayoutBuilder(builder: (context, box) {
-          final c = Offset(box.maxWidth * anchor.dx, box.maxHeight * anchor.dy);
-          return Stack(children: [
-            Positioned(
-              left: c.dx - 110,
-              top: c.dy - 110,
-              child: SizedBox(
-                width: 220,
-                height: 220,
-                child: AnimatedBuilder(
-                  animation: _c,
-                  builder: (_, _) => CustomPaint(
-                    painter: _Ring(_c.value),
-                    child: Center(
-                      child: Container(
-                        width: 168,
-                        height: 168,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: [BoxShadow(color: Color(0x339B1C1C), blurRadius: 30, offset: Offset(0, 12))],
-                        ),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
-                            transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 1.3, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
-                            child: Text('${left.clamp(0, 99)}', key: ValueKey(left), style: AppText.serifNumeral(88, color: AppColors.oxblood, w: FontWeight.w400).copyWith(height: 1)),
+          Positioned(
+            top: pad.top + 8,
+            left: Space.gutter,
+            right: Space.gutter,
+            child: Row(children: [
+              Flexible(child: _TopPill(icon: LucideIcons.siren, text: inc.category == 'A' ? 'Category A · Danger' : 'Category B · Legal help', red: true)),
+              const Spacer(),
+              const Call112Button(compact: true),
+            ]),
+          ),
+          LayoutBuilder(builder: (context, box) {
+            final c = Offset(box.maxWidth * anchor.dx, box.maxHeight * anchor.dy);
+            return Stack(children: [
+              Positioned(
+                left: c.dx - 110,
+                top: c.dy - 110,
+                child: SizedBox(
+                  width: 220,
+                  height: 220,
+                  child: AnimatedBuilder(
+                    animation: _c,
+                    builder: (_, _) => CustomPaint(
+                      painter: _Ring(_c.value),
+                      child: Center(
+                        child: Container(
+                          width: 168,
+                          height: 168,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [BoxShadow(color: Color(0x339B1C1C), blurRadius: 30, offset: Offset(0, 12))],
                           ),
-                          const SizedBox(height: 4),
-                          Text('SECONDS', style: AppText.overline.copyWith(fontSize: 10, letterSpacing: 1.6)),
-                        ]),
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 250),
+                              transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 1.3, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+                              child: Text('$left', key: ValueKey(left), style: AppText.serifNumeral(88, color: AppColors.oxblood, w: FontWeight.w400).copyWith(height: 1)),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(left > 0 ? 'SECONDS' : 'SENDING', style: AppText.overline.copyWith(fontSize: 10, letterSpacing: 1.6)),
+                          ]),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ]);
-        }),
-        // Sheet
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
-            padding: EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, pad.bottom + Space.sm),
-            decoration: const BoxDecoration(
-              color: AppColors.paper,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-              boxShadow: [BoxShadow(color: Color(0x1A15181F), blurRadius: 24, offset: Offset(0, -6))],
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Sending your SOS', style: AppText.h1),
-              const SizedBox(height: 6),
-              Text('Advocates within 2 km are alerted first. We widen the search until someone accepts.', style: AppText.body),
-              const SizedBox(height: Space.lg),
-              AppCard(
-                padding: const EdgeInsets.all(14),
-                child: Row(children: [
-                  const _Stack(['Rohan Deshpande', 'Sana Shaikh', 'Vikram Patil']),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('38 advocates · 5 contacts', style: AppText.titleSm, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 2),
-                      Text('Bar office-bearers after 10 min', style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ]),
-                  ),
-                ]),
+            ]);
+          }),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, pad.bottom + Space.sm),
+              decoration: const BoxDecoration(
+                color: AppColors.paper,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+                boxShadow: [BoxShadow(color: Color(0x1A15181F), blurRadius: 24, offset: Offset(0, -6))],
               ),
-              const SizedBox(height: Space.lg),
-              Row(children: [
-                Expanded(flex: 3, child: AppButton('Cancel', tone: ButtonTone.dark, icon: LucideIcons.x, onTap: () => Navigator.of(context).pop())),
-                const SizedBox(width: Space.sm),
-                Expanded(flex: 2, child: AppButton('Send now', tone: ButtonTone.danger, onTap: _send)),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Sending your SOS', style: AppText.h1),
+                const SizedBox(height: 6),
+                Text('Verified advocates within 2 km are alerted first. We widen to 5 and 10 km until someone accepts.', style: AppText.body),
+                const SizedBox(height: Space.lg),
+                AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    const IconTile(LucideIcons.radar, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          r == null ? 'Alerting nearby advocates' : '${r.advocatesInRange} advocate${r.advocatesInRange == 1 ? '' : 's'} in range · ${r.contacts} contact${r.contacts == 1 ? '' : 's'}',
+                          style: AppText.titleSm,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(inc.code, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: Space.lg),
+                Row(children: [
+                  Expanded(flex: 3, child: AppButton('Cancel', tone: ButtonTone.dark, icon: LucideIcons.x, onTap: left > 0 && !busy ? _cancel : null)),
+                  const SizedBox(width: Space.sm),
+                  Expanded(flex: 2, child: AppButton('Send now', tone: ButtonTone.danger, onTap: left > 0 && !busy ? _sendNow : null)),
+                ]),
               ]),
-            ]),
+            ),
           ),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
-
-  static const _nearby = [
-    Offset(-0.7, -0.4), Offset(0.5, -0.9), Offset(1.3, 0.3), Offset(-1.4, 0.8), Offset(0.3, 1.2),
-    Offset(-0.2, -1.6), Offset(1.7, -1.2), Offset(-1.9, -0.9), Offset(0.9, 1.9), Offset(-0.9, 1.7),
-    Offset(2.1, 0.9), Offset(-2.3, 0.2), Offset(1.0, -0.2),
-  ];
 }
 
 class _TopPill extends StatelessWidget {
@@ -196,28 +280,6 @@ class _TopPill extends StatelessWidget {
           Icon(icon, size: 14, color: red ? Colors.white : AppColors.ink2),
           const SizedBox(width: 7),
           Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(color: red ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600))),
-        ]),
-      );
-}
-
-class _Stack extends StatelessWidget {
-  const _Stack(this.names);
-  final List<String> names;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 36 + 26.0 * (names.length - 1),
-        height: 40,
-        child: Stack(clipBehavior: Clip.none, children: [
-          for (var i = 0; i < names.length; i++)
-            Positioned(
-              left: 26.0 * i,
-              top: 2,
-              child: Container(
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
-                padding: const EdgeInsets.all(2.5),
-                child: Avatar(names[i], size: 32),
-              ),
-            ),
         ]),
       );
 }

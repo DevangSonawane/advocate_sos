@@ -1,87 +1,117 @@
-import 'package:intl/intl.dart';
-
 import '../../core/ui.dart';
-import '../../data/mock.dart';
+import '../../data/api/pager.dart';
+import '../../data/api/sos_service.dart';
+import '../../state/session.dart';
 import 'incident_report_screen.dart';
+import 'sos_incident_screen.dart';
+import 'sos_widgets.dart';
 
-class SosHistoryScreen extends StatelessWidget {
+/// `GET /v1/sos/history?role=raised|responded`, with stats. Tap → report
+/// (or the live screen if it's still open).
+class SosHistoryScreen extends StatefulWidget {
   const SosHistoryScreen({super.key});
+  @override
+  State<SosHistoryScreen> createState() => _SosHistoryScreenState();
+}
+
+class _SosHistoryScreenState extends State<SosHistoryScreen> {
+  late int tab = Session.instance.role == Role.advocate ? 1 : 0;
+  SosHistoryStats stats = const SosHistoryStats();
+  late final pager = Pager<SosHistoryItem>((c) async {
+    final (items, next, s) = await SosService.instance.history(role: tab == 0 ? 'raised' : 'responded', cursor: c);
+    if (mounted) setState(() => stats = s);
+    return (items, next);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    pager.load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    pager.dispose();
+    super.dispose();
+  }
+
+  void _open(SosHistoryItem h) {
+    final open = h.status == 'countdown' || h.status == 'active' || h.status == 'responding';
+    push(context, open ? SosIncidentScreen(incidentId: h.id) : IncidentReportScreen(incidentId: h.id), fullscreen: open);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TopBar(),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: Space.xxl),
-        children: [
-          const PageHeading('SOS history', subtitle: 'Alerts you raised, and alerts you responded to.'),
-          const SizedBox(height: Space.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Row(children: const [
-              _Count('3', 'Raised'),
-              SizedBox(width: 8),
-              _Count('9', 'Responded'),
-              SizedBox(width: 8),
-              _Count('11 min', 'Avg. arrival'),
+      appBar: const TopBar(title: 'SOS history'),
+      body: ListenableBuilder(
+        listenable: pager,
+        builder: (context, _) => RefreshIndicator(
+          onRefresh: () => pager.load(reset: true),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.metrics.extentAfter < 300) pager.more();
+              return false;
+            },
+            child: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
+                child: Segmented(items: const ['Raised', 'Responded'], index: tab, onChanged: (i) {
+                  setState(() => tab = i);
+                  pager.load(reset: true);
+                }),
+              ),
+              const SizedBox(height: Space.md),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: AppCard(
+                  child: Row(children: [
+                    _Stat('${stats.raised}', 'Raised'),
+                    _Stat('${stats.responded}', 'Responded'),
+                    _Stat(stats.avgArrivalMin == null ? '–' : '${stats.avgArrivalMin!.toStringAsFixed(stats.avgArrivalMin! < 10 ? 1 : 0)} min', 'Avg. arrival'),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: Space.md),
+              if (pager.items.isEmpty && pager.error != null)
+                ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
+              else if (pager.items.isEmpty && pager.loading)
+                const LoadingBlock()
+              else if (pager.items.isEmpty)
+                EmptyBlock(tab == 0 ? 'No SOS raised' : 'No SOS responded to', icon: LucideIcons.siren)
+              else
+                GroupedList(children: [
+                  for (final h in pager.items)
+                    ListRow(
+                      title: h.code,
+                      subtitle: [
+                        '${Fmt.time(h.createdAt)}, ${Fmt.date(Fmt.ymd(Fmt.toIst(h.createdAt)))}',
+                        h.status == 'resolved' ? sosResolutionLabel(h.resolution) : sosStatusLabel(h.status),
+                        if (h.myStatus != null) 'You: ${responderStatusLabel(h.myStatus!)}',
+                      ].join(' · '),
+                      trailing: CategoryPill(h.category),
+                      onTap: () => _open(h),
+                    ),
+                ]),
+              if (pager.loading && pager.items.isNotEmpty) const LoadingBlock(),
             ]),
           ),
-          const SectionHeader('Raised by you'),
-          for (final i in Mock.incidents)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-              child: AppCard(
-                onTap: i.falseAlert ? null : () => push(context, IncidentReportScreen(incident: i)),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Container(
-                    width: 44,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    decoration: BoxDecoration(color: AppColors.surfaceSunk, borderRadius: BorderRadius.circular(10)),
-                    child: Column(children: [
-                      Text(DateFormat('MMM').format(i.date).toUpperCase(), style: AppText.overline.copyWith(fontSize: 9.5)),
-                      Text(DateFormat('d').format(i.date), style: AppText.numeral(20)),
-                    ]),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(child: Text(i.place, style: AppText.titleSm)),
-                        Pill('Cat. ${i.category}', tone: i.category == 'A' ? Tone.red : Tone.amber),
-                      ]),
-                      const SizedBox(height: 4),
-                      Text('${i.id} · ${DateFormat('h:mm a').format(i.date)}', style: AppText.caption),
-                      const SizedBox(height: 10),
-                      Row(children: [
-                        Icon(i.falseAlert ? LucideIcons.circleX : LucideIcons.circleCheck, size: 14, color: i.falseAlert ? AppColors.ink3 : AppColors.green),
-                        const SizedBox(width: 6),
-                        Text(i.outcome, style: AppText.caption.copyWith(color: AppColors.ink2)),
-                        if (!i.falseAlert) Text('  ·  ${i.responders} responders · ${i.duration}', style: AppText.caption),
-                      ]),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Count extends StatelessWidget {
-  const _Count(this.v, this.l);
-  final String v;
-  final String l;
+class _Stat extends StatelessWidget {
+  const _Stat(this.value, this.label);
+  final String value;
+  final String label;
   @override
   Widget build(BuildContext context) => Expanded(
-        child: AppCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(v, style: AppText.numeral(24)),
-            const SizedBox(height: 6),
-            Text(l, style: AppText.caption),
-          ]),
-        ),
+        child: Column(children: [
+          Text(value, style: AppText.h3),
+          const SizedBox(height: 2),
+          Text(label, style: AppText.caption),
+        ]),
       );
 }

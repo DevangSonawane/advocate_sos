@@ -15,7 +15,7 @@ import '../diary/updates_screen.dart';
 import '../network/careers_screen.dart';
 import '../network/proxy_screen.dart';
 import '../premium/broadcast_screen.dart';
-import '../profile/nearby_screen.dart';
+import '../nearby/nearby_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
 import '../profile/account_widgets.dart';

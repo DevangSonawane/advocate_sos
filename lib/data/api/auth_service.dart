@@ -6,7 +6,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../services/push_service.dart';
+import '../../services/availability_tracker.dart';
 import '../../services/realtime_service.dart';
+import '../../services/sos_runtime.dart';
 import '../../state/session.dart';
 import 'api_client.dart';
 import 'api_config.dart';
@@ -170,6 +172,8 @@ class AuthService {
   void _dropLive() {
     RealtimeService.instance.reset();
     PushService.instance.forgetSentToken();
+    SosRuntime.instance.stop();
+    AvailabilityTracker.instance.signOut();
   }
 
   /// Logout clears the push token on the server (guide M9 §1.2).

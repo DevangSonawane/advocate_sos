@@ -5,6 +5,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>location</string>
 	</array>
 	<key>GIDClientID</key>
 	<string>88502904003-5sq92amccu9elmaej9a02t2mr6i7k076.apps.googleusercontent.com</string>
@@ -84,6 +85,19 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Advo360 uses your location to find advocates near you and to send help to where you are during an SOS.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>So SOS alerts can reach you while the app is closed, Advo360 keeps your approximate location fresh while you are Available.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Advo360 records voice notes for your private notebook.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>sms</string>
+		<string>whatsapp</string>
+		<string>comgooglemaps</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Advo360 uses the camera to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>

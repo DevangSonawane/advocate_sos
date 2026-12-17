@@ -9,6 +9,7 @@ import 'display_board_screen.dart';
 import 'leads_screen.dart';
 import 'library_screen.dart';
 import 'notes_screen.dart';
+import '../../state/session.dart';
 
 /// Diary (`GET /v1/diary?from&to`): month, week and day views. Only the
 /// visible range is fetched (a month grid is at most 42 days; never over 92).
@@ -42,7 +43,19 @@ class _DiaryScreenState extends State<DiaryScreen> {
   @override
   void initState() {
     super.initState();
+    Session.instance.addListener(_onSession);
     _load();
+  }
+
+  /// The Leads badge follows `counts.newLeads`.
+  void _onSession() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    Session.instance.removeListener(_onSession);
+    super.dispose();
   }
 
   /// First and last visible day for the current view.
@@ -178,7 +191,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
                 child: ToolGrid(tools: [
                   QuickTool(Glyph.addEntry, 'Add entry', _add),
-                  QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: mockLeads.where((l) => l.stage == LeadStage.fresh).length),
+                  QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: Session.instance.counts.newLeads),
                   QuickTool(Glyph.notes, 'My notes', () => _push(const NotesScreen())),
                   QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen())),
                   QuickTool(Glyph.board, 'Board', () => push(context, const DisplayBoardScreen())),

@@ -1,18 +1,25 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/ui.dart';
-import '../../data/mock.dart';
-import '../../state/session.dart';
-import 'incoming_sos_screen.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/sos_service.dart';
+import '../../services/location_service.dart';
+import 'incident_report_screen.dart';
 import 'sms_fallback_screen.dart';
 import 'sos_countdown_screen.dart';
 import 'sos_history_screen.dart';
+import 'sos_incident_screen.dart';
 import 'sos_settings_screen.dart';
+import 'sos_widgets.dart';
 import 'trusted_contacts_screen.dart';
 
+/// Client SOS tab (guide M11 §11.b "Client: raise"). Hold the button → a
+/// GPS point (last known is fine) → `POST /v1/sos` with a new
+/// `Idempotency-Key` and `X-Refresh-Token` → the countdown. Advocates never
+/// see this screen: they respond from the SOS tab of their shell.
 class SosScreen extends StatefulWidget {
   const SosScreen({super.key});
   @override
@@ -20,20 +27,130 @@ class SosScreen extends StatefulWidget {
 }
 
 class _SosScreenState extends State<SosScreen> {
-  bool get catA => Session.instance.sosCategoryA;
+  SosSettings? settings;
+  String? category;
+  List<TrustedContact>? contacts;
+  List<SosHistoryItem> recent = const [];
+  bool raising = false;
+  final note = TextEditingController();
+  bool showNote = false;
 
-  /// Advocates currently online near you, in km from your position.
-  static const nearby = [
-    Offset(-0.7, -0.4), Offset(0.5, -0.9), Offset(1.3, 0.3), Offset(-1.4, 0.8), Offset(0.3, 1.2),
-    Offset(-0.2, -1.6), Offset(1.7, -1.2), Offset(-1.9, -0.9), Offset(0.9, 1.9), Offset(-0.9, 1.7),
-    Offset(2.1, 0.9), Offset(-2.3, 0.2), Offset(0.1, 0.55), Offset(1.0, -0.2),
-  ];
+  String get cat => category ?? settings?.defaultCategory ?? 'A';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    // Warm up the GPS so the press doesn't wait.
+    LocationService.instance.lastKnown();
+  }
+
+  @override
+  void dispose() {
+    note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final s = SosService.instance;
+    s.emergencyNumbers();
+    try {
+      final r = await Future.wait([s.settings(), s.contacts(), s.history(limit: 3)]);
+      if (!mounted) return;
+      setState(() {
+        settings = r[0] as SosSettings;
+        contacts = r[1] as List<TrustedContact>;
+        recent = (r[2] as (List<SosHistoryItem>, String?, SosHistoryStats)).$1;
+      });
+    } catch (_) {
+      // The SOS button must work even if these fail.
+    }
+  }
+
+  Future<void> _raise() async {
+    if (raising) return;
+    setState(() => raising = true);
+    final key = const Uuid().v4();
+    try {
+      // Last known GPS is fine; don't wait for a perfect fix.
+      var p = await LocationService.instance.lastKnown();
+      p ??= await LocationService.instance.here(timeout: const Duration(seconds: 6));
+      if (p == null) {
+        if (mounted) await _noLocation();
+        return;
+      }
+      final raised = await SosService.instance.raise(location: p, category: cat, note: showNote ? note.text : null, countdownSec: settings?.countdownSec, key: key);
+      HapticFeedback.heavyImpact();
+      note.clear();
+      if (!mounted) return;
+      setState(() => showNote = false);
+      await push(context, SosCountdownScreen(incident: raised.incident, raised: raised), fullscreen: true);
+      _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      switch (e.code) {
+        case 'SOS_ALREADY_ACTIVE':
+          final id = '${(e.details?['incident'] as Map?)?['id'] ?? ''}';
+          if (id.isNotEmpty) await push(context, SosIncidentScreen(incidentId: id), fullscreen: true);
+        case 'SOS_LIMIT_REACHED' || 'SOS_COOLDOWN' || 'SOS_SUSPENDED':
+          await showSosBlocked(context, e);
+        case 'FORBIDDEN':
+          showToast(context, 'Only clients can raise an SOS. Advocates respond to alerts.', icon: LucideIcons.circleAlert);
+        default:
+          // Never leave the user stuck: offer 112 and SMS right away.
+          await _failed(e);
+      }
+    } finally {
+      if (mounted) setState(() => raising = false);
+    }
+  }
+
+  Future<void> _noLocation() => showAppSheet(
+        context,
+        title: 'We can\'t find your location',
+        subtitle: 'Turn on location so advocates near you can be alerted. In danger now? Call 112.',
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Call112Button(),
+            const SizedBox(height: Space.xs),
+            Builder(builder: (ctx) => AppButton('Open location settings', tone: ButtonTone.secondary, icon: LucideIcons.mapPin, onTap: () {
+                  Navigator.of(ctx).pop();
+                  LocationService.instance.openSettings();
+                })),
+          ]),
+        ),
+      );
+
+  Future<void> _failed(ApiException e) => showAppSheet(
+        context,
+        title: 'Your SOS didn\'t go out',
+        subtitle: e.isNetwork ? 'No connection. Call 112, or send an SMS to your contacts.' : apiErrorText(e),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Call112Button(),
+            const SizedBox(height: Space.xs),
+            Builder(builder: (ctx) => AppButton('Send by SMS', tone: ButtonTone.secondary, icon: LucideIcons.messageSquareText, onTap: () {
+                  Navigator.of(ctx).pop();
+                  push(context, const SmsFallbackScreen());
+                })),
+            const SizedBox(height: Space.xs),
+            Builder(builder: (ctx) => AppButton('Try again', tone: ButtonTone.ghost, onTap: () {
+                  Navigator.of(ctx).pop();
+                  _raise();
+                })),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    final confirmed = contacts?.where((c) => c.confirmed).length;
+    final blocked = settings != null && (settings!.suspended || settings!.coolingDown);
     return LayoutBuilder(builder: (context, box) {
-      final mapH = box.maxHeight * 0.45;
+      final mapH = box.maxHeight * 0.4;
       return Stack(children: [
         Positioned(
           top: 0,
@@ -41,13 +158,13 @@ class _SosScreenState extends State<SosScreen> {
           right: 0,
           height: mapH + 40,
           child: LiveMap(
-            zoom: 58,
+            zoom: 46,
             anchor: Offset(0.5, (pad.top + 34 + (mapH - pad.top - 34) * 0.5) / (mapH + 40)),
-            rings: const [2],
-            pins: [for (final p in nearby) LivePin(p, kind: LivePinKind.nearby)],
+            rings: const [2, 5, 10],
+            activeRing: 0,
+            sweep: true,
           ),
         ),
-        // Soft fade so the top controls read over the map.
         Positioned(
           top: 0,
           left: 0,
@@ -62,19 +179,15 @@ class _SosScreenState extends State<SosScreen> {
           left: Space.gutter,
           right: Space.gutter,
           child: Row(children: [
-            const Flexible(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: _LiveCount()))),
-            const SizedBox(width: 8),
+            const Call112Button(compact: true),
+            const Spacer(),
             CircleIconButton(LucideIcons.history, size: 42, onTap: () => push(context, const SosHistoryScreen())),
             const SizedBox(width: 8),
-            CircleIconButton(LucideIcons.settings2, size: 42, onTap: () => push(context, const SosSettingsScreen())),
+            CircleIconButton(LucideIcons.settings2, size: 42, onTap: () async {
+              await push(context, const SosSettingsScreen());
+              _load();
+            }),
           ]),
-        ),
-        // Incoming alert floats on the map, above the sheet.
-        Positioned(
-          top: mapH - 52 - 14,
-          left: Space.gutter,
-          right: Space.gutter,
-          child: _IncomingCapsule(onTap: () => push(context, const IncomingSosScreen(), fullscreen: true)),
         ),
         Positioned.fill(
           top: mapH,
@@ -84,75 +197,84 @@ class _SosScreenState extends State<SosScreen> {
               borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
               boxShadow: [BoxShadow(color: Color(0x1415181F), blurRadius: 24, offset: Offset(0, -6))],
             ),
-            child: ListView(
-              padding: const EdgeInsets.only(top: Space.lg, bottom: Space.dock),
-              children: [
-                Center(child: _HoldSosButton(onFire: () => push(context, SosCountdownScreen(categoryA: catA), fullscreen: true))),
-                const SizedBox(height: Space.md),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 56),
-                  child: Segmented(
-                    items: const ['Immediate', 'Can wait'],
-                    index: catA ? 0 : 1,
-                    onChanged: (i) => setState(() => Session.instance.sosCategoryA = i == 0),
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.only(top: Space.lg, bottom: Space.dock),
+                children: [
+                  if (blocked)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+                      child: NoteBox(
+                        settings!.suspended
+                            ? 'SOS is suspended for this account after confirmed false alerts. In an emergency, call 112.'
+                            : 'SOS is paused until ${Fmt.time(settings!.cooldownUntil!)} after a confirmed false alert. In an emergency, call 112.',
+                        icon: LucideIcons.circleAlert,
+                        tone: AppColors.oxblood,
+                        bg: AppColors.oxbloodSoft,
+                      ),
+                    ),
+                  Center(child: _HoldSosButton(busy: raising, onFire: _raise)),
+                  const SizedBox(height: Space.md),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 40),
+                    child: Segmented(items: const ['Danger to me', 'Legal help'], index: cat == 'A' ? 0 : 1, onChanged: (i) => setState(() => category = i == 0 ? 'A' : 'B')),
                   ),
-                ),
-                const SizedBox(height: 10),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    catA ? 'Category A · help within 30 minutes' : 'Category B · help within the hour',
-                    key: ValueKey(catA),
-                    textAlign: TextAlign.center,
-                    style: AppText.caption,
+                  const SizedBox(height: 10),
+                  Text(sosCategoryLabel(cat), textAlign: TextAlign.center, style: AppText.caption),
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: showNote
+                        ? AppField(label: 'What\'s happening? (optional)', controller: note, hint: 'Shown only to advocates who accept', maxLines: 2)
+                        : Center(child: TextLink('Add a note for responders', icon: LucideIcons.plus, onTap: () => setState(() => showNote = true))),
                   ),
-                ),
-                SectionHeader('Who gets alerted', action: 'Edit', onAction: () => push(context, const TrustedContactsScreen())),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: AppCard(
-                    padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
-                    child: const Row(children: [
-                      _Reach(icon: LucideIcons.radar, value: '2 → 10 km', label: 'Advocates,\nwidening', hot: true),
-                      _Reach(icon: LucideIcons.heartHandshake, value: '5', label: 'Trusted\ncontacts'),
-                      _Reach(icon: LucideIcons.landmark, value: 'Bar', label: 'Office-\nbearers'),
-                      _Reach(icon: LucideIcons.shieldAlert, value: '112', label: 'Police\nreferral'),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: Space.sm),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: AppCard(
-                    onTap: () => push(context, const SmsFallbackScreen()),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Row(children: [
-                      const Icon(LucideIcons.messageSquareText, size: 18, color: AppColors.ink2),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text('No data? Send by SMS', style: AppText.titleSm)),
-                      const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
-                    ]),
-                  ),
-                ),
-                SectionHeader('Recent', action: 'History', onAction: () => push(context, const SosHistoryScreen())),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: AppCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(children: [
-                      for (var i = 0; i < 2; i++) ...[
-                        if (i > 0) const Hairline(indent: Space.md),
-                        ListRow(
-                          title: Mock.incidents[i].place,
-                          subtitle: '${DateFormat('d MMM, h:mm a').format(Mock.incidents[i].date)} · ${Mock.incidents[i].responders} responded',
-                          trailing: Pill('Cat. ${Mock.incidents[i].category}', tone: Mock.incidents[i].category == 'A' ? Tone.red : Tone.amber),
-                          onTap: () => push(context, const SosHistoryScreen()),
+                  SectionHeader('Who gets alerted', action: 'Contacts', onAction: () async {
+                    await push(context, const TrustedContactsScreen());
+                    _load();
+                  }),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: AppCard(
+                      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
+                      child: Row(children: [
+                        const _Reach(icon: LucideIcons.radar, value: '2 → 10 km', label: 'Verified advocates,\nwidening', hot: true),
+                        _Reach(icon: LucideIcons.heartHandshake, value: confirmed == null ? '–' : '$confirmed', label: 'Confirmed\ncontacts'),
+                        ValueListenableBuilder<EmergencyNumbers>(
+                          valueListenable: SosService.instance.numbers,
+                          builder: (_, n, _) => _Reach(icon: LucideIcons.shieldAlert, value: n.police, label: 'Call police\nyourself', onTap: () => showEmergencyNumbers(context)),
                         ),
-                      ],
-                    ]),
+                      ]),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: AppCard(
+                      onTap: () => push(context, const SmsFallbackScreen()),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      child: Row(children: [
+                        const Icon(LucideIcons.messageSquareText, size: 18, color: AppColors.ink2),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text('No data? Send by SMS', style: AppText.titleSm)),
+                        const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+                      ]),
+                    ),
+                  ),
+                  if (recent.isNotEmpty) ...[
+                    SectionHeader('Recent', action: 'History', onAction: () => push(context, const SosHistoryScreen())),
+                    GroupedList(children: [
+                      for (final h in recent.take(2))
+                        ListRow(
+                          title: h.code,
+                          subtitle: '${Fmt.time(h.createdAt)}, ${Fmt.relative(Fmt.ymd(Fmt.toIst(h.createdAt)))} · ${h.status == 'resolved' ? sosResolutionLabel(h.resolution) : sosStatusLabel(h.status)}',
+                          trailing: CategoryPill(h.category),
+                          onTap: () => push(context, IncidentReportScreen(incidentId: h.id)),
+                        ),
+                    ]),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -161,23 +283,30 @@ class _SosScreenState extends State<SosScreen> {
   }
 }
 
-class _LiveCount extends StatelessWidget {
-  const _LiveCount();
+class _Reach extends StatelessWidget {
+  const _Reach({required this.icon, required this.value, required this.label, this.hot = false, this.onTap});
+  final IconData icon;
+  final String value;
+  final String label;
+  final bool hot;
+  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999), boxShadow: Shadows.soft),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const PulseDot(),
-          const SizedBox(width: 10),
-          Text.rich(
-            TextSpan(children: [
-              TextSpan(text: '38', style: AppText.titleSm),
-              TextSpan(text: '  advocates within 5 km', style: AppText.caption.copyWith(color: AppColors.ink2)),
-            ]),
-          ),
-        ]),
+  Widget build(BuildContext context) => Expanded(
+        child: Pressable(
+          onTap: onTap,
+          child: Column(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: hot ? AppColors.oxbloodSoft : AppColors.surfaceSunk, shape: BoxShape.circle),
+              child: Icon(icon, size: 19, color: hot ? AppColors.oxblood : AppColors.ink2),
+            ),
+            const SizedBox(height: 8),
+            Text(value, style: AppText.titleSm),
+            const SizedBox(height: 2),
+            Text(label, textAlign: TextAlign.center, style: AppText.caption.copyWith(fontSize: 11, height: 1.25)),
+          ]),
+        ),
       );
 }
 
@@ -215,71 +344,12 @@ class _PulseDotState extends State<PulseDot> with SingleTickerProviderStateMixin
       );
 }
 
-class _IncomingCapsule extends StatelessWidget {
-  const _IncomingCapsule({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        scale: 0.985,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.fromLTRB(7, 7, 14, 7),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999), boxShadow: Shadows.lifted),
-          child: Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(color: AppColors.oxblood, shape: BoxShape.circle),
-              child: const Icon(LucideIcons.siren, color: Colors.white, size: 17),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('Adv. Harshad Jadhav', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.ink)),
-                Text('Needs help · 1.2 km · 2 min ago', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption.copyWith(fontSize: 11)),
-              ]),
-            ),
-            Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.oxbloodSoft, borderRadius: BorderRadius.circular(999)),
-              child: Text('Respond', style: AppText.label.copyWith(color: AppColors.oxblood, fontSize: 12)),
-            ),
-          ]),
-        ),
-      );
-}
-
-class _Reach extends StatelessWidget {
-  const _Reach({required this.icon, required this.value, required this.label, this.hot = false});
-  final IconData icon;
-  final String value;
-  final String label;
-  final bool hot;
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Column(children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: hot ? AppColors.oxbloodSoft : AppColors.surfaceSunk, shape: BoxShape.circle),
-            child: Icon(icon, size: 19, color: hot ? AppColors.oxblood : AppColors.ink2),
-          ),
-          const SizedBox(height: 8),
-          Text(value, style: AppText.titleSm),
-          const SizedBox(height: 2),
-          Text(label, textAlign: TextAlign.center, style: AppText.caption.copyWith(fontSize: 11, height: 1.25)),
-        ]),
-      );
-}
-
 /// Press-and-hold SOS: a ring fills over [hold]; letting go early cancels.
 /// Holding is the confirmation, so a stray tap in a pocket never fires it.
 class _HoldSosButton extends StatefulWidget {
-  const _HoldSosButton({required this.onFire});
+  const _HoldSosButton({required this.onFire, this.busy = false});
   final VoidCallback onFire;
+  final bool busy;
   @override
   State<_HoldSosButton> createState() => _HoldSosButtonState();
 }
@@ -303,6 +373,7 @@ class _HoldSosButtonState extends State<_HoldSosButton> with TickerProviderState
   }
 
   void _down() {
+    if (widget.busy) return;
     HapticFeedback.lightImpact();
     _hold.forward();
   }
@@ -347,7 +418,7 @@ class _HoldSosButtonState extends State<_HoldSosButton> with TickerProviderState
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text('SOS', style: AppText.display.copyWith(color: Colors.white, fontSize: 46, letterSpacing: 2, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
-                    Text(h > 0 ? 'KEEP HOLDING' : 'HOLD 2 SEC', style: AppText.overline.copyWith(color: Colors.white.withValues(alpha: 0.75), letterSpacing: 1.5, fontSize: 10)),
+                    Text(widget.busy ? 'SENDING…' : (h > 0 ? 'KEEP HOLDING' : 'HOLD 2 SEC'), style: AppText.overline.copyWith(color: Colors.white.withValues(alpha: 0.75), letterSpacing: 1.5, fontSize: 10)),
                   ]),
                 ),
               ),

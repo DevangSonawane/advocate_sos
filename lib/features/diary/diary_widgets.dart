@@ -8,6 +8,8 @@ import '../../data/api/diary_service.dart';
 import '../cases/case_detail_screen.dart';
 import '../cases/case_picker.dart';
 import '../cases/saved_calculations_screen.dart';
+import 'lead_detail_screen.dart';
+import 'notes_screen.dart';
 
 Color diaryColor(String kind) => switch (kind) {
       'hearing' => AppColors.navy,
@@ -87,6 +89,10 @@ Future<void> openDiaryItem(BuildContext context, DiaryItem i) async {
       // never edited or deleted from the diary.
       if (i.limitationCalcId != null) {
         await push(context, CalculationDetailScreen(id: i.limitationCalcId!));
+      } else if (i.leadId != null) {
+        await push(context, LeadDetailScreen(leadId: i.leadId!));
+      } else if (i.noteId != null) {
+        await push(context, NoteEditorScreen(noteId: i.noteId!));
       } else {
         await push(context, DiaryEntryScreen(id: i.id));
       }
@@ -399,6 +405,16 @@ class _DiaryEntryScreenState extends State<DiaryEntryScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
                     child: AppButton('Open case', icon: LucideIcons.briefcase, tone: ButtonTone.secondary, onTap: () => push(context, CaseDetailScreen(caseId: x.caseRef!.id))),
+                  ),
+                if (x.leadId != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                    child: AppButton('Open lead', icon: LucideIcons.userPlus, tone: ButtonTone.secondary, onTap: () => push(context, LeadDetailScreen(leadId: x.leadId!))),
+                  ),
+                if (x.noteId != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                    child: AppButton('Open note', icon: LucideIcons.stickyNote, tone: ButtonTone.secondary, onTap: () => push(context, NoteEditorScreen(noteId: x.noteId!))),
                   ),
                 if (limitation)
                   Padding(

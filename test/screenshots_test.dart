@@ -57,7 +57,8 @@ import 'package:advocate_sos/features/profile/account_security.dart';
 import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/premium/premium_screen.dart';
-import 'package:advocate_sos/features/profile/nearby_screen.dart';
+import 'package:advocate_sos/features/nearby/nearby_screen.dart';
+import 'package:advocate_sos/data/api/sos_service.dart' show SosIncident;
 import 'package:advocate_sos/features/notifications/notifications_screen.dart';
 import 'package:advocate_sos/features/profile/profile_screen.dart';
 import 'package:advocate_sos/features/profile/digital_id_screen.dart';
@@ -231,13 +232,11 @@ void main() {
     '08_verified_id': (const VerifiedScreen(demo: DigitalIdData.demo), null),
     '09_home': (const AdvocateShell(), null),
     '10_sos': (const AdvocateShell(initial: 2), null),
-    '11_sos_countdown': (const SosCountdownScreen(autoStart: false), null),
-    '12_sos_active': (const SosActiveScreen(startAt: 0.9, autoplay: false), null),
-    '12b_sos_searching': (const SosActiveScreen(startAt: 0.22, autoplay: false), null),
-    '12c_sos_widening': (const SosActiveScreen(startAt: 0.47, autoplay: false), null),
-    '13_sos_incoming': (const IncomingSosScreen(), null),
-    '13b_sos_responding': (const IncomingSosScreen(initialStage: 2), null),
-    '14_incident_report': (IncidentReportScreen(incident: Mock.incidents.first), null),
+    '11_sos_countdown': (SosCountdownScreen(incident: _sos('countdown')), null),
+    '12_sos_active': (SosActiveScreen(incident: _sos('responding')), null),
+    '12b_sos_searching': (SosActiveScreen(incident: _sos('active')), null),
+    '13_sos_incoming': (const IncomingSosScreen(incidentId: 'sos-near'), null),
+    '14_incident_report': (const IncidentReportScreen(incidentId: 'sos-past'), null),
     '15_trusted_contacts': (const TrustedContactsScreen(), null),
     '16_sms_fallback': (const SmsFallbackScreen(), null),
     '17_sos_settings': (const SosSettingsScreen(), null),
@@ -276,9 +275,10 @@ void main() {
     '44_article': (ArticleScreen(u: Mock.updates.first), null),
     '45_client_home': (const ClientShell(), null),
     '46_client_find': (const ClientShell(initial: 1), null),
-    '47_client_advocate_profile': (AdvocateProfileScreen(a: Mock.advocates.first), null),
+    '47_client_advocate_profile': (const AdvocateProfileScreen(advocateId: 'adv-a1'), null),
     '48_client_case_status': (ClientCaseScreen(c: c, clientView: true), null),
-    '49_client_messages': (const ClientShell(initial: 3), null),
+    '49_client_messages': (const MessagesScreen(threads: clientThreads), null),
+    '49b_client_sos': (const ClientShell(initial: 2), null),
     '50_permissions': (
       const PermissionsScreen(),
       (t) async {
@@ -288,9 +288,9 @@ void main() {
     ),
     '51_client_requests': (const ClientRequestsScreen(), null),
     '52_leads': (const LeadsScreen(), null),
-    '53_lead_detail': (LeadDetailScreen(lead: mockLeads[4]), null),
+    '53_lead_detail': (const LeadDetailScreen(leadId: 'lead-4'), null),
     '54_notes': (const NotesScreen(), null),
-    '55_note_editor': (NoteEditorScreen(note: mockNotes[1]), null),
+    '55_note_editor': (const NoteEditorScreen(noteId: 'note-1'), null),
     '01i_welcome_role_picked': (
       const WelcomeScreen(),
       (t) async {
@@ -428,3 +428,26 @@ Verification _verification(int done, {String status = 'not_started'}) {
     ],
   });
 }
+
+
+/// A sample incident for the SOS screenshots.
+SosIncident _sos(String status) => SosIncident.fromJson({
+      'id': 'sos-shot',
+      'code': 'SOS-2026-000377',
+      'status': status,
+      'category': 'A',
+      'band': status == 'active' ? 5 : 2,
+      'myRole': 'requester',
+      'countdownEndsAt': DateTime.now().toUtc().add(const Duration(seconds: 5)).toIso8601String(),
+      'createdAt': DateTime.now().toUtc().subtract(const Duration(minutes: 4)).toIso8601String(),
+      'activatedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 4)).toIso8601String(),
+      'counts': {'notified': 6, 'seen': 3, 'accepted': status == 'responding' ? 1 : 0, 'reached': 0},
+      'responders': [
+        if (status == 'responding') {'id': 'adv-a1', 'name': 'Adv. Rohan Deshpande', 'status': 'on_the_way', 'distanceKm': 1.5, 'etaSec': 360, 'reachConfirmed': false},
+      ],
+      'chatThreadId': 'thread-1',
+      'lastLocation': {'lat': 18.5201, 'lng': 73.8602},
+      'addressText': 'Near FC Road bus stop, Shivajinagar',
+      'videoAvailable': false,
+      'emergencyNumbers': {'police': '112', 'women': '1091', 'ambulance': '108'},
+    });

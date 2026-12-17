@@ -3,7 +3,7 @@ import '../../services/live_updates.dart';
 import '../cases/cases_screen.dart';
 import '../diary/diary_screen.dart';
 import '../network/network_screen.dart';
-import '../sos/sos_screen.dart';
+import '../sos/responder_hub_screen.dart';
 import 'home_screen.dart';
 
 class AdvocateShell extends StatefulWidget {
@@ -35,7 +35,7 @@ class _AdvocateShellState extends State<AdvocateShell> {
         children: [
           HomeScreen(onNavigate: go),
           const DiaryScreen(),
-          const SosScreen(),
+          const ResponderHubScreen(),
           const CasesScreen(),
           const NetworkScreen(),
         ],

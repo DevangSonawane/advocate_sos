@@ -88,7 +88,7 @@ class ChipRow extends StatelessWidget {
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelect;
-  final List<int>? counts;
+  final List<int?>? counts;
 
   @override
   Widget build(BuildContext context) => SizedBox(

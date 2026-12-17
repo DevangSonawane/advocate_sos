@@ -8,6 +8,9 @@ import '../client/client_shell.dart';
 import '../network/careers_screen.dart' show ResumeScreen;
 import '../onboarding/auth_flow.dart';
 import '../premium/premium_screen.dart';
+import '../nearby/availability_card.dart';
+import '../nearby/blocked_users_screen.dart';
+import '../sos/contact_invites_screen.dart';
 import '../sos/sos_history_screen.dart';
 import '../sos/sos_settings_screen.dart';
 import '../sos/trusted_contacts_screen.dart';
@@ -263,8 +266,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   title: 'SOS history',
                   onTap: () => push(context, const SosHistoryScreen()),
                 ),
+                ListRow(
+                  leading: const Icon(LucideIcons.userCheck, size: 20, color: AppColors.ink2),
+                  title: 'Contact requests',
+                  onTap: () => push(context, const ContactInvitesScreen()),
+                ),
               ],
             ),
+            const SizedBox(height: Space.sm),
+            const AvailabilityCard(),
             const SectionHeader('Appearance'),
             const AppearanceSetting(),
             const SectionHeader('Account'),
@@ -282,9 +292,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   subtitle: 'Reminders, account alerts, lock screen',
                   onTap: () => push(context, const NotificationSettingsScreen()),
                 ),
-                const ListRow(
-                  leading: Icon(LucideIcons.lock, size: 20, color: AppColors.ink2),
+                ListRow(
+                  leading: const Icon(LucideIcons.lock, size: 20, color: AppColors.ink2),
                   title: 'Privacy & blocked members',
+                  onTap: () => push(context, const BlockedUsersScreen()),
                 ),
                 ListRow(
                   leading: const Icon(LucideIcons.monitorSmartphone, size: 20, color: AppColors.ink2),

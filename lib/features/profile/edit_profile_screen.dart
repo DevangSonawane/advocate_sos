@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../nearby/chamber_location_field.dart';
 import '../../core/media/pick_file.dart';
 import '../../core/ui.dart';
 import '../../data/api/advocate_service.dart';
@@ -243,6 +244,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       ),
       const SizedBox(height: Space.md),
       AppField(label: 'Chamber', controller: chamber, hint: 'e.g. Chamber 214, Bar Room, District Court', maxLines: 2, error: errors['chamberAddress']),
+      const SizedBox(height: Space.sm),
+      const ChamberLocationField(),
       const SizedBox(height: Space.lg),
       Text('Practice areas', style: AppText.label.copyWith(color: AppColors.ink2)),
       const SizedBox(height: 8),

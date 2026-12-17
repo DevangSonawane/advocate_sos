@@ -4,10 +4,36 @@ import '../../state/session.dart';
 import '../cases/case_detail_screen.dart';
 import '../cases/saved_calculations_screen.dart';
 import '../diary/diary_screen.dart';
+import '../diary/leads_screen.dart';
+import '../diary/notes_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../onboarding/enrolment_screen.dart';
 import '../profile/digital_id_screen.dart';
+import '../sos/contact_invites_screen.dart';
+import '../sos/incident_report_screen.dart';
+import '../sos/incoming_sos_screen.dart';
+import '../sos/sos_call_screen.dart';
+import '../sos/sos_incident_screen.dart';
 import 'notifications_screen.dart';
+
+/// The `advo360://…` link for a push: its `deepLink`, else one built from
+/// `data.type` + ids (guide M11 §11.f, M12 §12.f, M13 §13.f).
+String deepLinkForPush(Map<String, String> data) {
+  final link = data['deepLink'];
+  if (link != null && link.isNotEmpty) return link;
+  final sos = data['incidentId'];
+  return switch (data['type']) {
+    'sos.incoming' when sos != null => 'advo360://sos/$sos/incoming',
+    'sos.update' when sos != null => 'advo360://sos/$sos',
+    'sos.contact_alert' when sos != null => 'advo360://sos/$sos',
+    'sos.ended' when sos != null => 'advo360://sos/$sos/report',
+    'sos.call' when sos != null && data['callId'] != null => 'advo360://sos/$sos/calls/${data['callId']}',
+    'sos.contact_invite' => 'advo360://sos/contact-invites',
+    'lead.new' || 'lead.follow_up' when data['leadId'] != null => 'advo360://leads/${data['leadId']}',
+    'note.reminder' when data['noteId'] != null => 'advo360://notes/${data['noteId']}',
+    _ => 'advo360://notifications',
+  };
+}
 
 /// Opens an `advo360://…` route from a push, a socket event or a bell row
 /// (guide M9 §1.5). Unknown or missing links open the bell list; this never
@@ -53,6 +79,26 @@ Widget? pageForDeepLink(String? link) {
       return null;
     case 'notifications':
       return const NotificationsScreen();
+    // ---- SOS (M11) ----
+    case 'sos' when id == 'contact-invites':
+      return const ContactInvitesScreen();
+    case 'sos' when id != null && segs.length >= 3 && segs[2] == 'incoming':
+      return IncomingSosScreen(incidentId: id);
+    case 'sos' when id != null && segs.length >= 4 && segs[2] == 'calls':
+      return SosCallScreen(incidentId: id, callId: segs[3], incoming: true);
+    case 'sos' when id != null && segs.length >= 3 && segs[2] == 'report':
+      return IncidentReportScreen(incidentId: id);
+    case 'sos' when id != null:
+      return SosIncidentScreen(incidentId: id);
+    // ---- Leads (M12) and My notes (M13) ----
+    case 'leads' when id != null:
+      return LeadDetailScreen(leadId: id);
+    case 'leads':
+      return const LeadsScreen();
+    case 'notes' when id != null:
+      return NoteEditorScreen(noteId: id);
+    case 'notes':
+      return const NotesScreen();
   }
   return const NotificationsScreen();
 }

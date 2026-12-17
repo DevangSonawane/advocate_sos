@@ -11,6 +11,8 @@ import 'api_client.dart';
 import 'auth_service.dart';
 import 'token_store.dart';
 
+part 'demo_m11_m14.dart';
+
 /// The client every Module 5–8 service uses: the real API when someone is
 /// signed in, otherwise the in-memory [DemoBackend] (the signed-out demo
 /// build and screenshot tests), so screens have a single code path.
@@ -199,6 +201,7 @@ class DemoBackend {
         'updatedAt': _now(),
       });
     }
+    _seedM11();
   }
 
   /// The prototype's dates are phone-local wall clock: read them as IST.
@@ -297,6 +300,9 @@ class DemoBackend {
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
     if (p[1] == 'notifications') return _notificationsRoute(r, p, u);
+    // Modules 11–14 (SOS, Leads, My notes, Nearby).
+    final m11 = _m11Route(r, p, u);
+    if (m11 != null) return m11;
     if (mth == 'PUT') return _notFound();
 
     switch (p[1]) {
@@ -719,13 +725,20 @@ class DemoBackend {
   http.Response _filesRoute(http.Request r, List<String> p) {
     if (p.length == 3 && p[2] == 'uploads' && r.method == 'POST') {
       final b = _body(r);
-      const ok = {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+      final voice = b['purpose'] == 'note_voice';
+      final ok = voice
+          ? const {'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}
+          : const {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
       if (!ok.contains(b['mime'])) return _invalid([('mime', 'This file type isn\'t allowed.')]);
       final size = (b['sizeBytes'] as num?)?.toInt() ?? 0;
-      if (size > 25 << 20) return _invalid([('sizeBytes', 'The limit is 25 MB.')]);
+      if (size > (voice ? 15 : 25) << 20) return _invalid([('sizeBytes', voice ? 'The limit is 15 MB.' : 'The limit is 25 MB.')]);
+      if (voice) {
+        final d = (b['durationSec'] as num?)?.toInt();
+        if (d == null || d < 1 || d > 600) return _invalid([('durationSec', 'Recordings can be up to 10 minutes.')]);
+      }
       if (_used + size > quota) return _err(422, 'STORAGE_QUOTA_EXCEEDED', 'Storage full. Delete some documents.', details: {'bytesUsed': _used, 'quotaBytes': quota});
       final id = _id('file');
-      _files[id] = {'id': id, 'purpose': b['purpose'], 'mime': b['mime'], 'sizeBytes': size, 'uploadStatus': 'pending', 'got': false};
+      _files[id] = {'id': id, 'purpose': b['purpose'], 'mime': b['mime'], 'sizeBytes': size, 'uploadStatus': 'pending', 'got': false, 'durationSec': b['durationSec']};
       return _json(201, {
         'fileId': id,
         'uploadUrl': 'https://demo.advo360/v1/files/$id/content?token=demo',
