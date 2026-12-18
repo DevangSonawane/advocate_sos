@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import '../diary/police_admin_screen.dart';
 import '../../core/ui.dart';
+import '../../core/widgets/geo_map.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/realtime_service.dart';
@@ -195,7 +197,16 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
         backgroundColor: AppColors.paper,
         body: Stack(children: [
           Positioned.fill(
-            child: LiveMap(
+            child: GeoMap(
+              center: origin,
+              pins: [
+                if (origin != null) GeoPin('requester', origin, label: mine ? 'You' : 'SOS', title: mine ? 'You' : 'Their location', color: AppColors.oxblood),
+                for (final r in inc.responders)
+                  if (responderAt[r.id] != null)
+                    GeoPin(r.id, responderAt[r.id]!, label: _initials(r.name), title: r.status == 'reached' ? '${r.name} · reached' : (r.etaSec == null ? r.name : '${r.name} · ${etaLabel(r.etaSec)}'), color: AppColors.green),
+              ],
+              padding: EdgeInsets.only(top: pad.top + 56, bottom: MediaQuery.sizeOf(context).height * 0.52),
+              fallback: LiveMap(
               zoom: band >= 10 ? 22 : (band >= 5 ? 36 : 62),
               anchor: const Offset(0.5, 0.3),
               rings: const [2, 5, 10],
@@ -203,6 +214,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
               sweep: inc.counts.accepted == 0,
               pins: pins,
               selfLabel: mine ? 'You' : 'Them',
+              ),
             ),
           ),
           Positioned(
@@ -271,7 +283,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
                       child: Row(children: [
                         Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: inc.code, threadId: inc.counts.accepted > 0 ? inc.chatThreadId : null))),
                         const SizedBox(width: Space.sm),
-                        Expanded(child: AppButton('Numbers', tone: ButtonTone.secondary, icon: LucideIcons.shieldAlert, onTap: () => showEmergencyNumbers(context))),
+                        Expanded(child: AppButton('Police', tone: ButtonTone.secondary, icon: LucideIcons.shield, onTap: () => push(context, const PoliceAdminScreen()))),
                       ]),
                     ),
                   ],

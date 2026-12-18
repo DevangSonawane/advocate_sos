@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../diary/police_admin_screen.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
@@ -55,7 +56,6 @@ class _SosScreenState extends State<SosScreen> {
 
   Future<void> _load() async {
     final s = SosService.instance;
-    s.emergencyNumbers();
     try {
       final r = await Future.wait([s.settings(), s.contacts(), s.history(limit: 3)]);
       if (!mounted) return;
@@ -263,10 +263,7 @@ class _SosScreenState extends State<SosScreen> {
                       child: Row(children: [
                         const _Reach(icon: LucideIcons.radar, value: '2 → 10 km', label: 'Verified advocates,\nwidening', hot: true),
                         _Reach(icon: LucideIcons.heartHandshake, value: confirmed == null ? '–' : '$confirmed', label: 'Confirmed\ncontacts'),
-                        ValueListenableBuilder<EmergencyNumbers>(
-                          valueListenable: SosService.instance.numbers,
-                          builder: (_, n, _) => _Reach(icon: LucideIcons.shieldAlert, value: n.police, label: 'Call police\nyourself', onTap: () => showEmergencyNumbers(context)),
-                        ),
+                        _Reach(icon: LucideIcons.shield, value: 'Police', label: 'Stations\nnear you', onTap: () => push(context, const PoliceAdminScreen())),
                       ]),
                     ),
                   ),

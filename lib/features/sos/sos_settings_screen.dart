@@ -1,3 +1,4 @@
+import '../diary/police_admin_screen.dart';
 import '../../core/ui.dart';
 import '../../data/api/sos_service.dart';
 import '../../state/session.dart';
@@ -34,7 +35,6 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
 
   Future<void> _load() async {
     setState(() => error = null);
-    SosService.instance.emergencyNumbers();
     if (!client) return;
     try {
       final r = await SosService.instance.settings();
@@ -71,7 +71,7 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
             if (client) ..._clientSections(context) else ..._advocateSections(context),
             const SectionHeader('Everyone'),
             GroupedList(children: [
-              ListRow(title: 'Emergency numbers', subtitle: 'Police, women\'s helpline, ambulance', leading: const Icon(LucideIcons.shieldAlert, size: 18, color: AppColors.oxblood), onTap: () => showEmergencyNumbers(context)),
+              ListRow(title: 'Police stations', subtitle: 'Near you, with phone and directions', leading: const Icon(LucideIcons.shield, size: 18, color: AppColors.ink2), onTap: () => push(context, const PoliceAdminScreen())),
               ListRow(title: 'Contact requests', subtitle: 'People who asked you to be their trusted contact', leading: const Icon(LucideIcons.heartHandshake, size: 18, color: AppColors.ink2), onTap: () => push(context, const ContactInvitesScreen())),
               ListRow(title: 'SOS history', leading: const Icon(LucideIcons.history, size: 18, color: AppColors.ink2), onTap: () => push(context, const SosHistoryScreen())),
             ]),

@@ -1,7 +1,7 @@
 import 'package:advocate_sos/data/api/bar_service.dart';
-import 'package:advocate_sos/data/api/client_lead_service.dart';
 import 'package:advocate_sos/data/api/police_service.dart';
 import 'package:advocate_sos/data/api/roster_service.dart';
+import 'package:advocate_sos/data/api/sos_service.dart' show GeoPoint;
 import 'package:advocate_sos/features/advocate/home_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
 import 'package:advocate_sos/features/diary/bar_association_screen.dart';
@@ -13,37 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('ClientLeadService & credit wallet', () {
-    test('supports creating, hiding, accepting with 10 credits, and dismissing leads', () {
-      final svc = ClientLeadService.instance;
-      final startCredits = svc.credits;
-      final created = svc.createFromClient(
-        clientName: 'Test Client',
-        matterType: 'Property',
-        title: 'Boundary dispute notice',
-        description: 'Need help responding to a boundary notice.',
-        area: 'Kothrud, Pune',
-        mode: 'In person',
-      );
-      expect(svc.open.any((l) => l.id == created.id), isTrue);
-
-      // Hide -> moves to hidden, still acceptable
-      svc.hide(created.id);
-      expect(svc.open.any((l) => l.id == created.id), isFalse);
-      expect(svc.hidden.any((l) => l.id == created.id), isTrue);
-
-      // Accept hidden lead -> deducts 10 credits & unlocks
-      final accepted = svc.accept(created.id);
-      expect(accepted, isTrue);
-      expect(svc.credits, startCredits - 10);
-      expect(svc.accepted.any((l) => l.id == created.id && l.unlocked), isTrue);
-
-      // Dismiss -> removes from open/hidden/accepted
-      svc.dismiss(created.id);
-      expect(svc.all.any((l) => l.id == created.id), isFalse);
-    });
-  });
-
   group('API-backed mock services', () {
     test('RosterService returns court roaster entries', () async {
       final r = await RosterService.instance.fetch();
@@ -51,15 +20,16 @@ void main() {
     });
 
     test('PoliceService returns nearby police stations sorted by distance', () async {
-      final list = await PoliceService.instance.nearby();
+      final list = await PoliceService.instance.nearby(const GeoPoint(18.52, 73.85));
       expect(list, isNotEmpty);
       expect(list.first.distanceKm, isNotNull);
     });
 
-    test('BarService returns courts with advocates details', () async {
-      final bars = await BarService.instance.list();
-      expect(bars, isNotEmpty);
-      expect(bars.every((b) => b.advocates.isNotEmpty), isTrue);
+    test('BarService returns my court first, with its advocates', () async {
+      final (courts, _) = await BarService.instance.courts();
+      expect(courts.first.isMine, isTrue);
+      final (advocates, _) = await BarService.instance.advocates(courts.first.court.id);
+      expect(advocates, hasLength(courts.first.advocateCount));
     });
   });
 
@@ -110,11 +80,11 @@ void main() {
 
       await tester.pumpWidget(const MaterialApp(home: BarAssociationScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('Bar Association'), findsOneWidget);
+      expect(find.text('Bar association'), findsOneWidget);
 
       await tester.pumpWidget(const MaterialApp(home: PoliceAdminScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('Police Administrations'), findsOneWidget);
+      expect(find.text('Police stations'), findsOneWidget);
 
       await tester.pumpWidget(const MaterialApp(home: BroadcastScreen()));
       await tester.pumpAndSettle();

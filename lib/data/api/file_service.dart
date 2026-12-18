@@ -69,6 +69,13 @@ const uploadRules = <String, UploadRule>{
   'verification': UploadRule({'image/jpeg', 'image/png', 'image/heic', 'application/pdf'}, 10 * _mb, 'JPEG, PNG, HEIC or PDF'),
   // Case documents and the vault (M6 guide §2.10).
   'document': UploadRule({..._images, 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 25 * _mb, 'JPEG, PNG, WebP, HEIC, PDF or DOCX'),
+  // Chat attachments and voice messages (16b).
+  'chat': UploadRule({..._images, 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 25 * _mb, 'JPEG, PNG, WebP, HEIC, PDF or DOCX'),
+  'chat_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
+  // Group photo (16c): no HEIC.
+  'chat_group_photo': UploadRule({'image/jpeg', 'image/png', 'image/webp'}, 5 * _mb, 'JPEG, PNG or WebP'),
+  // Careers résumé (19b).
+  'resume': UploadRule({'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 10 * _mb, 'PDF or DOCX'),
   // My notes voice recording (M13 §13.d): AAC/m4a or mp3, ≤ 15 MB, ≤ 10 min.
   'note_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
 };
@@ -95,7 +102,7 @@ class FileService {
 
   /// Uploads [f] and returns the completed file. [onProgress] gets 0…1 while
   /// the bytes are sent.
-  /// [durationSec] is required for audio (`note_voice`, max 600 s).
+  /// [durationSec] is required for audio (`note_voice`, `chat_voice`, max 600 s).
   Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress, int? durationSec}) async {
     final problem = check(f, purpose);
     if (problem != null) throw ApiException('VALIDATION_FAILED', problem, fields: {'file': problem});

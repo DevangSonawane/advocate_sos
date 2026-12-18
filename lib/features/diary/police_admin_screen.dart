@@ -1,13 +1,15 @@
-import 'dart:async';
-
 import '../../core/ui.dart';
+import '../../core/widgets/geo_map.dart';
+import '../../data/api/nearby_service.dart' show kmLabel;
 import '../../data/api/police_service.dart';
 import '../../data/api/sos_service.dart' show GeoPoint;
 import '../../services/location_service.dart';
+import '../../services/places_service.dart';
 import '../sos/sos_widgets.dart';
 
-/// Police Administrations section in Digital Diary: locates the nearest police
-/// stations with direct call, SHO/control room numbers, and map directions.
+/// Police stations near me, from Google Places. Searched only when this
+/// screen opens (5 km, then 15 km) and kept for 10 minutes. A phone number is
+/// looked up only when the user taps Call.
 class PoliceAdminScreen extends StatefulWidget {
   const PoliceAdminScreen({super.key});
   @override
@@ -15,213 +17,154 @@ class PoliceAdminScreen extends StatefulWidget {
 }
 
 class _PoliceAdminScreenState extends State<PoliceAdminScreen> {
-  final q = TextEditingController();
-  Timer? _debounce;
-  GeoPoint? _here;
-  bool _locating = false;
-  late Future<List<PoliceStation>> _future = _fetch();
+  List<PoliceStation>? items;
+  GeoPoint? me;
+  Object? error;
+  bool noLocation = false;
 
   @override
   void initState() {
     super.initState();
-    _locateAndFetch();
+    _load();
   }
 
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    q.dispose();
-    super.dispose();
-  }
-
-  Future<List<PoliceStation>> _fetch() => PoliceService.instance.nearby(location: _here, query: q.text);
-
-  Future<void> _locateAndFetch() async {
-    setState(() => _locating = true);
-    final p = await LocationService.instance.lastKnown() ?? await LocationService.instance.here(ask: false);
-    if (!mounted) return;
+  Future<void> _load({bool fresh = false}) async {
     setState(() {
-      _here = p;
-      _locating = false;
-      _future = _fetch();
+      error = null;
+      noLocation = false;
     });
+    try {
+      final at = await LocationService.instance.here(ask: true) ?? await LocationService.instance.lastKnown();
+      if (!mounted) return;
+      if (at == null) return setState(() => noLocation = true);
+      final r = await PoliceService.instance.nearby(at, fresh: fresh);
+      if (mounted) {
+        setState(() {
+          items = r;
+          me = at;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
   }
 
-  Future<void> _reload() async {
-    setState(() => _future = _fetch());
-    await _future.catchError((_) => const <PoliceStation>[]);
-  }
+  /// A marker was tapped: that station's card in a sheet.
+  void _show(PoliceStation s) => showAppSheet(
+        context,
+        title: 'Police station',
+        child: Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md), child: PoliceCard(s: s)),
+      );
 
-  void _onSearch(String _) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), _reload);
-  }
+  Widget _pad(Widget w) => Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0), child: w);
 
   @override
   Widget build(BuildContext context) {
+    final list = items;
+    final map = PlacesService.instance.configured && me != null && list != null && list.isNotEmpty && !noLocation;
     return Scaffold(
       appBar: const TopBar(),
-      body: FutureBuilder<List<PoliceStation>>(
-        future: _future,
-        builder: (context, snap) {
-          final stations = snap.data;
-          final nearest = stations != null && stations.isNotEmpty ? stations.first : null;
-          return RefreshIndicator(
-            onRefresh: _locateAndFetch,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.only(bottom: pageBottom(context)),
-              children: [
-                PageHeading(
-                  'Police Administrations',
-                  subtitle: 'Connect directly to the nearest police station, duty officer or emergency helpline.',
-                  trailing: CircleIconButton(LucideIcons.locateFixed, onTap: _locateAndFetch),
-                ),
-                const SizedBox(height: Space.md),
-                // Emergency direct dial strip
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: Row(children: [
-                    Expanded(
-                      child: AppButton('Call 112', compact: true, tone: ButtonTone.danger, icon: LucideIcons.phoneCall, onTap: () => dial(context, '112')),
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: AppButton('Women 1091', compact: true, tone: ButtonTone.secondary, icon: LucideIcons.shieldAlert, onTap: () => dial(context, '1091')),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: Space.md),
-                if (nearest != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                    child: _NearestStationBanner(station: nearest, locating: _locating),
-                  ),
-                  const SizedBox(height: Space.md),
-                ],
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                  child: SearchField(hint: 'Search station, division or area', controller: q, onChanged: _onSearch),
-                ),
-                const SectionHeader('Nearby police stations'),
-                if (snap.connectionState != ConnectionState.done && stations == null)
-                  const LoadingBlock()
-                else if (stations == null || stations.isEmpty)
-                  const EmptyBlock('No matching police stations', icon: LucideIcons.shield)
-                else
-                  for (final s in stations)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-                      child: _StationCard(s: s),
-                    ),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // Above the list, not in it, so dragging the map doesn't scroll.
+        if (map)
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.3,
+            child: GeoMap(
+              center: me,
+              pins: [
+                GeoPin('me', me!, label: 'You', title: 'You', color: AppColors.oxblood),
+                for (final s in list) GeoPin(s.id, GeoPoint(s.lat, s.lng), label: 'P', title: s.name, onTap: () => _show(s)),
               ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _NearestStationBanner extends StatelessWidget {
-  const _NearestStationBanner({required this.station, required this.locating});
-  final PoliceStation station;
-  final bool locating;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.navy,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.22), blurRadius: 20, offset: const Offset(0, 10))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(LucideIcons.navigation, size: 12, color: Color(0xFFE6CD98)),
-              const SizedBox(width: 6),
-              Text(
-                locating ? 'Locating…' : 'Nearest · ${station.distanceKm?.toStringAsFixed(1) ?? '0.5'} km away',
-                style: AppText.caption.copyWith(color: const Color(0xFFE6CD98), fontWeight: FontWeight.w600),
-              ),
-            ]),
-          ),
-          const Spacer(),
-          const Pill('24x7', tone: Tone.green),
-        ]),
-        const SizedBox(height: 12),
-        Text(station.name, style: AppText.h3.copyWith(color: Colors.white)),
-        const SizedBox(height: 4),
-        Text(station.address, style: AppText.caption.copyWith(color: Colors.white70)),
-        const SizedBox(height: 6),
-        Text('SHO: ${station.shoName}', style: AppText.caption.copyWith(color: Colors.white70)),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(
-            child: AppButton(
-              'Call station',
-              compact: true,
-              tone: ButtonTone.danger,
-              icon: LucideIcons.phone,
-              onTap: () => dial(context, station.phone),
+              fallback: const SizedBox.shrink(),
             ),
           ),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: AppButton(
-              'Directions',
-              compact: true,
-              tone: ButtonTone.secondary,
-              icon: LucideIcons.mapPin,
-              onTap: () => navigateTo(context, GeoPoint(station.lat, station.lng)),
-            ),
-          ),
-        ]),
+        Expanded(child: RefreshIndicator(
+        onRefresh: () => _load(fresh: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: pageBottom(context)),
+          children: [
+            const PageHeading('Police stations'),
+            const SizedBox(height: Space.md),
+            if (noLocation) ...[
+              const EmptyBlock('Turn on location', icon: LucideIcons.mapPinOff, detail: 'We need it to find police stations near you.'),
+              _pad(AppButton('Allow location', onTap: () async {
+                await LocationService.instance.openSettings();
+                if (mounted) _load();
+              })),
+              _pad(const Call112Button()),
+            ] else if (error != null && list == null) ...[
+              ErrorBlock(error: error!, onRetry: _load),
+              _pad(const Call112Button()),
+            ] else if (list == null)
+              const LoadingBlock()
+            else if (list.isEmpty) ...[
+              const EmptyBlock('No police station found nearby. Call 112.', icon: LucideIcons.shield),
+              _pad(const Call112Button()),
+            ] else
+              for (final s in list) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: PoliceCard(s: s)),
+          ],
+        ),
+      )),
       ]),
     );
   }
 }
 
-class _StationCard extends StatelessWidget {
-  const _StationCard({required this.s});
+class PoliceCard extends StatefulWidget {
+  const PoliceCard({super.key, required this.s});
   final PoliceStation s;
+  @override
+  State<PoliceCard> createState() => _PoliceCardState();
+}
+
+class _PoliceCardState extends State<PoliceCard> {
+  PoliceStation get s => widget.s;
+  bool finding = false;
+
+  /// Google has no number for this station.
+  bool noPhone = false;
+
+  Future<void> _call() async {
+    setState(() => finding = true);
+    try {
+      final n = await PoliceService.instance.phone(s);
+      if (!mounted) return;
+      if (n == null) {
+        setState(() => noPhone = true);
+        showToast(context, 'Google has no number for this station. Call 112.', icon: LucideIcons.phoneOff);
+      } else {
+        await dial(context, n);
+      }
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => finding = false);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const IconTile(LucideIcons.shield, bg: AppColors.navySoft, fg: AppColors.navy),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.name, style: AppText.titleSm),
-              const SizedBox(height: 2),
-              Text(s.division, style: AppText.caption),
-            ]),
-          ),
-          if (s.distanceKm != null) Pill('${s.distanceKm!.toStringAsFixed(1)} km', tone: Tone.navy),
+  Widget build(BuildContext context) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const IconTile(LucideIcons.shield, bg: AppColors.navySoft, fg: AppColors.navy),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.name, style: AppText.titleSm),
+                const SizedBox(height: 2),
+                Text(s.address, style: AppText.caption),
+              ]),
+            ),
+            if (s.distanceKm != null) ...[const SizedBox(width: 8), Pill(kmLabel(s.distanceKm!))],
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            if (!noPhone) ...[Expanded(child: AppButton(finding ? 'Finding…' : 'Call', compact: true, icon: LucideIcons.phone, onTap: finding ? null : _call)), const SizedBox(width: Space.sm)],
+            Expanded(
+              child: AppButton('Navigate', compact: true, tone: ButtonTone.secondary, icon: LucideIcons.navigation, onTap: () => navigateTo(context, GeoPoint(s.lat, s.lng))),
+            ),
+          ]),
         ]),
-        const SizedBox(height: 10),
-        Text(s.address, style: AppText.bodySm),
-        const SizedBox(height: 4),
-        Text('Jurisdiction: ${s.jurisdiction}', style: AppText.caption),
-        const SizedBox(height: 4),
-        Text('Officer in charge: ${s.shoName} · ${s.phone}', style: AppText.caption.copyWith(color: AppColors.ink2)),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: AppButton('Call ${s.phone}', compact: true, icon: LucideIcons.phone, onTap: () => dial(context, s.phone)),
-          ),
-          const SizedBox(width: Space.sm),
-          CircleIconButton(LucideIcons.navigation, onTap: () => navigateTo(context, GeoPoint(s.lat, s.lng))),
-        ]),
-      ]),
-    );
-  }
+      );
 }

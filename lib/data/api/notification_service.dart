@@ -95,7 +95,7 @@ class NotificationPrefs {
       NotificationPrefs(showDetailsOnLockScreen: j?['showDetailsOnLockScreen'] == true, items: [for (final i in (j?['items'] as List? ?? const [])) NotificationPref.fromJson(_map(i))]);
 }
 
-/// Types the backend sends today (guide M9 §2 "Live now"). Others are listed
+/// Types the backend sends today (M9 guide §2 and the Module 15–20 changelog). Others are listed
 /// by the prefs API ahead of their modules and hidden until they ship.
 const liveNotificationTypes = {
   'hearing.reminder',
@@ -108,6 +108,45 @@ const liveNotificationTypes = {
   'advocate.reinstated',
   'account.restored',
   'system.test',
+  // SOS, leads, notes (11–13)
+  'sos.incoming',
+  'sos.update',
+  'sos.contact_alert',
+  'sos.ended',
+  'sos.call',
+  'sos.contact_invite',
+  'lead.new',
+  'lead.follow_up',
+  'note.reminder',
+  // Consultations and client cases (15a–15c)
+  'consultation.new',
+  'consultation.accepted',
+  'consultation.declined',
+  'consultation.proposed',
+  'consultation.confirmed',
+  'consultation.expired',
+  'consultation.cancelled',
+  'consultation.completed',
+  'consultation.no_show',
+  'consultation.reminder',
+  'consultation.reschedule_proposed',
+  'consultation.reschedule_rejected',
+  'consultation.rescheduled',
+  'case.shared',
+  // Credits and open requests (15d)
+  'credits.added',
+  'credits.refunded',
+  'open_request.nearby',
+  'open_request.accepted',
+  'open_request.expired',
+  // Chat (16), careers (19), legal updates (20a, off until turned on)
+  'chat.message',
+  'job.approved',
+  'job.rejected',
+  'job.removed',
+  'job.application_received',
+  'job.application_updated',
+  'updates.new',
 };
 
 /// Module 9: the bell list, unread count, mark read and settings. Keeps the

@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/mock.dart';
 import '../../data/models.dart';
+import '../../state/session.dart';
 import '../chat/chat_screen.dart';
 import 'careers_screen.dart';
 import 'compose_post_screen.dart';
@@ -24,7 +25,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
           'Network',
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
           trailing: Row(children: [
-            CircleIconButton(LucideIcons.messageCircle, badge: true, onTap: () => push(context, const MessagesScreen())),
+            ListenableBuilder(listenable: Session.instance, builder: (_, _) => CircleIconButton(LucideIcons.messageCircle, badge: Session.instance.counts.unreadChat > 0, onTap: () => push(context, const MessagesScreen()))),
             const SizedBox(width: 8),
             Pressable(
               onTap: () => push(context, const ComposePostScreen(), fullscreen: true),

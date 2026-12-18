@@ -40,7 +40,6 @@ class SosRuntime {
   /// The signed-in home is on screen.
   void start() {
     _sub ??= RealtimeService.instance.events.listen(_onEvent);
-    SosService.instance.loadCache().then((_) => SosService.instance.emergencyNumbers());
     restore();
   }
 
@@ -112,10 +111,10 @@ class SosRuntime {
     }
   }
 
-  /// Full-screen alert with the alarm (once per incident).
+  /// Full-screen alert (once per incident), with a normal notification.
   void alert(String incidentId, {String category = 'A', double? distanceKm}) {
     if (showing.contains(incidentId)) return;
-    PushService.instance.ringSosAlarm(incidentId: incidentId, category: category, distance: distanceKm == null ? null : '${distanceKm.toStringAsFixed(distanceKm == distanceKm.roundToDouble() ? 0 : 1)} km');
+    PushService.instance.showSosAlert(incidentId: incidentId, category: category, distance: distanceKm == null ? null : '${distanceKm.toStringAsFixed(distanceKm == distanceKm.roundToDouble() ? 0 : 1)} km');
     _push(IncomingSosScreen(incidentId: incidentId), fullscreen: true);
   }
 

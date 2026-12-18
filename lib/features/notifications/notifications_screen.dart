@@ -138,6 +138,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 /// Icon and colours for an event type; unknown types get a plain bell.
 (IconData, Color, Color) notificationStyle(String type) {
   if (type.startsWith('sos.')) return (LucideIcons.siren, AppColors.oxblood, AppColors.oxbloodSoft);
+  switch (type.split('.').first) {
+    case 'consultation':
+      return (LucideIcons.calendarCheck, AppColors.navy, AppColors.navySoft);
+    case 'case':
+      return (LucideIcons.briefcase, AppColors.navy, AppColors.navySoft);
+    case 'chat':
+      return (LucideIcons.messageCircle, AppColors.navy, AppColors.navySoft);
+    case 'job':
+      return (LucideIcons.briefcaseBusiness, AppColors.brass, AppColors.brassSoft);
+    case 'credits':
+      return (LucideIcons.coins, AppColors.brass, AppColors.brassSoft);
+    case 'open_request':
+      return (LucideIcons.inbox, AppColors.navy, AppColors.navySoft);
+    case 'updates':
+      return (LucideIcons.newspaper, AppColors.brass, AppColors.brassSoft);
+  }
   return switch (type) {
     'hearing.reminder' => (LucideIcons.gavel, AppColors.navy, AppColors.navySoft),
     'diary.reminder' => (LucideIcons.calendarClock, AppColors.navy, AppColors.navySoft),

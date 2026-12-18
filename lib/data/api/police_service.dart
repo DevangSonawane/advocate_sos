@@ -1,180 +1,89 @@
 import 'dart:math' as math;
 
-import 'api_client.dart';
-import 'demo_backend.dart';
-import 'sos_service.dart' show GeoPoint;
+import '../../services/places_service.dart';
 import '../../state/session.dart';
+import 'sos_service.dart' show GeoPoint;
 
+/// A police station from Google Places. The backend sends none.
 class PoliceStation {
-  const PoliceStation({
-    required this.id,
-    required this.name,
-    required this.division,
-    required this.address,
-    required this.phone,
-    required this.controlRoomPhone,
-    required this.shoName,
-    required this.jurisdiction,
-    required this.lat,
-    required this.lng,
-    this.distanceKm,
-    this.open24x7 = true,
-  });
-
+  const PoliceStation({required this.id, required this.name, required this.address, required this.lat, required this.lng, this.distanceKm});
   final String id;
   final String name;
-  final String division;
   final String address;
-  final String phone;
-  final String controlRoomPhone;
-  final String shoName;
-  final String jurisdiction;
   final double lat;
   final double lng;
+
+  /// Worked out here, straight line from the user's GPS.
   final double? distanceKm;
-  final bool open24x7;
 
-  PoliceStation withDistance(double km) => PoliceStation(
-        id: id,
-        name: name,
-        division: division,
-        address: address,
-        phone: phone,
-        controlRoomPhone: controlRoomPhone,
-        shoName: shoName,
-        jurisdiction: jurisdiction,
-        lat: lat,
-        lng: lng,
-        distanceKm: km,
-        open24x7: open24x7,
-      );
-
-  factory PoliceStation.fromJson(Map<String, dynamic> j) => PoliceStation(
-        id: '${j['id'] ?? ''}',
-        name: '${j['name'] ?? ''}',
-        division: '${j['division'] ?? 'Police Division'}',
-        address: '${j['address'] ?? ''}',
-        phone: '${j['phone'] ?? '112'}',
-        controlRoomPhone: '${j['controlRoomPhone'] ?? '112'}',
-        shoName: '${j['shoName'] ?? 'Duty Officer'}',
-        jurisdiction: '${j['jurisdiction'] ?? ''}',
-        lat: (j['lat'] as num?)?.toDouble() ?? 18.5204,
-        lng: (j['lng'] as num?)?.toDouble() ?? 73.8567,
-        distanceKm: (j['distanceKm'] as num?)?.toDouble(),
-        open24x7: j['open24x7'] as bool? ?? true,
-      );
+  PoliceStation withDistance(double km) => PoliceStation(id: id, name: name, address: address, lat: lat, lng: lng, distanceKm: km);
 }
 
-/// Fetches nearest Police Administration stations (`GET /v1/police-stations/nearby`)
-/// with local distance calculation & mock fallback when offline or unimplemented.
+/// Police stations near me, straight from Google Places (changelog, "Nearest
+/// police station"). Searched only when the Police screen opens and kept for
+/// 10 minutes; a phone number is fetched only when the user taps Call.
 class PoliceService {
   PoliceService._();
   static final instance = PoliceService._();
 
-  ApiClient? apiOverride;
-  ApiClient get api => apiOverride ?? activeApi();
+  static const keepFor = Duration(minutes: 10);
 
-  Future<List<PoliceStation>> nearby({GeoPoint? location, String? query}) async {
-    try {
-      if (Session.instance.user != null || apiOverride != null) {
-        final j = await api.get('/v1/police-stations/nearby', query: {
-          if (location != null) 'lat': '${location.lat}',
-          if (location != null) 'lng': '${location.lng}',
-          if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
-        });
-        final items = j?['items'] as List? ?? const [];
-        if (items.isNotEmpty) {
-          return [for (final x in items) PoliceStation.fromJson((x as Map).cast<String, dynamic>())];
-        }
-      }
-    } catch (_) {
-      // Fall back to mock police stations below.
+  /// Search radius in metres: 5 km first, then 15 km when nothing is found.
+  static const radii = [5000, 15000];
+
+  /// Tests only: replaces the Google call.
+  Future<List<PoliceStation>> Function(GeoPoint at, int radiusM)? searchOverride;
+
+  List<PoliceStation>? _cached;
+  GeoPoint? _cachedAt;
+  DateTime? _cachedTime;
+
+  /// Nearest first; empty when there is none within 15 km. [fresh] skips the
+  /// cache. Moving more than 1 km away searches again.
+  Future<List<PoliceStation>> nearby(GeoPoint at, {bool fresh = false}) async {
+    final hit = _cached;
+    if (!fresh && hit != null && DateTime.now().difference(_cachedTime!) < keepFor && km(at, _cachedAt!) < 1) return _sorted(hit, at);
+    final search = searchOverride ?? (Session.instance.user == null && !PlacesService.instance.configured ? _demo : PlacesService.instance.policeNear);
+    var found = const <PoliceStation>[];
+    for (final r in radii) {
+      found = await search(at, r);
+      if (found.isNotEmpty) break;
     }
-
-    final origin = location ?? const GeoPoint(18.5308, 73.8475);
-    final q = query?.trim().toLowerCase() ?? '';
-    final list = [
-      for (final s in _mockStations)
-        if (q.isEmpty ||
-            s.name.toLowerCase().contains(q) ||
-            s.address.toLowerCase().contains(q) ||
-            s.division.toLowerCase().contains(q) ||
-            s.jurisdiction.toLowerCase().contains(q))
-          s.withDistance(_haversineKm(origin.lat, origin.lng, s.lat, s.lng)),
-    ]..sort((a, b) => (a.distanceKm ?? 999).compareTo(b.distanceKm ?? 999));
-    return list;
+    _cached = found;
+    _cachedAt = at;
+    _cachedTime = DateTime.now();
+    return _sorted(found, at);
   }
 
-  static double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
-    const r = 6371.0;
-    final dLat = (lat2 - lat1) * math.pi / 180;
-    final dLon = (lon2 - lon1) * math.pi / 180;
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(lat1 * math.pi / 180) * math.cos(lat2 * math.pi / 180) * math.sin(dLon / 2) * math.sin(dLon / 2);
-    final km = r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
-    return (km * 10).round() / 10;
+  /// Numbers already fetched, by place id. A null value = Google has none.
+  final _phones = <String, String?>{};
+
+  Future<String?> phone(PoliceStation s) async {
+    if (_phones.containsKey(s.id)) return _phones[s.id];
+    return _phones[s.id] = s.id.startsWith('demo-') ? _demoPhones[s.id] : await PlacesService.instance.phone(s.id);
   }
 
-  static const _mockStations = [
-    PoliceStation(
-      id: 'ps-shivajinagar',
-      name: 'Shivajinagar Police Station',
-      division: 'Zone 1 · Pune City Police',
-      address: 'Near District Court Gate 2, Shivajinagar, Pune 411005',
-      phone: '020-25536262',
-      controlRoomPhone: '112',
-      shoName: 'Sr. PI Chandrakant Jadhav',
-      jurisdiction: 'District Court, JMFC, Deccan & JM Road',
-      lat: 18.5314,
-      lng: 73.8446,
-    ),
-    PoliceStation(
-      id: 'ps-deccan',
-      name: 'Deccan Gymkhana Police Station',
-      division: 'Zone 1 · Pune City Police',
-      address: 'Bhandarkar Road, Deccan Gymkhana, Pune 411004',
-      phone: '020-25674411',
-      controlRoomPhone: '112',
-      shoName: 'Sr. PI Girish Dighavkar',
-      jurisdiction: 'Deccan, FC Road, Law College Road',
-      lat: 18.5196,
-      lng: 73.8412,
-    ),
-    PoliceStation(
-      id: 'ps-kothrud',
-      name: 'Kothrud Police Station',
-      division: 'Zone 3 · Pune City Police',
-      address: 'Paud Road, Near Karve Statue, Kothrud, Pune 411038',
-      phone: '020-25382111',
-      controlRoomPhone: '112',
-      shoName: 'Sr. PI Sandeep Deshmane',
-      jurisdiction: 'Kothrud, Karve Nagar, Warje border',
-      lat: 18.5074,
-      lng: 73.8077,
-    ),
-    PoliceStation(
-      id: 'ps-lashkar',
-      name: 'Lashkar (Camp) Police Station',
-      division: 'Zone 2 · Pune City Police',
-      address: 'MG Road, Camp, Pune 411001',
-      phone: '020-26345100',
-      controlRoomPhone: '112',
-      shoName: 'Sr. PI Ashok Kadam',
-      jurisdiction: 'Camp, Family Court, MG Road',
-      lat: 18.5162,
-      lng: 73.8794,
-    ),
-    PoliceStation(
-      id: 'ps-cyber',
-      name: 'Pune Cyber Crime Police Station',
-      division: 'Crime Branch · Pune Police Commissionerate',
-      address: 'Police Commissionerate Campus, Camp, Pune 411001',
-      phone: '020-29710097',
-      controlRoomPhone: '1930',
-      shoName: 'PI Meenal Patil',
-      jurisdiction: 'Online fraud, cyber & financial offences',
-      lat: 18.5228,
-      lng: 73.8762,
-    ),
-  ];
+  static const _demoPhones = {'demo-1': '020 0000 0001', 'demo-2': '020 0000 0002'};
+
+  void clearCache() {
+    _cached = null;
+    _phones.clear();
+  }
+
+  static List<PoliceStation> _sorted(List<PoliceStation> l, GeoPoint at) =>
+      [for (final s in l) s.withDistance(km(at, GeoPoint(s.lat, s.lng)))]..sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
+
+  /// Great-circle distance in km.
+  static double km(GeoPoint a, GeoPoint b) {
+    double rad(double d) => d * math.pi / 180;
+    final h = math.pow(math.sin(rad(b.lat - a.lat) / 2), 2) + math.cos(rad(a.lat)) * math.cos(rad(b.lat)) * math.pow(math.sin(rad(b.lng - a.lng) / 2), 2);
+    return 6371 * 2 * math.asin(math.min(1, math.sqrt(h)));
+  }
+
+  /// Sample stations for the signed-out demo without a Google key.
+  static Future<List<PoliceStation>> _demo(GeoPoint at, int radiusM) async => [
+        PoliceStation(id: 'demo-1', name: 'Shivajinagar Police Station', address: 'Shivajinagar, Pune, Maharashtra 411005', lat: at.lat + 0.006, lng: at.lng + 0.004),
+        PoliceStation(id: 'demo-2', name: 'Deccan Gymkhana Police Station', address: 'Deccan Gymkhana, Pune, Maharashtra 411004', lat: at.lat - 0.011, lng: at.lng - 0.009),
+        PoliceStation(id: 'demo-3', name: 'Kothrud Police Station', address: 'Kothrud, Pune, Maharashtra 411038', lat: at.lat - 0.018, lng: at.lng - 0.032),
+      ];
 }

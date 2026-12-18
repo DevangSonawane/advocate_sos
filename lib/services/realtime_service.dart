@@ -6,8 +6,10 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../data/api/api_config.dart';
 import '../data/api/api_error.dart';
 import '../data/api/auth_service.dart';
+import '../data/api/chat_service.dart';
 import '../data/api/me_service.dart';
 import '../data/api/notification_service.dart';
+import '../data/api/open_request_service.dart';
 import '../features/notifications/deep_link.dart';
 import '../state/session.dart';
 import 'push_service.dart';
@@ -28,6 +30,21 @@ const sosSocketEvents = [
   'sos:call:answered',
   'sos:call:declined',
   'sos:call:ended',
+];
+
+/// Events of Modules 15–19 (changelog 15a → 20b). Each says only what
+/// changed: open screens fetch the new state over REST.
+const appSocketEvents = [
+  'consultation:updated',
+  'chat:message',
+  'chat:updated',
+  'chat:read',
+  'chat:thread',
+  'chat:typing',
+  'chat:group',
+  'jobs:updated',
+  'application:updated',
+  'open_request:updated',
 ];
 
 /// The live connection while the app is in the foreground (guide M10 §5).
@@ -52,7 +69,7 @@ class RealtimeService {
 
   final _events = StreamController<SocketEvent>.broadcast();
 
-  /// Every SOS event, plus `connect` after each (re)connect: events sent
+  /// Every SOS and app event, plus `me:changed` and `connect` after each (re)connect: events sent
   /// while offline are not replayed, so open screens refetch on it.
   Stream<SocketEvent> get events => _events.stream;
 
@@ -132,15 +149,33 @@ class RealtimeService {
       ..onConnect((_) => _onConnect())
       ..onConnectError(_onConnectError)
       ..on('notification:new', (d) => _onNotification(d))
-      ..on('me:changed', (_) => MeService.instance.refreshQuietly())
+      ..on('me:changed', _onMeChanged)
       ..on('session:expired', (_) => _reconnectFresh())
       ..on('session:ended', (d) => _onSessionEnded(d));
-    for (final name in sosSocketEvents) {
+    for (final name in [...sosSocketEvents, ...appSocketEvents]) {
       s.on(name, (d) {
-        if (d is Map) _events.add((name: name, data: d.cast<String, dynamic>()));
+        if (d is Map) handle(name, d.cast<String, dynamic>());
       });
     }
     return s;
+  }
+
+  /// Passes an event on to the open screens. A chat message I'm not looking
+  /// at also moves the Chats badge.
+  @visibleForTesting
+  void handle(String name, Map<String, dynamic> data) {
+    if (name == 'chat:message' && data['kind'] != 'system' && data['senderId'] != ChatService.instance.myId && data['threadId'] != ChatService.instance.openThreadId) {
+      Session.instance.setUnreadChat(Session.instance.counts.unreadChat + 1);
+    }
+    if (!_events.isClosed) _events.add((name: name, data: data));
+  }
+
+  /// `{ fields: [...] }`: what changed on my account.
+  void _onMeChanged(dynamic d) {
+    MeService.instance.refreshQuietly();
+    final data = d is Map ? d.cast<String, dynamic>() : const <String, dynamic>{};
+    if ((data['fields'] as List? ?? const []).contains('credits')) CreditService.instance.refreshQuietly();
+    _events.add((name: 'me:changed', data: data));
   }
 
   void _onConnect() {
@@ -157,6 +192,7 @@ class RealtimeService {
   void _onNotification(dynamic d) {
     if (d is! Map) return;
     final n = AppNotification.fromSocket(d.cast<String, dynamic>());
+    if (n.type.startsWith('credits.')) CreditService.instance.refreshQuietly();
     PushService.instance.showBanner(id: n.id, title: n.title, body: n.body, deepLink: deepLinkForPush({'type': n.type, for (final e in n.data.entries) e.key: '${e.value}', 'deepLink': ?n.deepLink}));
   }
 

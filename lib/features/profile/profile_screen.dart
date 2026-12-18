@@ -4,7 +4,9 @@ import 'appearance_setting.dart';
 import '../../core/ui.dart';
 import '../../data/mock.dart';
 import '../../state/session.dart';
+import '../cases/credits_screen.dart';
 import '../client/client_shell.dart';
+import '../consultations/consultations_screen.dart';
 import '../network/careers_screen.dart' show ResumeScreen;
 import '../onboarding/auth_flow.dart';
 import '../premium/premium_screen.dart';
@@ -281,6 +283,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             GroupedList(
               inset: 52,
               children: [
+                ListRow(
+                  leading: const Icon(LucideIcons.calendarCheck, size: 20, color: AppColors.ink2),
+                  title: 'Consultations',
+                  onTap: () => push(context, const ConsultationsScreen()),
+                ),
+                ListRow(
+                  leading: const Icon(LucideIcons.coins, size: 20, color: AppColors.ink2),
+                  title: 'Credits',
+                  onTap: () => push(context, const CreditsScreen()),
+                ),
                 ListRow(
                   leading: const Icon(LucideIcons.fileUser, size: 20, color: AppColors.ink2),
                   title: 'Résumé & visibility',

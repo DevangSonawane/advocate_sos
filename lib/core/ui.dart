@@ -17,3 +17,5 @@ export 'widgets/slide_action.dart';
 export 'widgets/surfaces.dart';
 export 'format.dart';
 export 'widgets/api_ui.dart';
+export 'widgets/markdown.dart';
+export 'widgets/paged.dart';

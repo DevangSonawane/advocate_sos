@@ -4,8 +4,11 @@ import 'package:intl/intl.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/case_service.dart';
+import '../../data/api/chat_service.dart';
+import '../../data/api/client_case_service.dart';
 import '../../data/api/limitation_service.dart';
 import '../../data/api/pager.dart';
+import '../chat/chat_screen.dart';
 import '../courts/court_detail_screen.dart';
 import 'case_form_screen.dart';
 import 'cases_screen.dart' show hearingStatusPill;
@@ -309,6 +312,28 @@ class _OverviewState extends State<_Overview> {
     }
   }
 
+  Future<void> _message(CaseClient c) async {
+    try {
+      final t = await ChatService.instance.openWith(c.accountId!);
+      if (mounted) push(context, ChatScreen(threadId: t.id, title: t.title, thread: t));
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    }
+  }
+
+  Future<void> _unlink(CaseClient c) async {
+    final ok = await confirm(context, title: 'Remove ${c.accountName ?? c.name ?? 'this client'}?', message: 'They can\'t see this case any more. Linking them again needs a new consultation request. To only hide the case, turn off sharing instead.', action: 'Remove client');
+    if (!ok || !mounted) return;
+    try {
+      await ClientCaseService.instance.unlinkClient(widget.d.info.id);
+      if (!mounted) return;
+      showToast(context, 'Client removed');
+      widget.onChanged();
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = widget.d;
@@ -380,8 +405,7 @@ class _OverviewState extends State<_Overview> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Share case with client', style: AppText.titleSm),
-                Text(client?.invitedAt != null ? 'Invited ${DateFormat('d MMM').format(Fmt.toIst(client!.invitedAt!))} · client access coming soon' : 'Takes effect when client access launches',
-                    style: AppText.caption),
+                Text(client?.accountId != null ? 'They see hearings and shared notes and documents' : 'Works once the client is linked through their own consultation request', style: AppText.caption),
               ]),
             ),
             AppSwitch(value: shared, onChanged: (v) => _toggle('sharedWithClient', v)),
@@ -394,6 +418,15 @@ class _OverviewState extends State<_Overview> {
           ]),
         ]),
       )),
+      // The client's own account (never their phone or email from there).
+      if (client?.accountId != null) ...[
+        const SectionHeader('Client account'),
+        GroupedList(children: [
+          ListRow(leading: Avatar(client!.accountName ?? client.name ?? 'Client', size: 40, photoUrl: client.accountPhotoUrl), title: client.accountName ?? client.name ?? 'Client', subtitle: shared ? 'Can see this case' : 'Can\'t see this case now', chevron: false),
+          ListRow(title: 'Message client', leading: const Icon(LucideIcons.messageCircle, size: 20, color: AppColors.navy), onTap: () => _message(client)),
+          ListRow(title: 'Remove client', titleStyle: AppText.titleSm.copyWith(color: AppColors.oxblood), leading: const Icon(LucideIcons.userMinus, size: 20, color: AppColors.oxblood), chevron: false, onTap: () => _unlink(client)),
+        ]),
+      ],
     ]);
   }
 }

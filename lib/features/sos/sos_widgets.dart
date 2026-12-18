@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
-import '../../data/models.dart' show ChatThread;
 import '../chat/chat_screen.dart';
 
 /// Opens the dialer. Works offline: never blocked by an error.
@@ -55,7 +54,11 @@ String agoLabel(DateTime? t) {
   return '${Fmt.time(t)}, ${Fmt.date(Fmt.ymd(Fmt.toIst(t)))}';
 }
 
-/// The **Call 112** button every SOS screen shows, also offline.
+/// India's emergency number. Fixed in the app: the API sends no emergency
+/// numbers (an SOS reaches an advocate, not the police).
+const emergencyNumber = '112';
+
+/// The **Call 112** button on SOS screens, also offline.
 class Call112Button extends StatelessWidget {
   const Call112Button({super.key, this.compact = false, this.light = false});
   final bool compact;
@@ -63,63 +66,31 @@ class Call112Button extends StatelessWidget {
   /// White on dark backgrounds.
   final bool light;
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<EmergencyNumbers>(
-        valueListenable: SosService.instance.numbers,
-        builder: (context, n, _) {
-          if (!compact) return AppButton('Call ${n.police}', tone: ButtonTone.danger, icon: LucideIcons.phoneCall, onTap: () => dial(context, n.police));
-          return Pressable(
-            onTap: () => dial(context, n.police),
-            onLongPress: () => showEmergencyNumbers(context),
-            child: Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: light ? Colors.white : AppColors.oxblood,
-                borderRadius: BorderRadius.circular(Radii.pill),
-                boxShadow: Shadows.soft,
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(LucideIcons.phoneCall, size: 14, color: light ? AppColors.oxblood : Colors.white),
-                const SizedBox(width: 6),
-                Text('Call ${n.police}', style: AppText.label.copyWith(color: light ? AppColors.oxblood : Colors.white, fontWeight: FontWeight.w700)),
-              ]),
-            ),
-          );
-        },
-      );
-}
-
-/// Police / women / ambulance. The nearest police station row is hidden
-/// until the API sends it.
-Future<void> showEmergencyNumbers(BuildContext context) {
-  final n = SosService.instance.numbers.value;
-  Widget row(IconData icon, String title, String number) => ListRow(
-        leading: IconTile(icon, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
-        title: '$title — $number',
-        chevron: false,
-        trailing: AppButton('Call', compact: true, expand: false, tone: ButtonTone.danger, onTap: () => dial(context, number)),
-        onTap: () => dial(context, number),
-      );
-  return showAppSheet(
-    context,
-    title: 'Emergency numbers',
-    subtitle: 'Advo360 does not dispatch police. Call them directly.',
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: Space.md),
-      child: GroupedList(inset: 68, children: [
-        row(LucideIcons.shieldAlert, 'Police / emergency', n.police),
-        row(LucideIcons.heartHandshake, 'Women helpline', n.women),
-        row(LucideIcons.ambulance, 'Ambulance', n.ambulance),
-        if (n.nearestPoliceStation != null) row(LucideIcons.building2, 'Nearest police station', n.nearestPoliceStation!),
-      ]),
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (!compact) return AppButton('Call $emergencyNumber', tone: ButtonTone.danger, icon: LucideIcons.phoneCall, onTap: () => dial(context, emergencyNumber));
+    return Pressable(
+      onTap: () => dial(context, emergencyNumber),
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: light ? Colors.white : AppColors.oxblood,
+          borderRadius: BorderRadius.circular(Radii.pill),
+          boxShadow: Shadows.soft,
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(LucideIcons.phoneCall, size: 14, color: light ? AppColors.oxblood : Colors.white),
+          const SizedBox(width: 6),
+          Text('Call $emergencyNumber', style: AppText.label.copyWith(color: light ? AppColors.oxblood : Colors.white, fontWeight: FontWeight.w700)),
+        ]),
+      ),
+    );
+  }
 }
 
 /// `SOS_LIMIT_REACHED`, `SOS_COOLDOWN`, `SOS_SUSPENDED`: the message and a
 /// big Call 112. Never leave the user stuck in an emergency.
 Future<void> showSosBlocked(BuildContext context, ApiException e) {
-  final n = EmergencyNumbers.fromJson(e.details?['emergencyNumbers'] ?? SosService.instance.numbers.value.toJson());
   final until = DateTime.tryParse('${e.details?['until']}');
   return showAppSheet(
     context,
@@ -132,11 +103,7 @@ Future<void> showSosBlocked(BuildContext context, ApiException e) {
           NoteBox('Available again at ${Fmt.time(until)}, ${Fmt.date(Fmt.ymd(Fmt.toIst(until)))}.', icon: LucideIcons.clock),
           const SizedBox(height: Space.md),
         ],
-        AppButton('Call ${n.police}', tone: ButtonTone.danger, icon: LucideIcons.phoneCall, onTap: () => dial(context, n.police)),
-        const SizedBox(height: Space.xs),
-        AppButton('Women helpline ${n.women}', tone: ButtonTone.secondary, onTap: () => dial(context, n.women)),
-        const SizedBox(height: Space.xs),
-        AppButton('Ambulance ${n.ambulance}', tone: ButtonTone.secondary, onTap: () => dial(context, n.ambulance)),
+        const Call112Button(),
       ]),
     ),
   );
@@ -277,12 +244,11 @@ class TimelineList extends StatelessWidget {
       ]);
 }
 
-/// Opens the SOS chat thread. Module 10 chat isn't wired to the API in this
-/// app yet, so this opens the chat screen with the incident's thread name.
+/// Opens the SOS chat (requester and accepted advocates).
 void openSosChat(BuildContext context, {required String code, String? threadId}) {
   if (threadId == null) {
     showToast(context, 'Chat opens once an advocate accepts.', icon: LucideIcons.messageCircle);
     return;
   }
-  push(context, ChatScreen(thread: ChatThread('SOS · $code', '', '', group: true, subtitle: 'Requester and accepted advocates', sos: true)));
+  push(context, ChatScreen(threadId: threadId, title: 'SOS · $code'));
 }

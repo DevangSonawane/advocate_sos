@@ -85,11 +85,17 @@ class AdvocatePublic extends AdvocateCard {
     this.languages = const [],
     this.barAssociation,
     this.sosResponded = 0,
+    this.openToWork,
+    this.hasResume,
   });
   final String? bio;
   final List<String> languages;
   final String? barAssociation;
   final int sosResponded;
+
+  /// Sent only when the viewer is a verified advocate; null otherwise.
+  final bool? openToWork;
+  final bool? hasResume;
 
   factory AdvocatePublic.fromJson(Map<String, dynamic> j) {
     final c = AdvocateCard.fromJson(j);
@@ -108,6 +114,8 @@ class AdvocatePublic extends AdvocateCard {
       languages: [for (final l in (j['languages'] as List? ?? const [])) '$l'],
       barAssociation: j['barAssociation'] as String?,
       sosResponded: ((_map(j['stats'])?['sosResponded']) as num?)?.toInt() ?? 0,
+      openToWork: j['openToWork'] as bool?,
+      hasResume: j['hasResume'] as bool?,
     );
   }
 }

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
@@ -60,28 +59,6 @@ class GeoPoint {
   }
 
   Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng, if (accuracyM != null) 'accuracyM': accuracyM!.clamp(0, 5000)};
-}
-
-/// 112 / 1091 / 108. `nearestPoliceStation` is always null for now: hide it.
-class EmergencyNumbers {
-  const EmergencyNumbers({this.police = '112', this.women = '1091', this.ambulance = '108', this.nearestPoliceStation});
-  final String police;
-  final String women;
-  final String ambulance;
-  final String? nearestPoliceStation;
-
-  static EmergencyNumbers fromJson(Object? v) {
-    final j = _map(v);
-    if (j == null) return const EmergencyNumbers();
-    return EmergencyNumbers(
-      police: '${j['police'] ?? '112'}',
-      women: '${j['women'] ?? '1091'}',
-      ambulance: '${j['ambulance'] ?? '108'}',
-      nearestPoliceStation: j['nearestPoliceStation'] as String?,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {'police': police, 'women': women, 'ambulance': ambulance, 'nearestPoliceStation': nearestPoliceStation};
 }
 
 class SosCounts {
@@ -145,7 +122,6 @@ class SosIncident {
     this.addressText,
     this.note,
     this.videoAvailable = false,
-    this.emergencyNumbers = const EmergencyNumbers(),
   });
   final String id;
   final String code;
@@ -180,7 +156,6 @@ class SosIncident {
 
   /// false today: hide every video button.
   final bool videoAvailable;
-  final EmergencyNumbers emergencyNumbers;
 
   bool get open => status == 'countdown' || status == 'active' || status == 'responding';
   bool get ended => !open;
@@ -207,7 +182,6 @@ class SosIncident {
         addressText: addressText,
         note: note,
         videoAvailable: videoAvailable,
-        emergencyNumbers: emergencyNumbers,
       );
 
   factory SosIncident.fromJson(Map<String, dynamic> raw) {
@@ -232,7 +206,6 @@ class SosIncident {
       addressText: j['addressText'] as String?,
       note: j['note'] as String?,
       videoAvailable: j['videoAvailable'] == true,
-      emergencyNumbers: EmergencyNumbers.fromJson(j['emergencyNumbers']),
     );
   }
 }
@@ -567,11 +540,7 @@ class SosService {
   ApiClient get api => apiOverride ?? activeApi();
 
   static const _storage = FlutterSecureStorage();
-  static const _kNumbers = 'sos.emergencyNumbers';
   static const _kContacts = 'sos.contactsCache';
-
-  /// Cached for offline use; defaults are 112 / 1091 / 108.
-  final numbers = ValueNotifier<EmergencyNumbers>(const EmergencyNumbers());
 
   /// Bumped after anything changes (history, contacts), so lists reload.
   int version = 0;
@@ -588,7 +557,6 @@ class SosService {
       'countdownSec': ?countdownSec,
     }))!;
     final inc = SosIncident.fromJson(j);
-    _keepNumbers(inc.emergencyNumbers);
     final p = _map(j['preview']);
     version++;
     return SosRaised(inc, advocatesInRange: _int(p?['advocatesInRange']) ?? 0, contacts: _int(p?['contacts']) ?? 0);
@@ -619,30 +587,6 @@ class SosService {
   Future<SosSettings> settings() async => SosSettings.fromJson((await api.get('/v1/sos/settings'))!);
 
   Future<SosSettings> saveSettings(Map<String, Object?> fields) async => SosSettings.fromJson((await api.put('/v1/sos/settings', body: fields))!);
-
-  /// Cached for offline: the Call 112 button works without network.
-  Future<EmergencyNumbers> emergencyNumbers() async {
-    try {
-      final n = EmergencyNumbers.fromJson(await api.get('/v1/sos/emergency-numbers'));
-      _keepNumbers(n);
-      return n;
-    } catch (_) {
-      return numbers.value;
-    }
-  }
-
-  void _keepNumbers(EmergencyNumbers n) {
-    numbers.value = n;
-    _storage.write(key: _kNumbers, value: jsonEncode(n.toJson())).catchError((_) {});
-  }
-
-  /// Load the cached numbers (and contacts) once at app start.
-  Future<void> loadCache() async {
-    try {
-      final raw = await _storage.read(key: _kNumbers);
-      if (raw != null) numbers.value = EmergencyNumbers.fromJson(jsonDecode(raw));
-    } catch (_) {}
-  }
 
   Future<(List<SosHistoryItem>, String?, SosHistoryStats)> history({String role = 'raised', String? cursor, int limit = 20}) async {
     final j = await api.get('/v1/sos/history', query: {'role': role, 'cursor': cursor, 'limit': '$limit'});

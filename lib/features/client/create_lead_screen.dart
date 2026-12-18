@@ -1,122 +1,113 @@
 import '../../core/ui.dart';
-import '../../data/api/client_lead_service.dart';
-import '../../state/session.dart';
+import '../../data/api/api_error.dart';
+import '../../data/api/case_service.dart' show caseTypes;
+import '../../data/api/consultation_service.dart' show preferredModes;
+import '../../data/api/open_request_service.dart';
+import '../../services/location_service.dart';
 
-/// Allows a Client/User to create a legal request (Type 2 Lead) visible to
-/// nearest verified advocates who can accept it using credits.
+/// A client's request to the verified advocates nearby
+/// (`POST /v1/open-requests`), or an edit until the first advocate accepts
+/// (`PATCH`; the urgency stays). Pops the saved [MyOpenRequest].
 class CreateLeadScreen extends StatefulWidget {
-  const CreateLeadScreen({super.key});
+  const CreateLeadScreen({super.key, this.edit});
+  final MyOpenRequest? edit;
   @override
   State<CreateLeadScreen> createState() => _CreateLeadScreenState();
 }
 
 class _CreateLeadScreenState extends State<CreateLeadScreen> {
-  static const _matters = ['Property', 'Criminal', 'Family', 'Consumer', 'Civil', 'Labour'];
-  static const _modes = ['In person', 'Phone call', 'Video'];
-  static const _urgencies = ['Urgent · Need help today', 'This week', 'Flexible'];
-
-  String _matter = _matters.first;
-  String _mode = _modes.first;
-  String _urgency = _urgencies.first;
-  final _title = TextEditingController();
-  final _desc = TextEditingController();
-  final _area = TextEditingController(text: 'Kothrud, Pune');
-  final _budget = TextEditingController();
-  Map<String, String> _errors = const {};
+  late String matter = widget.edit?.matterType ?? caseTypes.keys.first;
+  late String mode = widget.edit?.preferredMode ?? preferredModes.keys.first;
+  late String urgency = widget.edit?.urgency ?? 'this_week';
+  late final desc = TextEditingController(text: widget.edit?.description);
+  late final area = TextEditingController(text: widget.edit?.areaText);
+  Map<String, String> errors = const {};
+  bool busy = false;
 
   @override
   void dispose() {
-    _title.dispose();
-    _desc.dispose();
-    _area.dispose();
-    _budget.dispose();
+    desc.dispose();
+    area.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final e = <String, String>{
-      if (_title.text.trim().length < 4) 'title': 'Briefly summarise your legal issue.',
-      if (_desc.text.trim().length < 10) 'desc': 'Add a few details so nearby advocates can help.',
+  Future<void> _submit() async {
+    final n = desc.text.trim().length, a = area.text.trim().length;
+    final e = {
+      if (n < 10) 'description': 'Add a few details so advocates can help (at least 10 characters).',
+      if (n > 2000) 'description': 'Keep it under 2,000 characters.',
+      if (a < 2) 'areaText': 'Enter your area, e.g. Shivajinagar, Pune.',
     };
-    if (e.isNotEmpty) {
-      setState(() => _errors = e);
-      return;
+    setState(() => errors = e);
+    if (e.isNotEmpty) return;
+    setState(() => busy = true);
+    try {
+      final svc = OpenRequestService.instance;
+      final MyOpenRequest r;
+      if (widget.edit != null) {
+        r = await svc.update(widget.edit!.id, matterType: matter, description: desc.text, areaText: area.text, preferredMode: mode);
+      } else {
+        final p = await LocationService.instance.here(ask: true);
+        if (!mounted) return;
+        if (p == null) {
+          final open = await confirm(context, title: 'Turn on location', message: 'Your location finds advocates near you. They only see your area and a rounded distance.', action: 'Open settings', destructive: false);
+          if (open) LocationService.instance.openSettings();
+          return;
+        }
+        r = await svc.post(matterType: matter, description: desc.text, areaText: area.text, preferredMode: mode, urgency: urgency, lat: p.lat, lng: p.lng);
+      }
+      if (!mounted) return;
+      showToast(context, widget.edit == null ? 'Request posted' : 'Request updated');
+      Navigator.of(context).pop(r);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'CONTACT_IN_TEXT') {
+        setState(() => errors = e.fields.isNotEmpty ? e.fields : {'description': apiErrorText(e)});
+      } else if (e.fields.isNotEmpty) {
+        setState(() => errors = e.fields);
+      } else {
+        showApiError(context, e);
+      }
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    final userName = Session.instance.user?.fullName ?? 'Kunal Bhosale';
-    ClientLeadService.instance.createFromClient(
-      clientName: userName,
-      matterType: _matter,
-      title: _title.text,
-      description: _desc.text,
-      area: _area.text,
-      mode: _mode,
-      urgency: _urgency,
-      budgetLabel: _budget.text.trim().isEmpty ? null : _budget.text.trim(),
-    );
-    showToast(context, 'Request posted to nearby advocates');
-    Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.edit != null;
     return Scaffold(
-      appBar: const TopBar(title: 'Post legal request'),
+      appBar: TopBar(title: editing ? 'Edit request' : 'Post a request'),
       body: ListView(
         padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, pageBottom(context)),
         children: [
-          const NoteBox(
-            'Your request is shared with verified advocates near you. Only advocates who accept it can message you and view your contact details.',
-            icon: LucideIcons.shieldCheck,
-          ),
+          const NoteBox('Verified advocates near you see your matter, area and rough distance. Your name is shown only to those who accept (3 at most). Your phone and email are never shown.', icon: LucideIcons.shieldCheck),
           const SizedBox(height: Space.lg),
-          Text('Matter category', style: AppText.label),
+          Text('Type of matter', style: AppText.label),
           const SizedBox(height: Space.xs),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final m in _matters) ChoiceChipX(m, selected: _matter == m, onTap: () => setState(() => _matter = m)),
-          ]),
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final e in caseTypes.entries) ChoiceChipX(e.value, selected: matter == e.key, onTap: () => setState(() => matter = e.key))]),
           const SizedBox(height: Space.md),
-          AppField(
-            label: 'Summary',
-            controller: _title,
-            hint: 'e.g. Received civil summons for flat dispute',
-            error: _errors['title'],
-          ),
+          AppField(label: 'What do you need help with?', controller: desc, maxLines: 5, hint: 'What happened, and any court dates or notices. No phone numbers, emails or links.', error: errors['description']),
           const SizedBox(height: Space.md),
-          AppField(
-            label: 'Case details',
-            controller: _desc,
-            maxLines: 4,
-            hint: 'Explain what happened, any court dates or notices received…',
-            error: _errors['desc'],
-          ),
+          AppField(label: 'Your area', controller: area, hint: 'e.g. Shivajinagar, Pune', error: errors['areaText']),
           const SizedBox(height: Space.md),
-          AppField(
-            label: 'Your area / locality',
-            controller: _area,
-            hint: 'e.g. Shivajinagar, Pune',
-          ),
-          const SizedBox(height: Space.md),
-          Text('Preferred consultation', style: AppText.label),
+          Text('How would you like to talk?', style: AppText.label),
           const SizedBox(height: Space.xs),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final m in _modes) ChoiceChipX(m, selected: _mode == m, onTap: () => setState(() => _mode = m)),
-          ]),
-          const SizedBox(height: Space.md),
-          Text('Urgency', style: AppText.label),
-          const SizedBox(height: Space.xs),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final u in _urgencies) ChoiceChipX(u, selected: _urgency == u, onTap: () => setState(() => _urgency = u)),
-          ]),
-          const SizedBox(height: Space.md),
-          AppField(
-            label: 'Estimated budget (optional)',
-            controller: _budget,
-            hint: 'e.g. ₹10,000 – ₹20,000',
-          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final e in preferredModes.entries) ChoiceChipX(e.value, selected: mode == e.key, onTap: () => setState(() => mode = e.key))]),
+          if (!editing) ...[
+            const SizedBox(height: Space.md),
+            Text('When do you need help?', style: AppText.label),
+            const SizedBox(height: Space.xs),
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final e in requestUrgencies.entries) ChoiceChipX(e.value, selected: urgency == e.key, onTap: () => setState(() => urgency = e.key))]),
+            const SizedBox(height: 6),
+            Text('Open to advocates for ${requestOpenFor[urgency]}.', style: AppText.caption),
+          ],
         ],
       ),
       bottomNavigationBar: BottomActionBar(
-        child: AppButton('Post request to nearby advocates', icon: LucideIcons.send, onTap: _submit),
+        child: AppButton(busy ? (editing ? 'Saving…' : 'Posting…') : (editing ? 'Save' : 'Post request'), icon: editing ? null : LucideIcons.send, onTap: busy ? null : _submit),
       ),
     );
   }

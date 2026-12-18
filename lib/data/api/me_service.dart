@@ -3,8 +3,7 @@ import 'api_client.dart';
 import 'auth_models.dart';
 import 'auth_service.dart';
 
-/// Badge counts from `GET /v1/me`. All 0 until chat, notifications, leads
-/// and consultations ship; badges hide at 0 and start working on their own.
+/// Badge counts from `GET /v1/me`. Badges hide at 0.
 class MeCounts {
   const MeCounts({this.unreadChat = 0, this.notifications = 0, this.newLeads = 0, this.clientRequests = 0});
   final int unreadChat;

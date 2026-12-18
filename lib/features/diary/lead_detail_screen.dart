@@ -7,6 +7,8 @@ import '../../data/api/court_service.dart';
 import '../../data/api/lead_service.dart';
 import '../../data/api/nearby_service.dart' show AdvocateCard;
 import '../cases/case_detail_screen.dart';
+import '../cases/client_requests_screen.dart';
+import '../consultations/consultation_screen.dart';
 import '../courts/court_picker.dart';
 import '../nearby/advocate_picker_screen.dart';
 import '../sos/sos_widgets.dart' show TimelineList;
@@ -77,6 +79,11 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
         case 'NOT_FOUND':
           showToast(context, 'Lead not found.', icon: LucideIcons.circleAlert);
           Navigator.of(context).maybePop();
+        case 'LEAD_HAS_CONSULTATION':
+          final cid = e.details?['consultationId'];
+          if (cid == null) return showApiError(context, e);
+          final open = await confirm(context, title: 'End the consultation first', message: 'This client has a live consultation with you. End it, then refer the lead.', action: 'Open consultation', destructive: false);
+          if (open && mounted) push(context, ConsultationDetailScreen(id: '$cid'));
         case 'LEAD_REFER_SELF':
           showToast(context, 'You can\'t refer a lead to yourself.', icon: LucideIcons.circleAlert);
         case 'LEAD_REFER_TARGET_INVALID':
@@ -197,10 +204,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     if (r == null || busy) return;
     setState(() => busy = true);
     try {
-      final (caseId, nl) = await LeadService.instance.convert(l.id, title: r.$1, caseType: r.$2, courtId: r.$3?.id);
+      final (caseId, nl, linked) = await LeadService.instance.convert(l.id, title: r.$1, caseType: r.$2, courtId: r.$3?.id);
       if (!mounted) return;
       setState(() => lead = nl);
-      showToast(context, 'Case created.');
+      showToast(context, linked ? 'Case created and linked to the client\'s account.' : 'Case created.');
       await push(context, CaseDetailScreen(caseId: caseId));
       _load();
     } on ApiException catch (e) {
@@ -220,7 +227,7 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
     final reason = await showAppSheet<String>(
       context,
       title: 'Close this lead',
-      subtitle: 'Why is it closed?',
+      subtitle: 'Why is it closed? A live consultation with this client ends too.',
       child: Builder(
         builder: (ctx) => Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
@@ -393,6 +400,10 @@ class _LeadDetailScreenState extends State<LeadDetailScreen> {
                     if (l.followUpAt != null) KeyValue('Follow-up', '${Fmt.time(l.followUpAt!)}, ${Fmt.date(Fmt.ymd(Fmt.toIst(l.followUpAt!)))}'),
                   ]),
                 ),
+                if (l.openRequestId != null) ...[
+                  const SizedBox(height: Space.sm),
+                  AppButton('See the client request', compact: true, tone: ButtonTone.secondary, icon: LucideIcons.inbox, onTap: () => push(context, OpenRequestScreen(requestId: l.openRequestId!))),
+                ],
                 if (l.enquiry != null && l.enquiry!.isNotEmpty) ...[
                   const SectionHeader('Enquiry', padding: EdgeInsets.fromLTRB(0, Space.xl, 0, Space.sm)),
                   Text(l.enquiry!, style: AppText.body.copyWith(color: AppColors.ink)),

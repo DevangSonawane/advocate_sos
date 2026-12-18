@@ -3,17 +3,20 @@ import 'dart:async';
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
-import '../../data/api/client_lead_service.dart';
 import '../../data/api/diary_service.dart';
 import '../../data/api/me_service.dart';
-import '../../data/mock.dart';
+import '../../data/api/open_request_service.dart';
 import '../../data/models.dart';
 import '../../state/session.dart';
 import '../cases/cases_screen.dart';
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
+import '../cases/credits_screen.dart' show creditText;
+import '../chat/chat_screen.dart';
 import '../diary/diary_widgets.dart';
 import '../diary/display_board_screen.dart';
+import '../consultations/consultations_screen.dart';
+import '../diary/leads_screen.dart' show LeadsScreen, matterLabel;
 import '../diary/updates_screen.dart';
 import '../nearby/nearby_screen.dart';
 import '../network/careers_screen.dart';
@@ -34,10 +37,14 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<DiaryToday> today = DiaryService.instance.today();
   int _seen = -1;
 
+  /// Bumped by pull to refresh, so the sections below load again.
+  int _loads = 0;
+
   int get _version => DiaryService.instance.version;
 
   Future<void> _reload() async {
     setState(() {
+      _loads++;
       today = DiaryService.instance.today();
     });
     await Future.wait<Object?>([today, MeService.instance.refreshQuietly()]).catchError((_) => const <Object?>[]);
@@ -83,6 +90,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ]),
                 ),
+                // Chats badge: unread messages (hidden at 0).
+                ListenableBuilder(
+                  listenable: Session.instance,
+                  builder: (_, _) => CircleIconButton(LucideIcons.messageCircle, size: 42, badge: Session.instance.counts.unreadChat > 0, onTap: () => push(context, const MessagesScreen())),
+                ),
+                const SizedBox(width: 8),
                 // Bell badge: unread count (hidden at 0); the demo keeps its dot.
                 ListenableBuilder(
                   listenable: Session.instance,
@@ -132,8 +145,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: AppCard(
                 padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
                 child: ToolGrid(
-                  columns: 3,
                   tools: [
+                    QuickTool(Glyph.consult, 'Consults', () => push(context, const ConsultationsScreen())),
+                    QuickTool(Glyph.leads, 'Leads', () => push(context, const LeadsScreen()), badge: Session.instance.counts.newLeads),
                     QuickTool(Glyph.cnr, 'CNR', () => push(context, const CnrLookupScreen())),
                     QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen())),
                     QuickTool(Glyph.nearby, 'Nearby', () => push(context, const NearbyScreen())),
@@ -147,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
             // Client requests auto-swiping horizontal carousel
             SectionHeader('Client requests', action: 'See all', onAction: () => push(context, const ClientRequestsScreen())),
-            const _ClientRequestsCarousel(),
+            _ClientRequestsCarousel(key: ValueKey('requests$_loads')),
 
             // Today
             SectionHeader('Today', action: 'See all', onAction: () => onNavigate(1)),
@@ -185,20 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // Legal Updates (replaces Appearances nearby)
-            SectionHeader('Legal updates', action: 'See all', onAction: () => push(context, const UpdatesScreen())),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: AppCard(
-                padding: EdgeInsets.zero,
-                child: Column(children: [
-                  for (final (i, u) in Mock.updates.take(3).indexed) ...[
-                    if (i > 0) const Hairline(indent: Space.md),
-                    UpdateRow(u: u),
-                  ],
-                ]),
-              ),
-            ),
+            LegalUpdatesSection(key: ValueKey('updates$_loads')),
           ],
         ),
       ),
@@ -207,26 +208,30 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _ClientRequestsCarousel extends StatefulWidget {
-  const _ClientRequestsCarousel();
+  const _ClientRequestsCarousel({super.key});
   @override
   State<_ClientRequestsCarousel> createState() => _ClientRequestsCarouselState();
 }
 
-class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> {
+/// `GET /v1/open-requests/home`: the newest few near my chamber.
+class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with LiveRefresh {
   final PageController _controller = PageController(viewportFraction: 0.9);
   Timer? _timer;
   int _page = 0;
   bool _userDragging = false;
+  OpenRequestHome? home;
+  bool failed = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+    listenLive(const {'connect', 'open_request:updated'}, (_) => _load());
     _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || _userDragging || !_controller.hasClients) return;
-      final items = ClientLeadService.instance.open;
-      if (items.length <= 1) return;
-      final next = (_page + 1) % items.length;
-      _controller.animateToPage(next, duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic);
+      final n = home?.items.length ?? 0;
+      if (n <= 1) return;
+      _controller.animateToPage((_page + 1) % n, duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic);
     });
   }
 
@@ -237,103 +242,119 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> {
     super.dispose();
   }
 
+  Future<void> _load() async {
+    try {
+      final h = await OpenRequestService.instance.home();
+      if (mounted) {
+        setState(() {
+          home = h;
+          failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => failed = home == null);
+    }
+  }
+
+  Future<void> _open(OpenRequest r) async {
+    await push(context, OpenRequestScreen(requestId: r.id, initial: r));
+    if (mounted) _load();
+  }
+
+  Widget _note(IconData icon, String title, String sub, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: AppCard(
+          onTap: onTap,
+          child: Row(children: [
+            IconTile(icon, bg: AppColors.navySoft, fg: AppColors.navy),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppText.titleSm), Text(sub, style: AppText.caption)])),
+            const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: ClientLeadService.instance,
-      builder: (context, _) {
-        final items = ClientLeadService.instance.open;
-        if (items.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              onTap: () => push(context, const ClientRequestsScreen()),
-              child: Row(children: [
-                const IconTile(LucideIcons.inbox, bg: AppColors.navySoft, fg: AppColors.navy),
-                const SizedBox(width: 12),
-                Expanded(
+    final h = home;
+    void all() => push(context, const ClientRequestsScreen()).then((_) {
+          if (mounted) _load();
+        });
+    if (h == null) return failed ? _note(LucideIcons.inbox, 'Client requests', 'Available once your enrolment is verified', all) : const LoadingBlock();
+    if (h.locationNeeded) {
+      return _note(LucideIcons.mapPin, 'Set your chamber location', 'To see requests from clients nearby', () async {
+        await askChamberLocation(context);
+        if (mounted) _load();
+      });
+    }
+    final items = h.items;
+    if (items.isEmpty) return _note(LucideIcons.inbox, 'No requests near you', 'See accepted and hidden requests', all);
+
+    final safePage = _page < items.length ? _page : 0;
+    return Column(children: [
+      SizedBox(
+        // Room for larger system text.
+        height: 158 + (MediaQuery.textScalerOf(context).scale(100) - 100).clamp(0, 200) * 1.2,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && n.dragDetails != null) _userDragging = true;
+            if (n is ScrollEndNotification) _userDragging = false;
+            return false;
+          },
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: items.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (context, i) {
+              final r = items[i];
+              return Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: AppCard(
+                  onTap: () => _open(r),
+                  padding: const EdgeInsets.all(14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('No open client requests', style: AppText.titleSm),
-                    Text('Tap to check hidden or accepted requests', style: AppText.caption),
+                    Row(children: [
+                      const IconTile(LucideIcons.fileText, size: 36, bg: AppColors.navySoft, fg: AppColors.navy),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${matterLabel(r.matterType)} matter', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
+                          Text([r.areaText, if (r.distanceKm != null) r.distanceKm == 0 ? 'under 1 km' : '${r.distanceKm} km away'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                        ]),
+                      ),
+                      if (r.myState == 'new') const Pill('New', tone: Tone.red),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.bodySm.copyWith(color: AppColors.ink)),
+                    const Spacer(),
+                    Row(children: [
+                      Pill(creditText(r.costCredits), tone: Tone.brass, icon: LucideIcons.coins),
+                      const Spacer(),
+                      Text('Review', style: AppText.label.copyWith(color: AppColors.navy)),
+                      const SizedBox(width: 4),
+                      const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.navy),
+                    ]),
                   ]),
                 ),
-                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
-              ]),
-            ),
-          );
-        }
-
-        final safePage = _page < items.length ? _page : 0;
-        return Column(children: [
-          SizedBox(
-            height: 158,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                if (n is ScrollStartNotification && n.dragDetails != null) _userDragging = true;
-                if (n is ScrollEndNotification) _userDragging = false;
-                return false;
-              },
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: items.length,
-                onPageChanged: (i) => setState(() => _page = i),
-                itemBuilder: (context, i) {
-                  final r = items[i];
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: AppCard(
-                      onTap: () => push(context, const ClientRequestsScreen()),
-                      padding: const EdgeInsets.all(14),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Avatar(r.clientName, size: 36, hue: (i % 5) + 1),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(r.clientName, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
-                              Text('${r.area} · ${r.distanceKm} km away', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
-                            ]),
-                          ),
-                          Pill(r.matterType, tone: Tone.navy),
-                        ]),
-                        const SizedBox(height: 10),
-                        Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.ink)),
-                        const SizedBox(height: 2),
-                        Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.caption),
-                        const Spacer(),
-                        Row(children: [
-                          Pill('${r.creditCost} credits to unlock', tone: Tone.brass, icon: LucideIcons.coins),
-                          const Spacer(),
-                          Text('Review', style: AppText.label.copyWith(color: AppColors.navy)),
-                          const SizedBox(width: 4),
-                          const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.navy),
-                        ]),
-                      ]),
-                    ),
-                  );
-                },
-              ),
-            ),
+              );
+            },
           ),
-          if (items.length > 1) ...[
-            const SizedBox(height: 8),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < items.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  width: safePage == i ? 18 : 6,
-                  height: 6,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(
-                    color: safePage == i ? AppColors.navy : AppColors.line,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-            ]),
-          ],
-        ]);
-      },
-    );
+        ),
+      ),
+      if (items.length > 1) ...[
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < items.length; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: safePage == i ? 18 : 6,
+              height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(color: safePage == i ? AppColors.navy : AppColors.line, borderRadius: BorderRadius.circular(999)),
+            ),
+        ]),
+      ],
+    ]);
   }
 }
 
@@ -446,27 +467,4 @@ class AgendaRow extends StatelessWidget {
     );
     return onTap == null ? row : Pressable(onTap: onTap, scale: 0.99, child: row);
   }
-}
-
-class UpdateRow extends StatelessWidget {
-  const UpdateRow({super.key, required this.u});
-  final LegalUpdate u;
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: () => push(context, ArticleScreen(u: u)),
-        scale: 0.99,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text(u.category.toUpperCase(), style: AppText.overline.copyWith(color: AppColors.brass)),
-              Text('  ·  ${u.date}', style: AppText.caption),
-            ]),
-            const SizedBox(height: 6),
-            Text(u.title, style: AppText.h3.copyWith(fontSize: 18)),
-            const SizedBox(height: 6),
-            Text(u.excerpt, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ]),
-        ),
-      );
 }

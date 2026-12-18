@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../core/ui.dart';
+import '../../core/widgets/geo_map.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/location_service.dart';
@@ -76,7 +77,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
     }
   }
 
-  void _stopAlarm() => PushService.instance.stopSosAlarm(id);
+  void _stopAlarm() => PushService.instance.clearSosAlert(id);
 
   Future<void> _accepted(SosAccepted a) async {
     _stopAlarm();
@@ -342,12 +343,20 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
         backgroundColor: AppColors.paper,
         body: Stack(children: [
           Positioned.fill(
-            child: LiveMap(
+            child: GeoMap(
+              center: target,
+              pins: [
+                if (target != null) GeoPin('requester', target, label: 'SOS', title: name, color: AppColors.oxblood),
+                if (myAt != null) GeoPin('me', myAt!, label: 'You', title: r.etaSec == null ? 'You' : 'You · ${etaLabel(r.etaSec)}', color: AppColors.green),
+              ],
+              padding: EdgeInsets.only(top: pad.top + 56, bottom: MediaQuery.sizeOf(context).height * 0.55),
+              fallback: LiveMap(
               zoom: 120,
               anchor: const Offset(0.5, 0.3),
               selfLabel: name.split(' ').first,
               pins: pins,
               routes: [if (pins.isNotEmpty && r.status != 'reached') [pins.first.km, Offset.zero]],
+              ),
             ),
           ),
           Positioned(

@@ -9,9 +9,11 @@ import '../mock.dart';
 import '../models.dart' as m;
 import 'api_client.dart';
 import 'auth_service.dart';
+import 'court_service.dart' show courtKinds;
 import 'token_store.dart';
 
 part 'demo_m11_m14.dart';
+part 'demo_m15_m20.dart';
 
 /// The client every Module 5–8 service uses: the real API when someone is
 /// signed in, otherwise the in-memory [DemoBackend] (the signed-out demo
@@ -202,6 +204,7 @@ class DemoBackend {
       });
     }
     _seedM11();
+    _seedM15();
   }
 
   /// The prototype's dates are phone-local wall clock: read them as IST.
@@ -300,6 +303,9 @@ class DemoBackend {
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
     if (p[1] == 'notifications') return _notificationsRoute(r, p, u);
+    // Modules 15–20 (consultations, chats, careers, …).
+    final m15 = _m15Route(r, p, u);
+    if (m15 != null) return m15;
     // Modules 11–14 (SOS, Leads, My notes, Nearby).
     final m11 = _m11Route(r, p, u);
     if (m11 != null) return m11;
@@ -349,8 +355,7 @@ class DemoBackend {
     final q = u.queryParameters;
     if (p.length == 2) {
       final kinds = [for (final k in u.queryParametersAll['kind'] ?? const <String>[]) ...k.split(',')].where((k) => k.isNotEmpty).toSet();
-      const allKinds = {'supreme_court', 'high_court', 'district_court', 'sessions_court', 'magistrate_court', 'family_court', 'tribunal', 'consumer_commission', 'other'};
-      if (kinds.any((k) => !allKinds.contains(k))) return _invalid([('kind', 'Unknown court kind.')]);
+      if (kinds.any((k) => !courtKinds.containsKey(k))) return _invalid([('kind', 'Unknown court kind.')]);
       final text = q['q']?.toLowerCase();
       final hc = q['highCourtId'];
       final list = _courts.where((c) {
@@ -487,7 +492,7 @@ class DemoBackend {
           } else {
             final m = (v as Map).cast<String, dynamic>();
             final phone = m['phone'] == null ? null : '+91${'${m['phone']}'.replaceAll(RegExp(r'\D'), '').substring(max(0, '${m['phone']}'.replaceAll(RegExp(r'\D'), '').length - 10))}';
-            c['client'] = {'name': m['name'], 'phone': phone, 'linked': false, 'invitedAt': (c['client'] as Map?)?['invitedAt']};
+            c['client'] = {'name': m['name'], 'phone': phone, 'linked': (c['client'] as Map?)?['linked'] == true, 'invitedAt': (c['client'] as Map?)?['invitedAt'], 'account': ?(c['client'] as Map?)?['account']};
           }
         case 'inviteClient':
           if (v == true && c['client'] is Map) (c['client'] as Map)['invitedAt'] = _now();
@@ -725,7 +730,7 @@ class DemoBackend {
   http.Response _filesRoute(http.Request r, List<String> p) {
     if (p.length == 3 && p[2] == 'uploads' && r.method == 'POST') {
       final b = _body(r);
-      final voice = b['purpose'] == 'note_voice';
+      final voice = b['purpose'] == 'note_voice' || b['purpose'] == 'chat_voice';
       final ok = voice
           ? const {'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}
           : const {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
@@ -1248,6 +1253,7 @@ extension on DemoBackend {
   // ───────────────────────── Module 9 (bell list, prefs) ─────────────────────────
 
   static const _advocatePrefTypes = [
+    ('updates.new', 'New legal updates', 'updates', true),
     ('hearing.reminder', 'Hearing reminders', 'reminders', true),
     ('diary.reminder', 'Diary reminders', 'reminders', true),
     ('limitation.reminder', 'Limitation deadlines', 'reminders', true),
@@ -1309,7 +1315,7 @@ extension on DemoBackend {
       }
       return _json(200, {
         'showDetailsOnLockScreen': _showDetails,
-        'items': [for (final t in _advocatePrefTypes) {'type': t.$1, 'label': t.$2, 'group': t.$3, 'push': _prefPush[t.$1] ?? true, 'editable': t.$4}],
+        'items': [for (final t in _advocatePrefTypes) {'type': t.$1, 'label': t.$2, 'group': t.$3, 'push': _prefPush[t.$1] ?? t.$1 != 'updates.new', 'editable': t.$4}],
       });
     }
     return _notFound();

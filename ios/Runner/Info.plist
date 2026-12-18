@@ -92,6 +92,8 @@
 	<string>So SOS alerts can reach you while the app is closed, Advo360 keeps your approximate location fresh while you are Available.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Advo360 records voice notes for your private notebook.</string>
+	<key>GoogleMapsApiKey</key>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>

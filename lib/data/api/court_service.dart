@@ -1,16 +1,31 @@
 import 'api_client.dart';
 import 'demo_backend.dart';
+import 'json.dart';
 
-/// Court `kind` → label (guide §0, "All enums").
+/// Court `kind` → label. The API can add kinds: an unknown one shows the
+/// generic "Court".
 const courtKinds = <String, String>{
   'supreme_court': 'Supreme Court',
   'high_court': 'High Court',
   'district_court': 'District Court',
   'sessions_court': 'Sessions Court',
+  'civil_judge_senior': 'Civil Judge, Senior Division',
+  'civil_judge_junior': 'Civil Judge, Junior Division',
+  'civil_court': 'Civil Court',
   'magistrate_court': 'Magistrate Court',
   'family_court': 'Family Court',
   'tribunal': 'Tribunal',
   'consumer_commission': 'Consumer Commission',
+  'commercial': 'Commercial Court',
+  'fast_track': 'Fast Track Court',
+  'juvenile_justice_board': 'Juvenile Justice Board',
+  'labour_industrial': 'Labour / Industrial Court',
+  'gram_nyayalaya': 'Gram Nyayalaya',
+  'small_causes': 'Small Causes Court',
+  'cooperative': 'Co-operative Court',
+  'special_court': 'Special Court',
+  'railway': 'Railway Court',
+  'court_complex': 'Court Complex',
   'other': 'Other',
 };
 
@@ -33,17 +48,18 @@ class CourtRef {
 /// The `Court` item used everywhere a court appears (list, case, profile,
 /// diary). `district`, `city` and `highCourt` may be null: hide them.
 class Court {
-  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.highCourt});
+  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.taluka, this.highCourt});
   final String id;
   final String name;
   final String? kind;
   final String? district;
   final String? state;
   final String? city;
+  final String? taluka;
   final CourtRef? highCourt;
 
   String get kindLabel => courtKindLabel(kind);
-  String get place => [?(city ?? district), ?state].join(', ');
+  String get place => [?(city ?? taluka ?? district), ?state].join(', ');
 
   factory Court.fromJson(Map<String, dynamic> j) => Court(
         id: '${j['id']}',
@@ -52,8 +68,44 @@ class Court {
         district: _str(j['district']),
         state: _str(j['state']),
         city: _str(j['city']),
+        taluka: _str(j['taluka']),
         highCourt: CourtRef.fromJson(j['highCourt']),
       );
+}
+
+/// A court I asked for because it wasn't listed.
+class CourtRequest {
+  const CourtRequest({required this.id, required this.name, required this.state, this.district, this.city, this.note, this.status = 'pending', this.court, this.rejectReason, this.createdAt});
+  final String id;
+  final String name;
+  final String state;
+  final String? district;
+  final String? city;
+  final String? note;
+
+  /// pending, approved, merged, rejected
+  final String status;
+
+  /// Approved or merged: the court to pick.
+  final Court? court;
+  final String? rejectReason;
+  final DateTime? createdAt;
+
+  factory CourtRequest.fromJson(Map<String, dynamic> j) {
+    final c = _map(j['court']);
+    return CourtRequest(
+      id: '${j['id']}',
+      name: '${j['name'] ?? ''}',
+      state: '${j['state'] ?? ''}',
+      district: _str(j['district']),
+      city: _str(j['city']),
+      note: _str(j['note']),
+      status: '${j['status'] ?? 'pending'}',
+      court: c == null ? null : Court.fromJson(c),
+      rejectReason: _str(j['rejectReason']),
+      createdAt: jTime(j['createdAt']),
+    );
+  }
 }
 
 /// One official link group. Every link may be null: hide that button.
@@ -220,10 +272,11 @@ class CourtService {
   /// Court names seen so far, so a saved court id can be shown.
   final names = <String, String>{};
 
-  /// Active courts A→Z. [kinds] may hold several kinds.
+  /// Active courts A→Z. [kinds] may hold several kinds. [q] needs 2+
+  /// characters (shorter is ignored); every word must match.
   Future<(List<Court>, String?)> courts({String? q, String? state, String? district, List<String> kinds = const [], String? highCourtId, String? cursor, int limit = 20}) async {
     final j = (await api.getCached('/v1/courts', query: {
-      'q': q?.trim(),
+      'q': searchText(q),
       'state': state,
       'district': district,
       'kind': kinds.isEmpty ? null : kinds.join(','),
@@ -236,6 +289,22 @@ class CourtService {
       names[c.id] = c.name;
     }
     return (items, j['nextCursor'] as String?);
+  }
+
+  /// "Court not listed": asks Advo360 to add one. 409 `COURT_REQUEST_EXISTS`
+  /// while the same court is already waiting; at most 10 a day.
+  Future<CourtRequest> requestCourt({required String name, required String state, String? district, String? city, String? note}) async => CourtRequest.fromJson((await api.create('/v1/court-requests', body: {
+        'name': name.trim(),
+        'state': state.trim(),
+        'district': ?trimmed(district),
+        'city': ?trimmed(city),
+        'note': ?trimmed(note),
+      }))!);
+
+  /// My requests. No push is sent when one is decided.
+  Future<(List<CourtRequest>, String?)> myRequests({String? cursor, int limit = 20}) async {
+    final j = await api.get('/v1/court-requests/mine', query: {'cursor': cursor, 'limit': '$limit'});
+    return ([for (final i in jItems(j)) CourtRequest.fromJson(i)], j?['nextCursor'] as String?);
   }
 
   /// 404 `NOT_FOUND` for an unknown or inactive court.

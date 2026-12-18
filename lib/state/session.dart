@@ -53,6 +53,15 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Chats badge: corrected at once when a chat is read or a message comes in;
+  /// `GET /v1/me` has the last word.
+  void setUnreadChat(int n) {
+    final v = n < 0 ? 0 : n;
+    if (v == counts.unreadChat) return;
+    counts = MeCounts(unreadChat: v, notifications: counts.notifications, newLeads: counts.newLeads, clientRequests: counts.clientRequests);
+    notifyListeners();
+  }
+
   void setRole(Role r) {
     role = r;
     notifyListeners();

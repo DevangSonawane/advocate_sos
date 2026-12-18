@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../core/ui.dart';
+import '../../core/widgets/geo_map.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/nearby_service.dart';
 import '../../data/api/sos_service.dart' show GeoPoint;
@@ -14,7 +15,7 @@ import 'place_search_screen.dart';
 enum NearbyMode { gps, place, area }
 
 /// "Advocates near me / near a place / in an area" (guide M14 §14.b).
-/// Radius only 2 / 5 / 10 / 25 km. The map shows you and the rings, never
+/// Radius only 2 / 5 / 10 / 25 km. The map shows you and the radius, never
 /// other advocates' positions (no pins): the list has area + distance only.
 /// Permission denied → the area search box.
 class NearbyScreen extends StatefulWidget {
@@ -187,13 +188,19 @@ class _NearbyScreenState extends State<NearbyScreen> {
             left: 0,
             right: 0,
             height: mapH + 30,
-            child: LiveMap(
+            child: GeoMap(
+              center: point,
+              radiusKm: radius.toDouble(),
+              pins: [if (point != null) GeoPin('me', point!, label: mode == NearbyMode.gps ? 'You' : '•', title: mode == NearbyMode.gps ? 'You' : placeName ?? 'Your place')],
+              padding: EdgeInsets.only(top: pad.top, bottom: 30),
+              fallback: LiveMap(
               zoom: switch (radius) { 2 => 70.0, 5 => 34.0, 10 => 18.0, _ => 8.0 },
               anchor: const Offset(0.5, 0.58),
               rings: [radius.toDouble()],
               activeRing: 0,
               selfLabel: mode == NearbyMode.gps ? 'You' : placeName,
               showSelf: point != null,
+              ),
             ),
           ),
         Positioned.fill(

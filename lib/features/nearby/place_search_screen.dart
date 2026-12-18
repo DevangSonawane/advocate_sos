@@ -4,8 +4,8 @@ import '../../core/ui.dart';
 import '../../services/places_service.dart';
 
 /// Google Places Autocomplete (India only) → Place Details. Pops a
-/// [PlaceDetails]. Without a Maps key (`--dart-define=GOOGLE_MAPS_API_KEY`)
-/// it pops the typed text as a [String] for an area-name search.
+/// [PlaceDetails]. Without a Maps key it pops
+/// the typed text as a [String] for an area-name search.
 class PlaceSearchScreen extends StatefulWidget {
   const PlaceSearchScreen({super.key, this.title = 'Search a place', this.allowAreaText = true});
   final String title;
@@ -27,6 +27,12 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   bool get google => PlacesService.instance.configured;
 
   @override
+  void initState() {
+    super.initState();
+    PlacesService.instance.newSession();
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     q.dispose();
@@ -42,11 +48,18 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
 
   Future<void> _search(String v) async {
     final seq = ++_seq;
-    if (v.trim().length < 2) {
-      setState(() => items = const []);
+    if (v.trim().length < 3) {
+      setState(() {
+        items = const [];
+        error = null;
+        loading = false;
+      });
       return;
     }
-    setState(() => loading = true);
+    setState(() {
+      loading = true;
+      error = null;
+    });
     try {
       final r = await PlacesService.instance.autocomplete(v.trim());
       if (seq == _seq && mounted) setState(() => items = r);
@@ -60,7 +73,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
   Future<void> _pick(PlaceSuggestion s) async {
     setState(() => loading = true);
     try {
-      final d = await PlacesService.instance.details(s.placeId);
+      final d = await PlacesService.instance.details(s);
       if (!mounted) return;
       if (d == null) {
         showToast(context, 'Couldn\'t load that place. Try another.', icon: LucideIcons.circleAlert);
@@ -101,7 +114,7 @@ class _PlaceSearchScreenState extends State<PlaceSearchScreen> {
           ]),
         ],
         if (loading) const LoadingBlock(),
-        if (error != null && items.isEmpty) Padding(padding: const EdgeInsets.all(Space.gutter), child: Text('Place search failed. Try again or search by area name.', style: AppText.bodySm)),
+        if (error != null && items.isEmpty) Padding(padding: const EdgeInsets.all(Space.gutter), child: Text(widget.allowAreaText ? 'Place search failed. Try again or search by area name.' : 'Place search failed. Try again.', style: AppText.bodySm)),
         if (items.isNotEmpty) ...[
           const SizedBox(height: Space.sm),
           GroupedList(children: [

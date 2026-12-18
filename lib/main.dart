@@ -8,6 +8,7 @@ import 'data/api/me_service.dart';
 import 'features/onboarding/auth_flow.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'services/live_updates.dart';
+import 'services/places_service.dart';
 import 'services/push_service.dart';
 import 'state/nav.dart';
 import 'state/session.dart';
@@ -18,6 +19,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Firebase push (guide M9 §1). Never blocks the app if it fails.
   await PushService.instance.init();
+  // Google Maps key and app identity, from the native side.
+  await PlacesService.instance.init();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(appOverlayStyle);
   // A session that ends (reset or signed out elsewhere, advocate suspended)

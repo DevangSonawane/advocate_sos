@@ -9,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/ui.dart';
 import '../data/api/auth_service.dart';
+import '../data/api/chat_service.dart';
+import '../data/api/open_request_service.dart';
 import '../data/api/notification_service.dart';
 import '../features/notifications/deep_link.dart';
 import '../state/nav.dart';
@@ -37,19 +39,9 @@ class PushService {
     importance: Importance.high,
   );
 
-  /// SOS pushes are `critical` and come on this channel (guide M11 §0):
-  /// importance max, alarm sound, vibration. They ignore the user's
-  /// notification settings.
-  static const sosChannel = AndroidNotificationChannel(
-    'sos_alarm',
-    'SOS alerts',
-    description: 'Someone near you needs help. Rings like an alarm.',
-    importance: Importance.max,
-    playSound: true,
-    sound: UriAndroidNotificationSound('content://settings/system/alarm_alert'),
-    enableVibration: true,
-    audioAttributesUsage: AudioAttributesUsage.alarm,
-  );
+  /// Older builds rang SOS alerts like an alarm on this channel. SOS pushes
+  /// now come on [defaultChannel] with the normal sound, so it is removed.
+  static const _oldSosChannelId = 'sos_alarm';
 
   final _local = FlutterLocalNotificationsPlugin();
   bool _localReady = false;
@@ -71,7 +63,7 @@ class PushService {
   /// the bell list and socket still work.
   Future<void> init() async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
-    // Channels first, on their own: the SOS alarm must work even when
+    // Channels first, on their own: SOS alerts must show even when
     // Firebase isn't configured (socket alerts).
     try {
       await _createChannels();
@@ -105,7 +97,7 @@ class PushService {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
       ),
-      // A tap on our own local alert (in-app SOS alarm).
+      // A tap on our own local alert (in-app SOS alert).
       onDidReceiveNotificationResponse: (r) {
         final link = r.payload;
         if (link != null && link.isNotEmpty) openDeepLink(link);
@@ -115,13 +107,13 @@ class PushService {
     if (!Platform.isAndroid) return;
     final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await android?.createNotificationChannel(defaultChannel);
-    await android?.createNotificationChannel(sosChannel);
+    await android?.deleteNotificationChannel(channelId: _oldSosChannelId);
   }
 
-  /// Rings the alarm for an SOS alert while the app is open (the system
-  /// doesn't show pushes in the foreground). Fixed text: never names or
-  /// places. iOS: time-sensitive (critical alerts wait for Apple).
-  Future<void> ringSosAlarm({required String incidentId, String category = 'A', String? distance}) async {
+  /// Shows an SOS alert while the app is open (the system doesn't show pushes
+  /// in the foreground), with the normal notification sound. Fixed text:
+  /// never names or places.
+  Future<void> showSosAlert({required String incidentId, String category = 'A', String? distance}) async {
     if (!_localReady) return;
     try {
       await _local.show(
@@ -129,28 +121,18 @@ class PushService {
         title: 'SOS nearby',
         body: 'Category $category${distance == null ? '' : ' · $distance away'}',
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            sosChannel.id,
-            sosChannel.name,
-            channelDescription: sosChannel.description,
-            importance: Importance.max,
-            priority: Priority.max,
-            category: AndroidNotificationCategory.alarm,
-            fullScreenIntent: true,
-            audioAttributesUsage: AudioAttributesUsage.alarm,
-            timeoutAfter: 60000,
-          ),
+          android: AndroidNotificationDetails(defaultChannel.id, defaultChannel.name, channelDescription: defaultChannel.description, importance: Importance.high, priority: Priority.high),
           iOS: const DarwinNotificationDetails(presentAlert: true, presentSound: true, interruptionLevel: InterruptionLevel.timeSensitive),
         ),
         payload: 'advo360://sos/$incidentId/incoming',
       );
     } catch (e) {
-      debugPrint('SOS alarm failed: $e');
+      debugPrint('SOS alert failed: $e');
     }
   }
 
-  /// Stop the ringing (alert seen, accepted, declined or closed).
-  Future<void> stopSosAlarm(String incidentId) async {
+  /// Clear it (alert seen, accepted, declined or closed).
+  Future<void> clearSosAlert(String incidentId) async {
     if (!_localReady) return;
     try {
       await _local.cancel(id: incidentId.hashCode & 0x7fffffff);
@@ -248,7 +230,7 @@ class PushService {
 
   void _onForeground(RemoteMessage m) {
     final data = m.data.map((k, v) => MapEntry(k, '$v'));
-    // SOS: an alert opens at once (with the alarm); a call opens the call
+    // SOS: an alert opens at once; a call opens the call
     // screen. Both may also come over the socket: the runtime de-duplicates.
     if (SosRuntime.instance.onPush(data)) {
       final id = data['notificationId'];
@@ -256,6 +238,10 @@ class PushService {
       NotificationService.instance.refreshCount();
       return;
     }
+    final type = data['type'] ?? '';
+    // Already reading that chat: no banner.
+    if (type == 'chat.message' && data['threadId'] != null && data['threadId'] == ChatService.instance.openThreadId) return;
+    if (type.startsWith('credits.')) CreditService.instance.refreshQuietly();
     showBanner(id: data['notificationId'], title: m.notification?.title ?? 'Advo360', body: m.notification?.body, deepLink: deepLinkForPush(data));
   }
 

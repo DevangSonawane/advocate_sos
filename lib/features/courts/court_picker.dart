@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/court_service.dart';
+import 'court_requests_screen.dart';
 
 /// "No court" picked in a picker that allows clearing.
 const noCourt = Court(id: '', name: 'No court');
@@ -51,8 +52,19 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
   }
 
   void _onQuery(String _) {
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () => _load(reset: true));
+  }
+
+  Future<void> _notListed() async {
+    final r = await push<CourtRequest>(context, CourtRequestScreen(name: q.text.trim().isEmpty ? null : q.text.trim()));
+    if (r != null && mounted) _mine();
+  }
+
+  Future<void> _mine() async {
+    final c = await push<Court>(context, const MyCourtRequestsScreen(pick: true));
+    if (c != null && mounted) Navigator.of(context).pop(c);
   }
 
   Future<void> _load({bool reset = false}) async {
@@ -88,7 +100,7 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm),
-          child: AppField(label: 'Search', controller: q, hint: 'Court, city, district or state', onChanged: _onQuery, prefix: const Icon(LucideIcons.search, size: 18, color: AppColors.ink3)),
+          child: AppField(label: 'Search', controller: q, hint: 'Court, city, district or state', helper: q.text.trim().length == 1 ? 'Type at least 2 letters.' : null, onChanged: _onQuery, prefix: const Icon(LucideIcons.search, size: 18, color: AppColors.ink3)),
         ),
         Expanded(
           child: ListView.separated(
@@ -111,8 +123,15 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
               if (i == items.length) {
                 if (error != null) return Padding(padding: const EdgeInsets.all(Space.md), child: NoteBox(apiErrorText(error!), icon: LucideIcons.circleAlert));
                 if (loading) return const LoadingBlock(padding: EdgeInsets.all(Space.lg));
-                if (items.isEmpty) return Padding(padding: const EdgeInsets.all(Space.lg), child: Text(q.text.isEmpty ? 'No courts yet.' : 'No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm));
-                return const SizedBox(height: Space.md);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.lg),
+                  child: Column(children: [
+                    if (items.isEmpty) ...[Text(q.text.isEmpty ? 'No courts yet.' : 'No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm), const SizedBox(height: Space.md)],
+                    AppButton('Court not listed?', compact: true, expand: false, tone: ButtonTone.secondary, onTap: _notListed),
+                    const SizedBox(height: Space.sm),
+                    TextLink('My court requests', onTap: _mine),
+                  ]),
+                );
               }
               final c = items[i];
               return ListTile(

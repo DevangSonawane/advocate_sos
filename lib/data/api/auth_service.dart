@@ -15,6 +15,9 @@ import 'api_config.dart';
 import 'api_error.dart';
 import 'auth_models.dart';
 import 'me_service.dart';
+import 'open_request_service.dart';
+import 'police_service.dart';
+import 'updates_service.dart';
 import 'token_store.dart';
 
 /// Everything auth: sign-up, log in, Google, password reset, session restore,
@@ -176,6 +179,14 @@ class AuthService {
     AvailabilityTracker.instance.signOut();
   }
 
+  /// What the next account on this phone must not see.
+  void _forget() {
+    api.clearCache();
+    CreditService.instance.clear();
+    UpdatesService.instance.clear();
+    PoliceService.instance.clearCache();
+  }
+
   /// Logout clears the push token on the server (guide M9 §1.2).
   Future<void> logOut() async {
     _dropLive();
@@ -189,7 +200,7 @@ class AuthService {
       if (_googleReady) await GoogleSignIn.instance.signOut();
     } catch (_) {}
     await tokens.clear();
-    api.clearCache();
+    _forget();
     Session.instance.setUser(null);
   }
 
@@ -240,7 +251,7 @@ class AuthService {
     if (Session.instance.user == null && tokens.refreshToken == null) return;
     _dropLive();
     await tokens.clear();
-    api.clearCache();
+    _forget();
     Session.instance.setUser(null);
     onSessionEnded?.call(message);
   }
@@ -250,7 +261,7 @@ class AuthService {
     _dropLive();
     await api.delete('/v1/me', body: {'reason': ?reason});
     await tokens.clear();
-    api.clearCache();
+    _forget();
     Session.instance.setUser(null);
   }
 }

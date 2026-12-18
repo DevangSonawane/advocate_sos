@@ -2,10 +2,20 @@ import '../../core/ui.dart';
 import '../../state/nav.dart';
 import '../../state/session.dart';
 import '../cases/case_detail_screen.dart';
+import '../cases/client_requests_screen.dart';
+import '../cases/credits_screen.dart';
 import '../cases/saved_calculations_screen.dart';
+import '../chat/chat_screen.dart';
+import '../client/client_case_screen.dart';
+import '../client/my_requests_screen.dart';
+import '../consultations/consultation_screen.dart';
+import '../consultations/consultations_screen.dart';
+import '../diary/bar_association_screen.dart';
 import '../diary/diary_screen.dart';
 import '../diary/leads_screen.dart';
 import '../diary/notes_screen.dart';
+import '../diary/updates_screen.dart';
+import '../network/careers_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../onboarding/enrolment_screen.dart';
 import '../profile/digital_id_screen.dart';
@@ -30,6 +40,32 @@ String deepLinkForPush(Map<String, String> data) {
     'sos.call' when sos != null && data['callId'] != null => 'advo360://sos/$sos/calls/${data['callId']}',
     'sos.contact_invite' => 'advo360://sos/contact-invites',
     'lead.new' || 'lead.follow_up' when data['leadId'] != null => 'advo360://leads/${data['leadId']}',
+    // ---- Modules 15–20 ----
+    'consultation.new' ||
+    'consultation.accepted' ||
+    'consultation.declined' ||
+    'consultation.proposed' ||
+    'consultation.confirmed' ||
+    'consultation.expired' ||
+    'consultation.cancelled' ||
+    'consultation.completed' ||
+    'consultation.no_show' ||
+    'consultation.reminder' ||
+    'consultation.reschedule_proposed' ||
+    'consultation.reschedule_rejected' ||
+    'consultation.rescheduled' => data['consultationId'] == null ? 'advo360://consultations' : 'advo360://consultations/${data['consultationId']}',
+    'case.shared' => data['caseId'] == null ? 'advo360://client/cases' : 'advo360://client/cases/${data['caseId']}',
+    'chat.message' => data['threadId'] == null ? 'advo360://chats' : 'advo360://chats/${data['threadId']}',
+    'job.approved' || 'job.rejected' || 'job.removed' => 'advo360://jobs/mine',
+    'job.application_received' => data['jobId'] == null ? 'advo360://jobs/mine' : 'advo360://jobs/${data['jobId']}/applications',
+    'job.application_updated' => 'advo360://jobs/applications',
+    'credits.added' || 'credits.refunded' => 'advo360://credits',
+    'open_request.nearby' => 'advo360://open-requests',
+    'open_request.accepted' || 'open_request.expired' => switch (data['requestId'] ?? data['openRequestId']) {
+        null => 'advo360://open-requests/mine',
+        final id => 'advo360://open-requests/mine/$id',
+      },
+    'updates.new' => data['updateId'] == null ? 'advo360://updates' : 'advo360://updates/${data['updateId']}',
     'note.reminder' when data['noteId'] != null => 'advo360://notes/${data['noteId']}',
     _ => 'advo360://notifications',
   };
@@ -55,6 +91,8 @@ void openDeepLink(String? link, {BuildContext? context}) {
   nav.push(MaterialPageRoute(builder: (_) => page ?? const NotificationsScreen()));
 }
 
+bool get _client => Session.instance.role == Role.client;
+
 /// The screen for [link], or null for home / unknown (the caller decides).
 Widget? pageForDeepLink(String? link) {
   final uri = link == null ? null : Uri.tryParse(link);
@@ -65,7 +103,8 @@ Widget? pageForDeepLink(String? link) {
   final id = segs.length > 1 ? segs[1] : null;
   switch (segs.first) {
     case 'cases' when id != null:
-      return CaseDetailScreen(caseId: id);
+      // A client opens the shared view of the case.
+      return _client ? ClientCaseScreen(caseId: id) : CaseDetailScreen(caseId: id);
     case 'diary':
       final date = id != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(id) ? id : null;
       return DiaryScreen(standalone: true, initialDate: date, highlightId: uri.queryParameters['event']);
@@ -99,6 +138,57 @@ Widget? pageForDeepLink(String? link) {
       return NoteEditorScreen(noteId: id);
     case 'notes':
       return const NotesScreen();
+    // ---- Consultations and client cases (M15a–c) ----
+    case 'consultations' when id != null:
+      return ConsultationDetailScreen(id: id);
+    case 'consultations':
+      return const ConsultationsScreen();
+    case 'client' when id == 'cases' && segs.length > 2:
+      return ClientCaseScreen(caseId: segs[2]);
+    case 'client' when id == 'cases':
+      return const ClientCasesScreen();
+    case 'client' when id == 'home':
+      return null;
+    // ---- Chat (M16) ----
+    case 'chats' || 'chat' when id != null:
+      return ChatScreen(threadId: id);
+    case 'chats' || 'chat':
+      return const MessagesScreen();
+    // ---- Careers (M19) ----
+    case 'jobs' || 'careers' when id == 'mine':
+      return const MyListingsScreen();
+    case 'jobs' || 'careers' when id == 'applications':
+      return const MyApplicationsScreen();
+    case 'jobs' || 'careers' when id != null && segs.length > 2 && segs[2] == 'applications':
+      return ApplicantsScreen(jobId: id);
+    case 'jobs' || 'careers' when id != null:
+      return JobDetailScreen(jobId: id);
+    case 'jobs' || 'careers':
+      return const CareersScreen();
+    case 'resume':
+      return const ResumeScreen();
+    // ---- Open requests and credits (M15d) ----
+    case 'credits':
+      return const CreditsScreen();
+    case 'open-requests' when id == 'mine' && segs.length > 2:
+      return MyRequestScreen(requestId: segs[2]);
+    case 'open-requests' when id == 'mine':
+      return const MyRequestsScreen();
+    case 'open-requests' when id == null || id == 'feed' || id == 'home':
+      return _client ? const MyRequestsScreen() : const ClientRequestsScreen();
+    case 'open-requests' when id == 'accepted':
+      return const ClientRequestsScreen(initialTab: 1);
+    case 'open-requests' when id != null:
+      return _client ? MyRequestScreen(requestId: id) : OpenRequestScreen(requestId: id);
+    // ---- Legal updates (M20a) and bar directory (M20b) ----
+    case 'updates' when id == 'saved':
+      return const SavedUpdatesScreen();
+    case 'updates' when id != null:
+      return ArticleScreen(updateId: id);
+    case 'updates':
+      return const UpdatesScreen();
+    case 'bar-directory':
+      return const BarAssociationScreen();
   }
   return const NotificationsScreen();
 }

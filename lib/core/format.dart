@@ -36,6 +36,31 @@ abstract final class Fmt {
   /// `2027-01-20T10:30:00+05:30`.
   static String istIso(DateTime wall) => '${ymd(wall)}T${wall.hour.toString().padLeft(2, '0')}:${wall.minute.toString().padLeft(2, '0')}:00+05:30';
 
+  /// The instant of an IST wall-clock time picked in the app (UTC).
+  static DateTime fromIst(DateTime wall) => DateTime.parse(istIso(wall));
+
+  /// "Tomorrow, 3:30 PM" / "20 Jan, 3:30 PM" in IST for a UTC instant.
+  static String when(DateTime utc) => '${relative(ymd(toIst(utc)))}, ${time(utc)}';
+
+  /// "just now", "5 min ago", "3 h ago", then the day.
+  static String ago(DateTime utc) {
+    final d = DateTime.now().difference(utc);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+    if (d.inHours < 24) return '${d.inHours} h ago';
+    return relative(ymd(toIst(utc)));
+  }
+
+  /// "2 days left", "5 h left", "20 min left"; null when it has passed.
+  static String? left(DateTime? utc) {
+    if (utc == null) return null;
+    final d = utc.difference(DateTime.now());
+    if (d.isNegative) return null;
+    if (d.inHours >= 48) return '${d.inDays} days left';
+    if (d.inHours >= 1) return '${d.inHours} h left';
+    return '${d.inMinutes < 1 ? 1 : d.inMinutes} min left';
+  }
+
   /// "20 Jan 2027".
   static String date(String ymd) => DateFormat('d MMM y').format(day(ymd));
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../diary/police_admin_screen.dart';
 import '../../core/ui.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/availability_tracker.dart';
@@ -43,7 +44,6 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
   }
 
   Future<void> _load() async {
-    SosService.instance.emergencyNumbers();
     final t = AvailabilityTracker.instance;
     if (!t.eligible) {
       if (mounted) setState(() => alerts = const []);
@@ -137,7 +137,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
             const SectionHeader('Safety'),
             GroupedList(children: [
               ListRow(title: 'Contact requests', subtitle: 'Be someone\'s trusted contact', leading: const Icon(LucideIcons.heartHandshake, size: 18, color: AppColors.ink2), onTap: () => push(context, const ContactInvitesScreen())),
-              ListRow(title: 'Emergency numbers', leading: const Icon(LucideIcons.shieldAlert, size: 18, color: AppColors.oxblood), onTap: () => showEmergencyNumbers(context)),
+              ListRow(title: 'Police stations', subtitle: 'Near you, with phone and directions', leading: const Icon(LucideIcons.shield, size: 18, color: AppColors.ink2), onTap: () => push(context, const PoliceAdminScreen())),
             ]),
           ],
         ),

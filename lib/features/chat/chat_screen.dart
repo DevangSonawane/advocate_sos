@@ -1,244 +1,188 @@
 import '../../core/ui.dart';
-import '../../data/mock.dart';
-import '../../data/models.dart';
+import '../../data/api/chat_service.dart';
+import '../../data/api/pager.dart';
+import '../../state/session.dart';
+import 'chat_thread_screen.dart';
 
-class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key, this.showBack = true, this.threads});
+import 'group_screens.dart';
+
+export 'chat_thread_screen.dart';
+
+/// The chats (`GET /v1/chats`): SOS first, then the newest.
+class MessagesScreen extends StatefulWidget {
+  const MessagesScreen({super.key, this.showBack = true});
   final bool showBack;
-  final List<ChatThread>? threads;
+  @override
+  State<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends State<MessagesScreen> with LiveRefresh {
+  static const _kinds = <String?, String>{null: 'All', 'consultation': 'Consultations', 'direct': 'Advocates', 'group': 'Groups', 'sos': 'SOS'};
+  final search = TextEditingController();
+  String? kind;
+  late final pager = Pager<ChatThreadInfo>((c) => _fetch(kind, c));
+
+  static Future<(List<ChatThreadInfo>, String?)> _fetch(String? kind, String? cursor) => kind == 'group' ? ChatService.instance.groups(cursor: cursor) : ChatService.instance.threads(kind: kind, cursor: cursor);
+
+  bool get client => Session.instance.role == Role.client;
+
+  @override
+  void initState() {
+    super.initState();
+    pager.load(reset: true);
+    listenLive(const {'chat:message', 'chat:updated', 'chat:thread', 'chat:read', 'chat:group', 'connect'}, (e) {
+      // I was removed, or the group is gone: every call on it is 404 now.
+      if (e.name == 'chat:group' && e.data['removed'] == true) pager.replaceWhere((t) => t.id == e.data['threadId'], (_) => null);
+      _quiet();
+    });
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    pager.dispose();
+    super.dispose();
+  }
+
+  bool _refreshing = false;
+
+  /// Something changed while a refresh was running: do one more.
+  bool _again = false;
+
+  /// The first page again, without a spinner.
+  Future<void> _quiet() async {
+    if (_refreshing) {
+      _again = true;
+      return;
+    }
+    if (!pager.loaded) return;
+    _refreshing = true;
+    _again = false;
+    final k = kind;
+    try {
+      final (items, next) = await _fetch(k, null);
+      if (!mounted || k != kind) return;
+      pager.items
+        ..clear()
+        ..addAll(items);
+      pager.cursor = next;
+      pager.replaceWhere((_) => false, (t) => t);
+    } catch (_) {
+      // The list on screen stays.
+    } finally {
+      _refreshing = false;
+    }
+    if (_again && mounted) await _quiet();
+  }
+
+  Future<void> _open(ChatThreadInfo t) async {
+    await push(context, ChatScreen(threadId: t.id, title: t.title, thread: t));
+    if (mounted) _quiet();
+  }
+
+  Future<void> _newGroup() async {
+    await newGroup(context);
+    if (mounted) _quiet();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final list = threads ?? Mock.threads;
-    final body = ListView(
-      padding: const EdgeInsets.only(bottom: Space.dock),
-      children: [
-        PageHeading('Messages', padding: EdgeInsets.fromLTRB(Space.gutter, showBack ? Space.xs : Space.sm, Space.gutter, 0)),
+    final q = search.text.trim().toLowerCase();
+    final list = PagedList<ChatThreadInfo>(
+      pager: pager,
+      fullWidth: true,
+      bottom: Space.dock,
+      empty: 'No messages yet',
+      emptyIcon: LucideIcons.messageCircle,
+      emptyDetail: client ? 'A chat opens when an advocate accepts your consultation.' : 'Message an advocate from their profile, or accept a client\'s request.',
+      header: [
+        PageHeading('Messages', padding: EdgeInsets.fromLTRB(Space.gutter, widget.showBack ? Space.xs : Space.sm, Space.gutter, 0)),
         const SizedBox(height: Space.md),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: Space.gutter), child: SearchField(hint: 'Search people and groups')),
-        const SizedBox(height: Space.sm),
-        for (var i = 0; i < list.length; i++) ...[
-          if (i > 0) const Hairline(indent: 84),
-          _ThreadRow(t: list[i]),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SearchField(hint: 'Search by name', controller: search, onChanged: (_) => setState(() {}))),
+        if (!client) ...[
+          const SizedBox(height: Space.sm),
+          ChipRow(
+            labels: _kinds.values.toList(),
+            selected: _kinds.keys.toList().indexOf(kind),
+            onSelect: (i) {
+              setState(() => kind = _kinds.keys.elementAt(i));
+              pager.load(reset: true);
+            },
+          ),
         ],
+        const SizedBox(height: Space.sm),
       ],
+      builder: (context, t) => q.isNotEmpty && !t.title.toLowerCase().contains(q) ? const SizedBox.shrink() : _ThreadRow(t: t, onTap: () => _open(t)),
     );
-    if (!showBack) return SafeArea(bottom: false, child: body);
-    return Scaffold(appBar: TopBar(actions: [CircleIconButton(LucideIcons.squarePen, onTap: () {})]), body: body);
+    if (!widget.showBack) return SafeArea(bottom: false, child: list);
+    return Scaffold(
+      // Groups are for advocates only.
+      appBar: TopBar(actions: [if (!client) CircleIconButton(LucideIcons.usersRound, onTap: _newGroup)]),
+      body: list,
+    );
   }
 }
 
+/// The round picture of a chat.
+class ThreadAvatar extends StatelessWidget {
+  const ThreadAvatar(this.t, {super.key, this.size = 50});
+  final ChatThreadInfo t;
+  final double size;
+  @override
+  Widget build(BuildContext context) => switch (t.kind) {
+        'sos' => IconTile(LucideIcons.siren, size: size, radius: size / 2, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+        'group' when t.avatarUrl != null => Avatar(t.title, size: size, photoUrl: t.avatarUrl),
+        'group' => IconTile(LucideIcons.users, size: size, radius: size / 2, bg: AppColors.navySoft, fg: AppColors.navy),
+        _ => Avatar(t.title, size: size, photoUrl: t.avatarUrl, verified: t.otherMember?.role == 'advocate'),
+      };
+}
+
 class _ThreadRow extends StatelessWidget {
-  const _ThreadRow({required this.t});
-  final ChatThread t;
+  const _ThreadRow({required this.t, required this.onTap});
+  final ChatThreadInfo t;
+  final VoidCallback onTap;
+
+  String get _time {
+    final at = t.lastMessageAt;
+    if (at == null) return '';
+    final day = Fmt.ymd(Fmt.toIst(at));
+    return day == Fmt.ymd(Fmt.todayIst()) ? Fmt.time(at) : Fmt.relative(day);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final unread = t.unreadCount > 0;
+    final mine = t.lastSenderId != null && t.lastSenderId == ChatService.instance.myId;
     return Pressable(
-      onTap: () => push(context, ChatScreen(thread: t)),
+      onTap: onTap,
       scale: 0.99,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.gutter, vertical: 12),
         child: Row(children: [
-          if (t.sos)
-            const IconTile(LucideIcons.siren, size: 50, radius: 25, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood)
-          else if (t.group)
-            const IconTile(LucideIcons.users, size: 50, radius: 25, bg: AppColors.navySoft, fg: AppColors.navy)
-          else
-            Avatar(t.name, size: 50, verified: t.name.startsWith('Adv.')),
+          ThreadAvatar(t),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text(t.name, style: AppText.titleSm, overflow: TextOverflow.ellipsis)),
-                Text(t.time, style: AppText.caption.copyWith(color: t.unread > 0 ? AppColors.navy : AppColors.ink3)),
+                Expanded(child: Text(t.title, style: AppText.titleSm, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                if (t.muted) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(LucideIcons.bellOff, size: 13, color: AppColors.ink3)),
+                Text(_time, style: AppText.caption.copyWith(color: unread ? AppColors.navy : AppColors.ink3)),
               ]),
               const SizedBox(height: 3),
               Row(children: [
-                Expanded(
-                  child: Text(t.last, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodySm.copyWith(color: t.unread > 0 ? AppColors.ink : AppColors.ink3)),
-                ),
-                if (t.unread > 0)
+                Expanded(child: Text('${mine ? 'You: ' : ''}${t.preview}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodySm.copyWith(color: unread ? AppColors.ink : AppColors.ink3))),
+                if (unread)
                   Container(
                     margin: const EdgeInsets.only(left: 8),
-                    width: 20,
+                    constraints: const BoxConstraints(minWidth: 20),
                     height: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(color: AppColors.navy, shape: BoxShape.circle),
-                    child: Text('${t.unread}', style: AppText.caption.copyWith(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(10)),
+                    child: Text(t.unreadCount > 99 ? '99+' : '${t.unreadCount}', style: AppText.caption.copyWith(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                   ),
               ]),
             ]),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, required this.thread});
-  final ChatThread thread;
-
-  @override
-  Widget build(BuildContext context) {
-    final msgs = thread.sos ? Mock.sosMessages : Mock.clientMessages;
-    return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(64),
-        child: Container(
-          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-          decoration: const BoxDecoration(color: AppColors.paper, border: Border(bottom: BorderSide(color: AppColors.line))),
-          child: SizedBox(
-            height: 64,
-            child: Row(children: [
-              const SizedBox(width: 12),
-              CircleIconButton(LucideIcons.chevronLeft, onTap: () => Navigator.of(context).maybePop()),
-              const SizedBox(width: 12),
-              if (thread.sos)
-                const IconTile(LucideIcons.siren, size: 38, radius: 19, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood)
-              else if (thread.group)
-                const IconTile(LucideIcons.users, size: 38, radius: 19, bg: AppColors.navySoft, fg: AppColors.navy)
-              else
-                Avatar(thread.name, size: 38),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(thread.name, style: AppText.titleSm, overflow: TextOverflow.ellipsis),
-                  Text(thread.subtitle ?? 'Online', style: AppText.caption),
-                ]),
-              ),
-              CircleIconButton(LucideIcons.phone, filled: false, onTap: () {}),
-              const SizedBox(width: 8),
-            ]),
-          ),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.md, Space.md, Space.md, Space.md),
-        children: [
-          Center(child: Padding(padding: const EdgeInsets.only(bottom: Space.md), child: Text(thread.sos ? '12 December' : 'Today', style: AppText.caption))),
-          for (var i = 0; i < msgs.length; i++) _Bubble(m: msgs[i], showAuthor: thread.group && !msgs[i].me && (i == 0 || msgs[i - 1].author != msgs[i].author)),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(color: AppColors.paper, border: Border(top: BorderSide(color: AppColors.line))),
-        padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
-        child: Row(children: [
-          CircleIconButton(LucideIcons.plus, onTap: () {}),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Container(
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(Radii.pill), border: Border.all(color: AppColors.line)),
-              child: Text('Message', style: AppText.body.copyWith(color: AppColors.ink4)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 42,
-            height: 42,
-            decoration: const BoxDecoration(color: AppColors.navy, shape: BoxShape.circle),
-            child: const Icon(LucideIcons.mic, size: 18, color: Colors.white),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.showAuthor});
-  final Message m;
-  final bool showAuthor;
-
-  @override
-  Widget build(BuildContext context) {
-    if (m.kind == 'system') {
-      return Center(
-        child: Container(
-          margin: const EdgeInsets.only(bottom: Space.md),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(color: AppColors.oxbloodSoft, borderRadius: BorderRadius.circular(Radii.pill)),
-          child: Text(m.text, style: AppText.caption.copyWith(color: AppColors.oxblood, fontWeight: FontWeight.w600)),
-        ),
-      );
-    }
-    final fg = m.me ? Colors.white : AppColors.ink;
-    Widget content;
-    switch (m.kind) {
-      case 'voice':
-        content = Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.play, size: 16, color: fg),
-          const SizedBox(width: 8),
-          for (var i = 0; i < 22; i++)
-            Container(
-              width: 2.5,
-              height: 6.0 + (i * 7 % 13),
-              margin: const EdgeInsets.symmetric(horizontal: 1),
-              decoration: BoxDecoration(color: fg.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(2)),
-            ),
-          const SizedBox(width: 8),
-          Text('0:24', style: AppText.caption.copyWith(color: fg.withValues(alpha: 0.8))),
-        ]);
-      case 'location':
-        content = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: const SizedBox(width: 210, height: 110, child: MapView(center: Offset(0.5, 0.55))),
-          ),
-          const SizedBox(height: 8),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(LucideIcons.navigation, size: 13, color: fg),
-            const SizedBox(width: 6),
-            Text('Live location · Shivajinagar PS', style: AppText.caption.copyWith(color: fg)),
-          ]),
-        ]);
-      case 'file':
-        content = Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
-            child: Icon(LucideIcons.fileText, size: 17, color: fg),
-          ),
-          const SizedBox(width: 10),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(m.text, style: AppText.label.copyWith(color: fg)),
-            Text('PDF · 14 pages', style: AppText.caption.copyWith(color: fg.withValues(alpha: 0.7))),
-          ]),
-        ]);
-      default:
-        content = Text(m.text, style: AppText.body.copyWith(color: fg, height: 1.4));
-    }
-
-    return Align(
-      alignment: m.me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Column(crossAxisAlignment: m.me ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-          if (showAuthor) Padding(padding: const EdgeInsets.only(left: 12, bottom: 4, top: 6), child: Text(m.author!, style: AppText.caption.copyWith(color: AppColors.navy, fontWeight: FontWeight.w600))),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
-            child: Container(
-              padding: EdgeInsets.all(m.kind == 'location' ? 6 : 12),
-              decoration: BoxDecoration(
-                color: m.me ? AppColors.navy : AppColors.surface,
-                border: m.me ? null : Border.all(color: AppColors.line),
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(18),
-                  topRight: const Radius.circular(18),
-                  bottomLeft: Radius.circular(m.me ? 18 : 6),
-                  bottomRight: Radius.circular(m.me ? 6 : 18),
-                ),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                content,
-                const SizedBox(height: 4),
-                Text(m.time, style: AppText.caption.copyWith(fontSize: 10.5, color: m.me ? Colors.white60 : AppColors.ink4)),
-              ]),
-            ),
           ),
         ]),
       ),

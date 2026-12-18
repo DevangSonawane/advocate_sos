@@ -19,6 +19,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:advocate_sos/data/api/chat_service.dart' show ChatThreadInfo;
+import 'package:advocate_sos/features/cases/credits_screen.dart';
+import 'package:advocate_sos/features/chat/group_screens.dart';
+import 'package:advocate_sos/features/client/my_requests_screen.dart';
+import 'package:advocate_sos/features/consultations/consultation_screen.dart';
+import 'package:advocate_sos/features/consultations/consultations_screen.dart';
+import 'package:advocate_sos/features/courts/court_requests_screen.dart';
 import 'package:advocate_sos/data/mock.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
 import 'package:advocate_sos/features/cases/case_form_screen.dart';
@@ -72,7 +79,6 @@ import 'package:advocate_sos/features/sos/sos_active_screen.dart';
 import 'package:advocate_sos/features/sos/sos_countdown_screen.dart';
 import 'package:advocate_sos/features/sos/sos_settings_screen.dart';
 import 'package:advocate_sos/features/sos/trusted_contacts_screen.dart';
-import 'package:advocate_sos/data/models.dart';
 import 'package:advocate_sos/main.dart';
 import 'package:advocate_sos/core/theme/tokens.dart' show appDark, AppColors;
 import 'package:advocate_sos/core/widgets/glyphs.dart';
@@ -119,6 +125,10 @@ void main() {
 
   Future<void> shot(WidgetTester tester, String name, Widget screen, {Future<void> Function(WidgetTester t)? act, Size size = _size, bool dark = false, bool golden = true, double textScale = 1}) async {
     appDark = dark;
+    // Client screens need the client side of the demo backend.
+    final clientSide = RegExp(r'^(dark/)?(45|46|47|48|49|67)').hasMatch(name);
+    if (Session.instance.user == null) Session.instance.setRole(clientSide ? Role.client : Role.advocate);
+    addTearDown(() => Session.instance.setRole(Role.advocate));
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(() => appDark = false);
@@ -271,7 +281,7 @@ void main() {
     '31_proxy': (const ProxyScreen(), null),
     '32_proxy_request': (const ProxyRequestScreen(), null),
     '33_careers': (const CareersScreen(), null),
-    '34_job_detail': (JobDetailScreen(j: Mock.jobs.first), null),
+    '34_job_detail': (const JobDetailScreen(jobId: 'job-1'), null),
     '35_compose_post': (const ComposePostScreen(), null),
     '36_premium': (const PremiumScreen(), null),
     '37_broadcast': (const BroadcastScreen(), null),
@@ -280,15 +290,15 @@ void main() {
     '38e_edit_profile': (const EditProfileScreen(), null),
     '40_notifications': (const NotificationsScreen(), null),
     '41_nearby_map': (const NearbyScreen(), null),
-    '42_chat_sos_group': (const ChatScreen(thread: ChatThread('SOS-2611 · Responders', '', '', group: true, sos: true, subtitle: '5 participants')), null),
+    '42_chat_sos_group': (const ChatScreen(threadId: 'thread-sos'), null),
     '43_updates': (const UpdatesScreen(), null),
-    '44_article': (ArticleScreen(u: Mock.updates.first), null),
+    '44_article': (const ArticleScreen(updateId: 'upd-1'), null),
     '45_client_home': (const ClientShell(), null),
     '45c_client_create_lead': (const CreateLeadScreen(), null),
     '46_client_find': (const ClientShell(initial: 1), null),
     '47_client_advocate_profile': (const AdvocateProfileScreen(advocateId: 'adv-a1'), null),
-    '48_client_case_status': (ClientCaseScreen(c: c, clientView: true), null),
-    '49_client_messages': (const MessagesScreen(threads: clientThreads), null),
+    '48_client_case_status': (ClientCaseScreen(caseId: c.id), null),
+    '49_client_messages': (const MessagesScreen(), null),
     '49b_client_sos': (const ClientShell(initial: 2), null),
     '50_permissions': (
       const PermissionsScreen(),
@@ -302,12 +312,30 @@ void main() {
     '52b_leads_client_type': (
       const LeadsScreen(),
       (t) async {
-        await t.tap(find.text('Client leads'));
+        await t.tap(find.text('Client requests'));
         await t.pump(const Duration(milliseconds: 300));
       }
     ),
     '53_lead_detail': (const LeadDetailScreen(leadId: 'lead-4'), null),
     '54_notes': (const NotesScreen(), null),
+    '60_consultations': (const ConsultationsScreen(), null),
+    '60b_consultation': (const ConsultationDetailScreen(id: 'con-2'), null),
+    '61_messages': (const MessagesScreen(), null),
+    '61b_group_chat': (const ChatScreen(threadId: 'th-grp'), null),
+    '61c_group_info': (const GroupInfoScreen(thread: ChatThreadInfo(id: 'th-grp', kind: 'group', title: 'Pune criminal bar')), null),
+    '61d_new_group': (const NewGroupScreen(), null),
+    '61e_member_picker': (const MemberPickerScreen(), null),
+    '62_open_request': (const OpenRequestScreen(requestId: 'req-1'), null),
+    '63_credits': (const CreditsScreen(), null),
+    '64_saved_updates': (const SavedUpdatesScreen(), null),
+    '65_court_requests': (const MyCourtRequestsScreen(), null),
+    '65b_court_request': (const CourtRequestScreen(), null),
+    '66_resume': (const ResumeScreen(), null),
+    '66b_my_listings': (const MyListingsScreen(), null),
+    '66c_applicants': (const ApplicantsScreen(jobId: 'job-mine', title: 'Junior for criminal practice'), null),
+    '66d_post_job': (const PostJobScreen(), null),
+    '67_client_requests_mine': (const MyRequestsScreen(), null),
+    '67b_client_request': (const MyRequestScreen(requestId: 'my-1'), null),
     '55_note_editor': (const NoteEditorScreen(noteId: 'note-1'), null),
     '01i_welcome_role_picked': (
       const WelcomeScreen(),
@@ -467,5 +495,4 @@ SosIncident _sos(String status) => SosIncident.fromJson({
       'lastLocation': {'lat': 18.5201, 'lng': 73.8602},
       'addressText': 'Near FC Road bus stop, Shivajinagar',
       'videoAvailable': false,
-      'emergencyNumbers': {'police': '112', 'women': '1091', 'ambulance': '108'},
     });

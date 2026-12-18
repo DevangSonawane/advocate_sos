@@ -66,6 +66,7 @@ class Lead {
     required this.receivedAt,
     this.updatedAt,
     this.deletedAt,
+    this.openRequestId,
     this.activities = const [],
   });
   final String id;
@@ -96,6 +97,9 @@ class Lead {
 
   /// Set only in Recently deleted.
   final DateTime? deletedAt;
+
+  /// Set when the lead came from an open client request I accepted.
+  final String? openRequestId;
 
   /// Only on `GET /v1/leads/{id}`, newest first.
   final List<LeadActivity> activities;
@@ -130,6 +134,7 @@ class Lead {
         receivedAt: _time(j['receivedAt']) ?? DateTime.now(),
         updatedAt: _time(j['updatedAt']),
         deletedAt: _time(j['deletedAt']),
+        openRequestId: j['openRequestId'] as String?,
         activities: activities ?? [for (final a in _items(j, 'activities')) LeadActivity.fromJson(a)],
       );
 }
@@ -191,13 +196,15 @@ class LeadService {
   }
 
   /// [stage]: open (default), all, or one stage. [deleted]: Recently deleted
-  /// (default stage there is `all`). [q] 2–80 chars.
-  Future<(List<Lead>, String?)> list({String? stage, String? q, String? source, String? matterType, bool deleted = false, String? cursor, int limit = 20}) async {
+  /// (default stage there is `all`). [q] 2–80 chars. [origin]: direct or
+  /// open_request.
+  Future<(List<Lead>, String?)> list({String? stage, String? q, String? source, String? matterType, String? origin, bool deleted = false, String? cursor, int limit = 20}) async {
     final j = await api.get('/v1/leads', query: {
       'stage': stage,
       'q': (q?.trim().length ?? 0) >= 2 ? q!.trim() : null,
       'source': source,
       'matterType': matterType,
+      'origin': origin,
       'deleted': deleted ? 'true' : null,
       'cursor': cursor,
       'limit': '$limit',
@@ -248,19 +255,23 @@ class LeadService {
       _changed(Lead.fromJson((await api.post('/v1/leads/$id/quote', auth: true, body: {'amountPaise': amountPaise, if (note != null && note.trim().isNotEmpty) 'note': note.trim()}))!));
 
   /// Creates a case with the lead as the client; the lead becomes retained.
-  Future<(String caseId, Lead lead)> convert(String id, {String? title, String? caseType, String? courtId}) async {
+  /// `clientLinked`: the case is now linked to the client's own account (the
+  /// lead came from their consultation request).
+  Future<(String caseId, Lead lead, bool clientLinked)> convert(String id, {String? title, String? caseType, String? courtId}) async {
     final j = (await api.create('/v1/leads/$id/convert', body: {
       if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
       'caseType': ?caseType,
       'courtId': ?courtId,
     }))!;
-    return ('${j['caseId']}', _changed(Lead.fromJson(_map(j['lead'])!)));
+    return ('${j['caseId']}', _changed(Lead.fromJson(_map(j['lead'])!)), j['clientLinked'] == true);
   }
 
   /// `contacted` (mark contacted / reopen) or `closed` with a [reason].
   Future<Lead> setStage(String id, String stage, {String? reason}) async => _changed(Lead.fromJson((await api.post('/v1/leads/$id/stage', auth: true, body: {'stage': stage, 'reason': ?reason}))!));
 
   /// To a verified advocate, never yourself. Your lead closes as referred.
+  /// 409 `LEAD_HAS_CONSULTATION` (details: consultationId, status) while the
+  /// client's consultation is still live.
   Future<Lead> refer(String id, String advocateId, {String? note}) async =>
       _changed(Lead.fromJson((await api.create('/v1/leads/$id/refer', body: {'advocateId': advocateId, if (note != null && note.trim().isNotEmpty) 'note': note.trim()}))!));
 

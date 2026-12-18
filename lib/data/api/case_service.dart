@@ -35,7 +35,7 @@ class Page<T> {
 }
 
 class CaseClient {
-  const CaseClient({this.name, this.phone, this.linked = false, this.invitedAt});
+  const CaseClient({this.name, this.phone, this.linked = false, this.invitedAt, this.accountId, this.accountName, this.accountPhotoUrl});
   final String? name;
 
   /// `+91…`
@@ -43,10 +43,25 @@ class CaseClient {
   final bool linked;
   final DateTime? invitedAt;
 
+  /// The linked client's own account (case detail only): the case came from
+  /// their consultation request. Never a phone or email.
+  final String? accountId;
+  final String? accountName;
+  final String? accountPhotoUrl;
+
   static CaseClient? fromJson(Object? v) {
     final j = _map(v);
     if (j == null) return null;
-    return CaseClient(name: j['name'] as String?, phone: j['phone'] as String?, linked: j['linked'] == true, invitedAt: _time(j['invitedAt']));
+    final a = _map(j['account']);
+    return CaseClient(
+      name: j['name'] as String?,
+      phone: j['phone'] as String?,
+      linked: j['linked'] == true,
+      invitedAt: _time(j['invitedAt']),
+      accountId: a?['id'] as String?,
+      accountName: a?['name'] as String?,
+      accountPhotoUrl: a?['photoUrl'] as String?,
+    );
   }
 }
 

@@ -3,11 +3,11 @@ import 'dart:async';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/case_service.dart' show caseTypes;
-import '../../data/api/client_lead_service.dart';
 import '../../data/api/lead_service.dart';
 import '../../data/api/me_service.dart';
 import '../../data/api/pager.dart';
 import '../cases/client_requests_screen.dart';
+import '../cases/credits_screen.dart';
 import 'lead_detail_screen.dart';
 
 export 'lead_detail_screen.dart' show LeadDetailScreen;
@@ -35,10 +35,13 @@ class LeadsScreen extends StatefulWidget {
 
 class _LeadsScreenState extends State<LeadsScreen> {
   static const _stages = ['open', 'new', 'contacted', 'consultation', 'quoted', 'retained', 'closed', 'all'];
-  int leadType = 0; // 0 = Manual leads, 1 = User-created Client leads
+  int leadType = 0; // 0 = My leads, 1 = Client requests
   int stage = 0;
   String? source;
   String? matter;
+
+  /// direct, open_request
+  String? origin;
   String? query;
   LeadSummary? summary;
   String? locked;
@@ -46,7 +49,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
   Timer? _debounce;
   int _version = LeadService.instance.version;
 
-  late final pager = Pager<Lead>((c) => LeadService.instance.list(stage: _stages[stage], q: query, source: source, matterType: matter, cursor: c));
+  late final pager = Pager<Lead>((c) => LeadService.instance.list(stage: _stages[stage], q: query, source: source, matterType: matter, origin: origin, cursor: c));
 
   @override
   void initState() {
@@ -124,6 +127,12 @@ class _LeadsScreenState extends State<LeadsScreen> {
               for (final e in caseTypes.entries) ChoiceChipX(e.value, selected: matter == e.key, onTap: () => set(() => matter = e.key)),
             ]),
             const SizedBox(height: Space.md),
+            Text('Came from', style: AppText.label),
+            const SizedBox(height: Space.xs),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in const <String?, String>{null: 'Any', 'direct': 'Direct', 'open_request': 'Client requests'}.entries) ChoiceChipX(e.value, selected: origin == e.key, onTap: () => set(() => origin = e.key)),
+            ]),
+            const SizedBox(height: Space.md),
             AppButton('Show leads', onTap: () => Navigator.of(ctx).pop()),
           ]),
         ),
@@ -145,37 +154,22 @@ class _LeadsScreenState extends State<LeadsScreen> {
     return Scaffold(
       appBar: TopBar(actions: [
         if (leadType == 0) ...[
-          CircleIconButton(LucideIcons.slidersHorizontal, badge: source != null || matter != null, onTap: _filters),
+          CircleIconButton(LucideIcons.slidersHorizontal, badge: source != null || matter != null || origin != null, onTap: _filters),
           CircleIconButton(LucideIcons.ellipsis, onTap: () async {
             await push(context, const DeletedLeadsScreen());
             _afterOpen();
           }),
           CircleIconButton(LucideIcons.plus, onTap: _add),
         ] else
-          ListenableBuilder(
-            listenable: ClientLeadService.instance,
-            builder: (context, _) => Pressable(
-              onTap: () => showAddCreditsSheet(context),
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: AppColors.brassSoft, borderRadius: BorderRadius.circular(999)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(LucideIcons.coins, size: 15, color: AppColors.brass),
-                  const SizedBox(width: 6),
-                  Text('${ClientLeadService.instance.credits} cr', style: AppText.label),
-                ]),
-              ),
-            ),
-          ),
+          const CreditsChip(),
       ]),
       body: Column(children: [
-        const PageHeading('Leads', subtitle: 'Manual enquiries & user-created nearby client leads'),
+        const PageHeading('Leads'),
         const SizedBox(height: Space.sm),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
           child: Segmented(
-            items: const ['Manual leads', 'Client leads'],
+            items: const ['My leads', 'Client requests'],
             index: leadType,
             onChanged: (i) => setState(() => leadType = i),
           ),

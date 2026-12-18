@@ -2,9 +2,11 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/nearby_service.dart';
 import '../../data/api/sos_service.dart' show GeoPoint;
-import '../../data/models.dart' show ChatThread;
+import '../../data/api/chat_service.dart';
+import '../../data/api/job_service.dart';
 import '../../state/session.dart';
 import '../chat/chat_screen.dart';
+import '../consultations/request_form.dart';
 import '../nearby/nearby_widgets.dart';
 
 /// Public profile of a verified advocate (`GET /v1/advocates/{id}`, guide
@@ -53,6 +55,36 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
   }
 
   bool get mine => Session.instance.user?.id == widget.advocateId;
+
+  bool get client => Session.instance.role == Role.client;
+
+  /// Two advocates can always chat. A client's chat comes from an accepted
+  /// consultation: without one the API answers 404.
+  Future<void> _chat() async {
+    try {
+      final t = await ChatService.instance.openWith(widget.advocateId);
+      if (mounted) push(context, ChatScreen(threadId: t.id, title: t.title, thread: t));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (client && e.status == 404) {
+        showToast(context, 'Chat opens once they accept your consultation request.', icon: LucideIcons.messageCircle);
+      } else {
+        showApiError(context, e);
+      }
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    }
+  }
+
+  Future<void> _resume() async {
+    try {
+      final url = await JobService.instance.advocateResumeUrl(widget.advocateId);
+      if (mounted) await openExternal(context, url);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      e.status == 404 ? showToast(context, 'This résumé isn\'t shared any more.', icon: LucideIcons.info) : showApiError(context, e);
+    }
+  }
 
   Future<void> _block() async {
     final name = a?.name ?? widget.initial?.name ?? 'this user';
@@ -122,6 +154,8 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
                         Wrap(spacing: 6, runSpacing: 6, children: [
                           if (c.verified) const Pill('Bar Council verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
                           if (c.available) const Pill('Available', tone: Tone.green, dot: true),
+                          // Sent to verified advocates only.
+                          if (a?.openToWork == true) const Pill('Open to work', tone: Tone.navy),
                         ]),
                       ]),
                     ),
@@ -137,6 +171,18 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
                       _Stat(c.distanceKm == null ? '–' : kmLabel(c.distanceKm!), 'From you'),
                     ]),
                   ),
+                  if (a?.hasResume == true) ...[
+                    const SizedBox(height: Space.sm),
+                    AppCard(
+                      onTap: _resume,
+                      child: Row(children: [
+                        const IconTile(LucideIcons.fileUser, bg: AppColors.navySoft, fg: AppColors.navy),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text('View résumé', style: AppText.titleSm)),
+                        const Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink4),
+                      ]),
+                    ),
+                  ],
                   if (a?.bio != null && a!.bio!.isNotEmpty) ...[
                     const SectionHeader('About', padding: EdgeInsets.fromLTRB(0, Space.xl, 0, Space.sm)),
                     Text(a!.bio!, style: AppText.body.copyWith(color: AppColors.ink)),
@@ -160,53 +206,16 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
           ? null
           : BottomActionBar(
               child: Row(children: [
-                CircleIconButton(
-                  LucideIcons.messageCircle,
-                  size: 54,
-                  onTap: () => push(context, ChatScreen(thread: ChatThread(c.name, '', '', subtitle: c.practiceAreas.map(practiceLabel).join(', ')))),
-                ),
-                const SizedBox(width: Space.sm),
+                if (client) ...[CircleIconButton(LucideIcons.messageCircle, size: 54, onTap: _chat), const SizedBox(width: Space.sm)],
                 Expanded(
-                  child: AppButton('Request consultation', onTap: () => showAppSheet(
-                        context,
-                        title: 'Request a consultation',
-                        subtitle: '${c.name} will be notified and can accept or decline.',
-                        child: _RequestForm(name: c.name),
-                      )),
+                  child: client
+                      ? AppButton('Request consultation', onTap: () => requestConsultation(context, advocateId: widget.advocateId, name: c.name, near: widget.near))
+                      : AppButton('Message', icon: LucideIcons.send, onTap: _chat),
                 ),
               ]),
             ),
     );
   }
-}
-
-class _RequestForm extends StatefulWidget {
-  const _RequestForm({required this.name});
-  final String name;
-  @override
-  State<_RequestForm> createState() => _RequestFormState();
-}
-
-class _RequestFormState extends State<_RequestForm> {
-  int mode = 0;
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SelectField(label: 'Type of matter', value: 'Property dispute'),
-          const SizedBox(height: Space.md),
-          const AppField(label: 'Briefly describe your issue', maxLines: 3, hint: 'What happened, and what help do you need?'),
-          const SizedBox(height: Space.md),
-          Align(alignment: Alignment.centerLeft, child: Text('Preferred', style: AppText.label.copyWith(color: AppColors.ink2))),
-          const SizedBox(height: 8),
-          Segmented(items: const ['In person', 'Phone call', 'Chat'], index: mode, onChanged: (i) => setState(() => mode = i)),
-          const SizedBox(height: Space.lg),
-          AppButton('Send request', onTap: () {
-            Navigator.of(context).pop();
-            showToast(context, 'Request sent to ${widget.name}');
-          }),
-        ]),
-      );
 }
 
 class _Stat extends StatelessWidget {

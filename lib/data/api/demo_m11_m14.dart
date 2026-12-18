@@ -20,8 +20,6 @@ class _DemoM11 {
 final _m = _DemoM11();
 
 extension _DemoM11Routes on DemoBackend {
-  static const _emergency = {'police': '112', 'women': '1091', 'ambulance': '108', 'nearestPoliceStation': null};
-
   void _seedM11() {
     final s = _m;
     for (final l in [s.advocates, s.blocks, s.contacts, s.invites, s.incidents, s.incoming, s.calls, s.leads, s.myNotes]) {
@@ -122,7 +120,6 @@ extension _DemoM11Routes on DemoBackend {
         'addressText': 'Near FC Road bus stop, Shivajinagar',
         'note': note,
         'videoAvailable': false,
-        'emergencyNumbers': _emergency,
       };
 
   Map<String, dynamic> _lead(String id, String name, String stage, String source, DateTime at, {String? phone, String? matter, String? area, String? enquiry, String? detail, DateTime? consultationAt, int? fee, String? closedReason}) => {
@@ -142,6 +139,7 @@ extension _DemoM11Routes on DemoBackend {
         'consultationMode': consultationAt == null ? null : 'in_person',
         'followUpAt': null,
         'caseId': null,
+        'openRequestId': null,
         'closedReason': closedReason,
         'receivedAt': at.toIso8601String(),
         'updatedAt': at.toIso8601String(),
@@ -301,8 +299,6 @@ extension _DemoM11Routes on DemoBackend {
             }
           }
           return _json(200, _m.sosSettings);
-        case 'emergency-numbers':
-          return _json(200, _emergency);
         case 'history':
           final role = u.queryParameters['role'] ?? 'raised';
           final list = _m.incidents.where((i) => role == 'raised' ? i['myRole'] == 'requester' : i['myRole'] == 'responder' || i['myStatus'] != null).toList().reversed.toList();
@@ -659,6 +655,7 @@ extension _DemoM11Routes on DemoBackend {
         if (stage == 'open' && !const {'new', 'contacted', 'consultation', 'quoted'}.contains(l['stage'])) return false;
         if (stage != 'open' && stage != 'all' && l['stage'] != stage) return false;
         if (q['source'] != null && l['source'] != q['source']) return false;
+        if (q['origin'] != null && (l['openRequestId'] != null) != (q['origin'] == 'open_request')) return false;
         if (q['matterType'] != null && l['matterType'] != q['matterType']) return false;
         if (text != null && ![l['name'], l['enquiry'], l['area'], l['sourceDetail'], l['phone']].any((v) => v != null && '$v'.toLowerCase().contains(text))) return false;
         return true;
@@ -773,7 +770,7 @@ extension _DemoM11Routes on DemoBackend {
         l['caseId'] = c['id'];
         _act(l, 'converted', data: {'caseId': c['id']});
         _moveLead(l, 'retained');
-        return _json(201, {'caseId': c['id'], 'lead': _leadOut(l)});
+        return _json(201, {'caseId': c['id'], 'lead': _leadOut(l), 'clientLinked': false});
       case 'stage':
         final to = b['stage'];
         if (to == 'contacted') {
@@ -801,6 +798,8 @@ extension _DemoM11Routes on DemoBackend {
         final to = '${b['advocateId'] ?? ''}';
         if (to == Session.instance.user?.id) return _err(422, 'LEAD_REFER_SELF', 'You can\'t refer a lead to yourself.');
         if (!_m.advocates.any((a) => a['id'] == to)) return _err(422, 'LEAD_REFER_TARGET_INVALID', 'You can refer a lead only to a verified advocate.');
+        final live = _x.consultations.where((c) => c['leadId'] == l['id'] && const {'pending', 'proposed', 'accepted'}.contains(c['status'])).firstOrNull;
+        if (live != null) return _err(409, 'LEAD_HAS_CONSULTATION', 'End the consultation with this client first.', details: {'consultationId': live['id'], 'status': live['status']});
         l['closedReason'] = 'referred';
         _act(l, 'referred', text: b['note'] as String?, data: {'advocateId': to});
         _moveLead(l, 'closed');

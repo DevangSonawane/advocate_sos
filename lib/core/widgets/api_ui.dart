@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api/api_error.dart';
+import '../../state/session.dart';
+import '../format.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import 'buttons.dart';
@@ -13,7 +15,42 @@ import 'surfaces.dart';
 /// (`VALIDATION_FAILED`) belong under their fields; this is the toast text.
 String apiErrorText(ApiException e) => switch (e.code) {
       'NETWORK' || 'TIMEOUT' => e.message,
-      'FORBIDDEN' => 'This is for advocates only.',
+      'FORBIDDEN' => Session.instance.role == Role.client ? 'This is for advocates only.' : 'Your account can\'t do this.',
+      'ADVOCATE_NOT_VERIFIED' => 'You can use this once your enrolment is verified.',
+      'CONSULTATION_ALREADY_OPEN' => 'You already have an open request with this advocate.',
+      'CONSULTATION_STATE_CONFLICT' || 'OPEN_REQUEST_STATE_CONFLICT' || 'JOB_STATE_CONFLICT' || 'APPLICATION_STATE_CONFLICT' => 'This has changed meanwhile. The latest is shown now.',
+      'CONSULTATION_STARTED' => 'The consultation has already started.',
+      'CONSULTATION_NOT_STARTED' => 'You can do this once the consultation has started.',
+      'CONSULTATION_RESCHEDULE_PENDING' => 'A new time is already waiting for an answer.',
+      'CONSULTATION_RESCHEDULE_OWN' => 'The other person needs to answer the time you proposed.',
+      'CONSULTATION_RESCHEDULE_PAST' => 'The proposed time has passed. Propose another.',
+      'CONSULTATION_NO_RESCHEDULE' => 'There is no new time to answer any more.',
+      'LEAD_HAS_CONSULTATION' => 'End the consultation with this client first, then refer the lead.',
+      'COURT_REQUEST_EXISTS' => 'This court is already requested and waiting for review.',
+      'CHAT_READ_ONLY' => 'You can\'t send messages in this chat any more.',
+      'CHAT_WAIT_FOR_REPLY' => 'You can send more once they reply.',
+      'CHAT_LIMIT_REACHED' => 'You\'ve started many chats today. Try again tomorrow.',
+      'GROUP_ROLE_REQUIRED' => 'Only the group owner or an admin can do this.',
+      'MEMBERS_NOT_AVAILABLE' => 'Some people can\'t be added. They are marked in the list.',
+      'GROUP_FULL' => 'A group can have at most 50 members.',
+      'CANNOT_CHANGE_OWNER' => 'The owner\'s role can\'t be changed.',
+      'GROUP_LIMIT_REACHED' => switch (DateTime.tryParse('${e.details?['retryAt']}')) {
+          final DateTime at => 'You can create 5 groups a day. Try again ${Fmt.when(at)}.',
+          _ => 'You can create 5 groups a day. Try again tomorrow.',
+        },
+      'MESSAGE_EDIT_EXPIRED' => 'Messages can be edited for 15 minutes.',
+      'MESSAGE_DELETE_EXPIRED' => 'Messages can be deleted for everyone for 1 hour.',
+      'MESSAGE_NOT_EDITABLE' => 'Only text messages can be edited.',
+      'FILE_ALREADY_USED' => 'This file was already sent. Attach it again.',
+      'RESUME_REQUIRED' => 'Add your résumé first.',
+      'ALREADY_APPLIED' => 'You have already applied to this listing.',
+      'JOB_CLOSED' => 'This listing is closed.',
+      'CREDITS_INSUFFICIENT' => 'You don\'t have enough credits.',
+      'OPEN_REQUEST_FULL' => 'Other advocates already accepted this request. No credits were used.',
+      'PRICE_CHANGED' => 'The credits needed have changed. Check and accept again.',
+      'ALREADY_IN_CONTACT' => 'You\'re already in contact with this client.',
+      'OPEN_REQUEST_LOCKED' => 'An advocate has accepted, so this can\'t be changed now.',
+      'CONTACT_IN_TEXT' => 'Remove phone numbers, emails and links. Advocates contact you in chat.',
       'NOT_FOUND' => 'Not found. It may have been deleted.',
       'CASE_DISPOSED' => 'Reopen the case first.',
       'DOCUMENT_NEEDS_CASE' => 'Link it to a case first.',

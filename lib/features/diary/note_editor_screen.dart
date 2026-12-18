@@ -2,10 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:just_audio/just_audio.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/media/voice_recorder.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/case_service.dart' show CaseInfo;
@@ -356,7 +355,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Future<void> _record() async {
     if (!await _ensureSaved(fallbackTitle: 'Voice note')) return;
     if (!mounted) return;
-    final rec = await showAppSheet<(String, int)>(context, title: 'Record a voice note', subtitle: 'Up to 10 minutes.', child: const _Recorder());
+    final rec = await showAppSheet<(String, int)>(context, title: 'Record a voice note', subtitle: 'Up to 10 minutes.', child: const VoiceRecorder());
     if (rec == null || !mounted) return;
     final (path, sec) = rec;
     setState(() => voiceBusy = true);
@@ -597,88 +596,5 @@ class _Chip extends StatelessWidget {
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 180), child: Text(label, style: AppText.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
           ]),
         ),
-      );
-}
-
-/// Records AAC into an .m4a file; stops by itself at 10 minutes. Pops
-/// (path, seconds).
-class _Recorder extends StatefulWidget {
-  const _Recorder();
-  @override
-  State<_Recorder> createState() => _RecorderState();
-}
-
-class _RecorderState extends State<_Recorder> {
-  final rec = AudioRecorder();
-  Timer? _t;
-  int sec = 0;
-  bool started = false;
-  String? problem;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  Future<void> _start() async {
-    try {
-      if (!await rec.hasPermission()) {
-        setState(() => problem = 'Allow the microphone in Settings to record.');
-        return;
-      }
-      final dir = await getTemporaryDirectory();
-      final path = '${dir.path}/note_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      await rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100, numChannels: 1), path: path);
-      if (!mounted) return;
-      setState(() => started = true);
-      _t = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        setState(() => sec++);
-        if (sec >= noteVoiceMaxSec) _stop();
-      });
-    } catch (e) {
-      if (mounted) setState(() => problem = 'Couldn\'t start recording.');
-    }
-  }
-
-  Future<void> _stop() async {
-    _t?.cancel();
-    final path = await rec.stop();
-    if (!mounted) return;
-    Navigator.of(context).pop(path == null || sec < 1 ? null : (path, sec));
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    rec.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.lg),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (problem != null) ...[
-            NoteBox(problem!, icon: LucideIcons.micOff),
-            const SizedBox(height: Space.md),
-            AppButton('Close', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).pop()),
-          ] else ...[
-            Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}', style: AppText.serifNumeral(48)),
-            const SizedBox(height: 4),
-            Text(started ? 'Recording · stops at 10:00' : 'Starting…', style: AppText.caption),
-            const SizedBox(height: Space.lg),
-            Row(children: [
-              Expanded(child: AppButton('Cancel', tone: ButtonTone.secondary, onTap: () async {
-                _t?.cancel();
-                await rec.cancel();
-                if (context.mounted) Navigator.of(context).pop();
-              })),
-              const SizedBox(width: Space.sm),
-              Expanded(child: AppButton('Stop & save', tone: ButtonTone.danger, icon: LucideIcons.square, onTap: started ? _stop : null)),
-            ]),
-          ],
-        ]),
       );
 }
