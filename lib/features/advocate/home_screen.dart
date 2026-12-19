@@ -12,7 +12,6 @@ import '../cases/cases_screen.dart';
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../cases/credits_screen.dart' show creditText;
-import '../chat/chat_screen.dart';
 import '../diary/diary_widgets.dart';
 import '../diary/display_board_screen.dart';
 import '../consultations/consultations_screen.dart';
@@ -93,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 // Chats badge: unread messages (hidden at 0).
                 ListenableBuilder(
                   listenable: Session.instance,
-                  builder: (_, _) => CircleIconButton(LucideIcons.messageCircle, size: 42, badge: Session.instance.counts.unreadChat > 0, onTap: () => push(context, const MessagesScreen())),
+                  builder: (_, _) => CircleIconButton(LucideIcons.messageCircle, size: 42, badge: Session.instance.counts.unreadChat > 0, onTap: () => onNavigate(3)),
                 ),
                 const SizedBox(width: 8),
                 // Bell badge: unread count (hidden at 0); the demo keeps its dot.

@@ -11,6 +11,7 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/chat_service.dart';
 import '../../data/api/file_service.dart';
+import '../../data/api/me_service.dart';
 import '../../data/api/nearby_service.dart';
 import '../../data/api/notification_service.dart';
 import '../../data/api/sos_service.dart' show GeoPoint;
@@ -195,7 +196,10 @@ class _ChatScreenState extends State<ChatScreen> {
     final last = items.where((m) => m.send == ChatSend.sent).firstOrNull;
     if (last == null || last.id == _readUpTo) return;
     _readUpTo = last.id;
-    svc.markRead(widget.threadId, last.id).then((_) => NotificationService.instance.refreshCount());
+    svc.markRead(widget.threadId, last.id).then((_) {
+      NotificationService.instance.refreshCount();
+      MeService.instance.refreshQuietly();
+    });
   }
 
   // ---- socket ----

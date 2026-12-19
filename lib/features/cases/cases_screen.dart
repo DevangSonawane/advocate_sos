@@ -18,7 +18,8 @@ import 'saved_calculations_screen.dart';
 
 /// Case list (`GET /v1/cases?status=&q=&courtId=&type=&sort=`), paged.
 class CasesScreen extends StatefulWidget {
-  const CasesScreen({super.key});
+  const CasesScreen({super.key, this.standalone = true});
+  final bool standalone;
   @override
   State<CasesScreen> createState() => _CasesScreenState();
 }
@@ -108,7 +109,8 @@ class _CasesScreenState extends State<CasesScreen> {
   @override
   Widget build(BuildContext context) {
     _syncVersion();
-    return SafeArea(
+    final body = SafeArea(
+      top: !widget.standalone,
       bottom: false,
       child: ListenableBuilder(
         listenable: pager,
@@ -121,11 +123,11 @@ class _CasesScreenState extends State<CasesScreen> {
             onRefresh: () => pager.load(reset: true),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: Space.dock),
+              padding: EdgeInsets.only(bottom: widget.standalone ? pageBottom(context) : Space.dock),
               children: [
                 PageHeading(
                   'Case diary',
-                  padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+                  padding: EdgeInsets.fromLTRB(Space.gutter, widget.standalone ? Space.xs : Space.sm, Space.gutter, 0),
                   trailing: Row(children: [
                     CircleIconButton(LucideIcons.folderLock, onTap: () => _open(const DocumentVaultScreen())),
                     const SizedBox(width: 8),
@@ -239,6 +241,7 @@ class _CasesScreenState extends State<CasesScreen> {
         ),
       ),
     );
+    return widget.standalone ? Scaffold(appBar: const TopBar(), body: body) : body;
   }
 }
 

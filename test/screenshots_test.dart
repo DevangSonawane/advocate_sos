@@ -37,6 +37,7 @@ import 'package:advocate_sos/features/courts/courts_screen.dart';
 import 'package:advocate_sos/features/courts/court_detail_screen.dart';
 import 'package:advocate_sos/features/courts/holidays_screen.dart';
 import 'package:advocate_sos/features/cases/case_detail_screen.dart';
+import 'package:advocate_sos/features/cases/cases_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
 import 'package:advocate_sos/features/cases/cnr_lookup_screen.dart';
 import 'package:advocate_sos/features/cases/document_vault_screen.dart';
@@ -271,7 +272,7 @@ void main() {
     '19_display_board': (const DisplayBoardScreen(), null),
     '20_bar_association': (const BarAssociationScreen(), null),
     '20b_police_admin': (const PoliceAdminScreen(), null),
-    '21_cases': (const AdvocateShell(initial: 3), null),
+    '21_cases': (const CasesScreen(), null),
     '22_case_detail': (CaseDetailScreen(caseId: c.id), null),
     '23_case_fees': (CaseDetailScreen(caseId: c.id, initialTab: 3), null),
     '24_case_documents': (CaseDetailScreen(caseId: c.id, initialTab: 4), null),

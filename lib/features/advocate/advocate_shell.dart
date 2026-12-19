@@ -2,7 +2,7 @@ import '../../core/ui.dart';
 import '../../data/api/network_service.dart';
 import '../../services/live_updates.dart';
 import '../../state/session.dart';
-import '../cases/cases_screen.dart';
+import '../chat/chat_screen.dart';
 import '../diary/diary_screen.dart';
 import '../network/network_screen.dart';
 import '../sos/responder_hub_screen.dart';
@@ -34,12 +34,14 @@ class _AdvocateShellState extends State<AdvocateShell> {
   void dispose() {
     _access.removeListener(_onAccess);
     Session.instance.removeListener(_onSession);
+    _chatRefresh.dispose();
     super.dispose();
   }
 
   final _access = NetworkAccess.instance;
   late bool _on = _access.on;
   late bool _verified = Session.instance.verifiedAdvocate;
+  final _chatRefresh = ValueNotifier<int>(0);
 
   /// The server switched the feed on or off: the Network tab comes or goes.
   void _onAccess() {
@@ -58,9 +60,13 @@ class _AdvocateShellState extends State<AdvocateShell> {
     if (v) _access.check().then((_) => NetworkService.instance.sync(force: true));
   }
 
+  static const _chat = 3;
   static const _network = 4;
 
-  void go(int i) => setState(() => index = i);
+  void go(int i) {
+    if (i == _chat) _chatRefresh.value++;
+    setState(() => index = i);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,21 +79,25 @@ class _AdvocateShellState extends State<AdvocateShell> {
           HomeScreen(onNavigate: go),
           const DiaryScreen(),
           const ResponderHubScreen(),
-          const CasesScreen(),
+          MessagesScreen(showBack: false, refreshTrigger: _chatRefresh),
           if (_on) const NetworkScreen(),
         ],
       ),
-      bottomNavigationBar: AppTabBar(
-        index: at,
-        onTap: go,
-        items: [
-          (LucideIcons.house, 'Home'),
-          (LucideIcons.calendarDays, 'Diary'),
-          (LucideIcons.siren, 'SOS'),
-          (LucideIcons.briefcase, 'Cases'),
-          if (_on) (LucideIcons.users, 'Network'),
-        ],
-        sosIndex: 2,
+      bottomNavigationBar: ListenableBuilder(
+        listenable: Session.instance,
+        builder: (_, _) => AppTabBar(
+          index: at,
+          onTap: go,
+          items: [
+            (LucideIcons.house, 'Home'),
+            (LucideIcons.calendarDays, 'Diary'),
+            (LucideIcons.siren, 'SOS'),
+            (LucideIcons.messageCircle, 'Chat'),
+            if (_on) (LucideIcons.users, 'Network'),
+          ],
+          sosIndex: 2,
+          badges: {if (Session.instance.counts.unreadChat > 0) _chat},
+        ),
       ),
     );
   }
@@ -97,14 +107,15 @@ class _AdvocateShellState extends State<AdvocateShell> {
 /// into a navy pill with its label. When [sosIndex] is set, that slot is a red
 /// SOS disc with a soft pulse.
 class AppTabBar extends StatelessWidget {
-  const AppTabBar({super.key, required this.index, required this.onTap, required this.items, this.sosIndex});
+  const AppTabBar({super.key, required this.index, required this.onTap, required this.items, this.sosIndex, this.badges = const {}});
   final int index;
   final ValueChanged<int> onTap;
   final List<(IconData, String)> items;
   final int? sosIndex;
+  final Set<int> badges;
 
   @override
-  Widget build(BuildContext context) => _CapsuleBar(index: index, onTap: onTap, items: items, sosIndex: sosIndex);
+  Widget build(BuildContext context) => _CapsuleBar(index: index, onTap: onTap, items: items, sosIndex: sosIndex, badges: badges);
 }
 
 /// Space under the floating capsule. Gesture bars (iOS home indicator,
@@ -119,11 +130,12 @@ double navBarGap(double inset) {
 /// Light floating capsule. Inactive tabs are icons only; the active tab grows
 /// into a navy pill with its label. SOS sits inside the bar as a red disc.
 class _CapsuleBar extends StatelessWidget {
-  const _CapsuleBar({required this.index, required this.onTap, required this.items, this.sosIndex});
+  const _CapsuleBar({required this.index, required this.onTap, required this.items, this.sosIndex, this.badges = const {}});
   final int index;
   final ValueChanged<int> onTap;
   final List<(IconData, String)> items;
   final int? sosIndex;
+  final Set<int> badges;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +178,23 @@ class _CapsuleBar extends StatelessWidget {
                       padding: EdgeInsets.symmetric(horizontal: index == i ? (compact ? 11 : 16) : (compact ? 8 : 13)),
                       decoration: BoxDecoration(color: index == i ? AppColors.navy : Colors.transparent, borderRadius: BorderRadius.circular(999)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(items[i].$1, size: 21, color: index == i ? Colors.white : AppColors.ink3),
+                        Stack(clipBehavior: Clip.none, children: [
+                          Icon(items[i].$1, size: 21, color: index == i ? Colors.white : AppColors.ink3),
+                          if (badges.contains(i))
+                            Positioned(
+                              right: -3,
+                              top: -2,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: AppColors.oxblood,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: index == i ? AppColors.navy : AppColors.surface, width: 1.5),
+                                ),
+                              ),
+                            ),
+                        ]),
                         AnimatedSize(
                           duration: const Duration(milliseconds: 280),
                           curve: Curves.easeOutCubic,
