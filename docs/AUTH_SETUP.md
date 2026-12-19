@@ -23,6 +23,7 @@ values, so they're built into the app (`lib/data/api/api_config.dart`) and
 |---|---|---|
 | Adv360 | Web (`serverClientId`) | `88502904003-sntfl506ieueui7g8jh63p560uq4d1de.apps.googleusercontent.com` |
 | Advo360 Android (debug) | Android, `com.advo360.app`, debug SHA-1 `89:10:D5:E5:0C:3D:8C:65:FC:7C:BF:38:FD:8C:F2:64:D1:EF:88:88` | `88502904003-31r62brsfvds1nl8dfjqhqm6jk0luoi5.apps.googleusercontent.com` |
+| Advo360 Android (release) | Android, `com.advo360.app`, release SHA-1 `4F:B2:61:08:3E:08:3C:65:66:F0:24:04:82:C3:73:46:5B:84:8D:B8` (created 19 Dec 2026) | `88502904003-3v773jjjehlniq5j6e863vd5kdp1mu8b.apps.googleusercontent.com` |
 | Advo360 iOS | iOS, `com.advo360.app` | `88502904003-5sq92amccu9elmaej9a02t2mr6i7k076.apps.googleusercontent.com` |
 
 iOS URL scheme (in Info.plist): `com.googleusercontent.apps.88502904003-5sq92amccu9elmaej9a02t2mr6i7k076`
@@ -35,8 +36,9 @@ iOS URL scheme (in Info.plist): `com.googleusercontent.apps.88502904003-5sq92amc
 2. **Backend.** Send the three client IDs above to the backend team for
    `GOOGLE_OAUTH_CLIENT_IDS`. Until then a real Google sign-in returns `SOCIAL_TOKEN_INVALID`.
 3. **Other machines / release.** The debug SHA-1 is from *this Mac's* `~/.android/debug.keystore`.
-   Another developer's machine, the release upload key and the Play App Signing key each need
-   their SHA-1 added (edit the Android client, or add another Android client). Get one with:
+   The release key is done. Another developer's machine and the Play App Signing key each still
+   need their own Android client here *and* their SHA-1 on the Maps key (adding a SHA-1 in
+   Firebase does not create the client). Get one with:
 
    ```bash
    cd android && ./gradlew signingReport
