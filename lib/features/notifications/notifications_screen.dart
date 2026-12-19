@@ -151,6 +151,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return (LucideIcons.coins, AppColors.brass, AppColors.brassSoft);
     case 'open_request':
       return (LucideIcons.inbox, AppColors.navy, AppColors.navySoft);
+    case 'proxy':
+      return (LucideIcons.gavel, AppColors.navy, AppColors.navySoft);
+    case 'network':
+      return switch (type) {
+        'network.likes' => (LucideIcons.heart, AppColors.oxblood, AppColors.oxbloodSoft),
+        'network.comments' => (LucideIcons.messageSquareText, AppColors.navy, AppColors.navySoft),
+        'network.connection_accepted' => (LucideIcons.userCheck, AppColors.green, AppColors.greenSoft),
+        _ => (LucideIcons.userPlus, AppColors.navy, AppColors.navySoft),
+      };
+    case 'post':
+      return (LucideIcons.fileWarning, AppColors.amber, AppColors.amberSoft);
     case 'updates':
       return (LucideIcons.newspaper, AppColors.brass, AppColors.brassSoft);
   }

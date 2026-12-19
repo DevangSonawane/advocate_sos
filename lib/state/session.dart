@@ -67,6 +67,9 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// May act where only verified advocates can (the signed-out demo may too).
+  bool get verifiedAdvocate => role == Role.advocate && (user == null || user!.isVerifiedAdvocate);
+
   bool get dark => appDark;
 
   /// Switches the whole app between the light and dark palettes.

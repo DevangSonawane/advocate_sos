@@ -1,6 +1,8 @@
 import 'api_client.dart';
 import 'court_service.dart';
 import 'demo_backend.dart';
+import 'feed_service.dart';
+import 'network_service.dart';
 
 Map<String, dynamic>? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
 List<Map<String, dynamic>> _items(Map<String, dynamic>? j, [String key = 'items']) => [for (final x in (j?[key] as List? ?? const [])) (x as Map).cast<String, dynamic>()];
@@ -304,6 +306,9 @@ class NearbyService {
   Future<BlockedUser> block(String userId) async {
     final b = BlockedUser.fromJson((await api.post('/v1/users/$userId/block', auth: true))!);
     version++;
+    // Blocking also ends follows and the connection.
+    FeedService.instance.announceBlocked(userId);
+    NetworkService.instance.sync(force: true);
     return b;
   }
 

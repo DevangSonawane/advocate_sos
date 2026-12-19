@@ -19,3 +19,4 @@ export 'format.dart';
 export 'widgets/api_ui.dart';
 export 'widgets/markdown.dart';
 export 'widgets/paged.dart';
+export 'widgets/verified_gate.dart';

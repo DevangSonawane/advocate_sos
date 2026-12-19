@@ -24,10 +24,10 @@ class ClientRequestsScreen extends StatelessWidget {
 }
 
 /// Asks for the chamber location when the feed can't be matched to a place.
-Future<void> askChamberLocation(BuildContext context) => showAppSheet(
+Future<void> askChamberLocation(BuildContext context, {String? subtitle}) => showAppSheet(
       context,
       title: 'Set your chamber location',
-      subtitle: 'Client requests are matched to where you are. Clients never see your exact location.',
+      subtitle: subtitle ?? 'Client requests are matched to where you are. Clients never see your exact location.',
       child: const Padding(padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.lg), child: ChamberLocationField()),
     );
 

@@ -22,6 +22,8 @@ import 'edit_profile_screen.dart';
 import '../../data/api/advocate_service.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/me_service.dart';
+import '../../data/api/network_service.dart';
+import '../network/network_lists.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -29,7 +31,7 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
   bool cardFailed = false;
 
   @override
@@ -37,6 +39,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     MeService.instance.refreshQuietly();
     _loadCard();
+    NetworkService.instance.sync();
+    // The connection count changed.
+    listenLive(const {'connection:updated'}, (_) => _loadCard());
   }
 
   /// The advocate card (`GET /v1/advocates/me`). Clients have none.
@@ -59,7 +64,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([Session.instance, AdvocateService.instance.profileVersion]), builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([Session.instance, AdvocateService.instance.profileVersion, NetworkAccess.instance, NetworkService.instance]), builder: (context, _) => _build(context));
 
   Widget _build(BuildContext context) {
     final me = Mock.me;
@@ -141,7 +146,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Container(width: 1, height: 30, color: AppColors.line),
                       _Stat('$responded', 'SOS responded'),
                       Container(width: 1, height: 30, color: AppColors.line),
-                      _Stat('$connections', 'Connections'),
+                      _Stat('$connections', 'Connections', onTap: NetworkAccess.instance.on ? () => push(context, const ConnectionsScreen(initialTab: 1)).then((_) => _loadCard()) : null),
                     ],
                   ),
                 ),
@@ -249,6 +254,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ),
+            if (advocate && NetworkAccess.instance.on) ...[
+              const SectionHeader('Network'),
+              GroupedList(
+                inset: 52,
+                children: [
+                  ListRow(
+                    leading: const Icon(LucideIcons.messageSquareText, size: 20, color: AppColors.ink2),
+                    title: 'My posts',
+                    onTap: () => push(context, UserPostsScreen.mine()),
+                  ),
+                  VerifiedGate(
+                    child: ListRow(
+                      leading: const Icon(LucideIcons.bookmark, size: 20, color: AppColors.ink2),
+                      title: 'Saved posts',
+                      onTap: () => push(context, const SavedPostsScreen()),
+                    ),
+                  ),
+                  VerifiedGate(
+                    child: ListRow(
+                      leading: const Icon(LucideIcons.users, size: 20, color: AppColors.ink2),
+                      title: 'Connections',
+                      subtitle: switch (NetworkService.instance.incoming) { 0 => null, 1 => '1 request waiting', final n => '$n requests waiting' },
+                      onTap: () => push(context, const ConnectionsScreen()).then((_) => _loadCard()),
+                    ),
+                  ),
+                  ListRow(
+                    leading: const Icon(LucideIcons.userCheck, size: 20, color: AppColors.ink2),
+                    title: 'Followers',
+                    onTap: () => push(context, PeopleScreen.followers(userId: NetworkService.myId)),
+                  ),
+                  ListRow(
+                    leading: const Icon(LucideIcons.userPlus, size: 20, color: AppColors.ink2),
+                    title: 'Following',
+                    onTap: () => push(context, PeopleScreen.following(userId: NetworkService.myId)),
+                  ),
+                ],
+              ),
+            ],
             const SectionHeader('Safety'),
             GroupedList(
               inset: 52,
@@ -345,17 +388,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.v, this.l);
+  const _Stat(this.v, this.l, {this.onTap});
   final String v;
   final String l;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Expanded(
-    child: Column(
-      children: [
-        Text(v, style: AppText.numeral(24)),
-        const SizedBox(height: 4),
-        Text(l, style: AppText.caption),
-      ],
+    child: Pressable(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Text(v, style: AppText.numeral(24)),
+          const SizedBox(height: 4),
+          Text(l, style: AppText.caption),
+        ],
+      ),
     ),
   );
 }

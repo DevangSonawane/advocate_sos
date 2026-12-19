@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:advocate_sos/data/api/advocate_service.dart';
 import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/auth_models.dart';
+import 'package:advocate_sos/data/api/network_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/state/session.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -53,6 +54,8 @@ import 'package:advocate_sos/features/diary/police_admin_screen.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
 import 'package:advocate_sos/features/network/careers_screen.dart';
 import 'package:advocate_sos/features/network/compose_post_screen.dart';
+import 'package:advocate_sos/features/network/network_lists.dart';
+import 'package:advocate_sos/features/network/post_screen.dart';
 import 'package:advocate_sos/features/network/proxy_screen.dart';
 import 'package:advocate_sos/features/onboarding/enrolment_screen.dart';
 import 'package:advocate_sos/features/onboarding/otp_screen.dart';
@@ -129,6 +132,11 @@ void main() {
     final clientSide = RegExp(r'^(dark/)?(45|46|47|48|49|67)').hasMatch(name);
     if (Session.instance.user == null) Session.instance.setRole(clientSide ? Role.client : Role.advocate);
     addTearDown(() => Session.instance.setRole(Role.advocate));
+    // The Network shows once the server says it's on.
+    await tester.runAsync(() async {
+      await NetworkAccess.instance.check();
+      await NetworkService.instance.sync(force: true);
+    });
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(() => appDark = false);
@@ -279,7 +287,17 @@ void main() {
     '29f_recently_deleted': (const RecentlyDeletedScreen(), null),
     '30_network_feed': (const AdvocateShell(initial: 4), null),
     '31_proxy': (const ProxyScreen(), null),
-    '32_proxy_request': (const ProxyRequestScreen(), null),
+    '32_proxy_request': (const ProxyFormScreen(), null),
+    '32b_proxy_detail': (const ProxyDetailScreen(id: 'px-1'), null),
+    '32c_proxy_mine': (const ProxyDetailScreen(id: 'px-mine'), null),
+    '32d_proxy_accepted': (const ProxyDetailScreen(id: 'px-took'), null),
+    '32e_post': (const PostScreen(postId: 'post-1'), null),
+    '32f_connections': (const ConnectionsScreen(), null),
+    '32g_saved_posts': (const SavedPostsScreen(), null),
+    '32h_my_posts': (UserPostsScreen.mine(), null),
+    '32i_followers': (PeopleScreen.followers(userId: 'me'), null),
+    '32j_tag': (const TagFeedScreen(tag: 'Pune'), null),
+    '32k_advocate_profile': (const AdvocateProfileScreen(advocateId: 'adv-a2'), null),
     '33_careers': (const CareersScreen(), null),
     '34_job_detail': (const JobDetailScreen(jobId: 'job-1'), null),
     '35_compose_post': (const ComposePostScreen(), null),

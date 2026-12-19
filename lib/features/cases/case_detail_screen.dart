@@ -8,8 +8,11 @@ import '../../data/api/chat_service.dart';
 import '../../data/api/client_case_service.dart';
 import '../../data/api/limitation_service.dart';
 import '../../data/api/pager.dart';
+import '../../data/api/proxy_service.dart';
 import '../chat/chat_screen.dart';
 import '../courts/court_detail_screen.dart';
+import '../network/proxy_detail_screen.dart';
+import '../network/proxy_form_screen.dart';
 import 'case_form_screen.dart';
 import 'cases_screen.dart' show hearingStatusPill;
 import 'document_vault_screen.dart';
@@ -165,7 +168,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
               const SizedBox(height: Space.md),
               switch (tab) {
                 0 => d == null ? (error != null ? ErrorBlock(error: error!, onRetry: _reload) : const LoadingBlock()) : _Overview(d: d!, onChanged: _reload),
-                1 => _HearingsTab(key: ValueKey('h$rev'), caseId: id, disposed: c.disposed, onChanged: _reload, onReopen: _reopen),
+                1 => _HearingsTab(key: ValueKey('h$rev'), caseId: id, title: c.title, courtName: c.court?.name, disposed: c.disposed, onChanged: _reload, onReopen: _reopen),
                 2 => _NotesTab(key: ValueKey('n$rev'), caseId: id),
                 3 => _FeesTab(key: ValueKey('f$rev'), caseId: id, onChanged: _reload),
                 4 => CaseDocumentsTab(key: ValueKey('d$rev'), caseId: id, onChanged: _reload),
@@ -542,8 +545,10 @@ class _HearingFormState extends State<_HearingForm> {
 }
 
 class _HearingsTab extends StatefulWidget {
-  const _HearingsTab({super.key, required this.caseId, required this.disposed, required this.onChanged, required this.onReopen});
+  const _HearingsTab({super.key, required this.caseId, required this.title, this.courtName, required this.disposed, required this.onChanged, required this.onReopen});
   final String caseId;
+  final String title;
+  final String? courtName;
   final bool disposed;
   final Future<void> Function() onChanged;
   final Future<void> Function() onReopen;
@@ -611,6 +616,7 @@ class _HearingsTabState extends State<_HearingsTab> {
 
   Future<void> _actions(HearingItem h) async {
     final canRecord = !h.held && Fmt.day(h.date).compareTo(Fmt.todayIst()) <= 0;
+    final canProxy = !h.held && !widget.disposed && Fmt.day(h.date).compareTo(Fmt.todayIst()) >= 0;
     final a = await showAppSheet<String>(
       context,
       title: Fmt.dateLong(h.date),
@@ -620,6 +626,10 @@ class _HearingsTabState extends State<_HearingsTab> {
         child: Builder(
           builder: (ctx) => GroupedList(inset: 56, children: [
             if (canRecord) ListRow(leading: const Icon(LucideIcons.gavel, size: 18, color: AppColors.navy), title: 'Record outcome', onTap: () => Navigator.of(ctx).pop('outcome')),
+            if (canProxy)
+              VerifiedGate(
+                child: ListRow(leading: const Icon(LucideIcons.userSearch, size: 18, color: AppColors.navy), title: 'Request proxy', subtitle: 'Ask an advocate nearby to appear', onTap: () => Navigator.of(ctx).pop('proxy')),
+              ),
             if (h.held) ListRow(leading: const Icon(LucideIcons.pencil, size: 18, color: AppColors.ink2), title: 'Edit outcome', onTap: () => Navigator.of(ctx).pop('outcome')),
             if (h.held) ListRow(leading: const Icon(LucideIcons.undo2, size: 18, color: AppColors.ink2), title: 'Re-open hearing', subtitle: 'Clears the outcome', onTap: () => Navigator.of(ctx).pop('reopen')),
             ListRow(leading: const Icon(LucideIcons.calendarClock, size: 18, color: AppColors.ink2), title: 'Edit or move', onTap: () => Navigator.of(ctx).pop('edit')),
@@ -633,6 +643,13 @@ class _HearingsTabState extends State<_HearingsTab> {
       switch (a) {
         case 'outcome':
           await _recordOutcome(h);
+        case 'proxy':
+          final r = await push<ProxyRequest>(
+            context,
+            ProxyFormScreen(hearing: ProxyHearing(id: h.id, date: h.date, title: widget.title, courtName: widget.courtName, courtroom: h.courtroom, itemNo: h.itemNo, purpose: h.purpose)),
+            fullscreen: true,
+          );
+          if (r != null && mounted) push(context, ProxyDetailScreen(id: r.id, initial: r));
         case 'reopen':
           await CaseService.instance.updateHearing(widget.caseId, h.id, {'outcome': null});
           _changed();

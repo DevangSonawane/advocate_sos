@@ -8,6 +8,7 @@ import '../data/api/api_error.dart';
 import '../data/api/auth_service.dart';
 import '../data/api/chat_service.dart';
 import '../data/api/me_service.dart';
+import '../data/api/network_service.dart';
 import '../data/api/notification_service.dart';
 import '../data/api/open_request_service.dart';
 import '../features/notifications/deep_link.dart';
@@ -32,7 +33,7 @@ const sosSocketEvents = [
   'sos:call:ended',
 ];
 
-/// Events of Modules 15–19 (changelog 15a → 20b). Each says only what
+/// Events of Modules 15–19 (changelog 15a → 20b, and the M18 guide). Each says only what
 /// changed: open screens fetch the new state over REST.
 const appSocketEvents = [
   'consultation:updated',
@@ -45,6 +46,8 @@ const appSocketEvents = [
   'jobs:updated',
   'application:updated',
   'open_request:updated',
+  'proxy:updated',
+  'connection:updated',
 ];
 
 /// The live connection while the app is in the foreground (guide M10 §5).
@@ -167,6 +170,7 @@ class RealtimeService {
     if (name == 'chat:message' && data['kind'] != 'system' && data['senderId'] != ChatService.instance.myId && data['threadId'] != ChatService.instance.openThreadId) {
       Session.instance.setUnreadChat(Session.instance.counts.unreadChat + 1);
     }
+    if (name == 'connection:updated') NetworkService.instance.sync(force: true);
     if (!_events.isClosed) _events.add((name: name, data: data));
   }
 
@@ -184,6 +188,7 @@ class RealtimeService {
     NotificationService.instance.refreshCount();
     NotificationService.instance.announce();
     MeService.instance.refreshQuietly();
+    NetworkAccess.instance.check().then((_) => NetworkService.instance.sync(force: true));
     _events.add((name: 'connect', data: const {}));
     // Requester → GET /sos/active; advocate → GET /sos/incoming (§11.g).
     SosRuntime.instance.catchUp();

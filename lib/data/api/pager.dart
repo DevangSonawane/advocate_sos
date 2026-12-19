@@ -48,6 +48,19 @@ class Pager<T> extends ChangeNotifier {
     if (hasMore && !loading && error == null) load();
   }
 
+  /// An answer that arrives after the screen closed is dropped.
+  @override
+  void dispose() {
+    _seq++;
+    super.dispose();
+  }
+
+  /// Shows a new item first without reloading.
+  void prepend(T item) {
+    items.insert(0, item);
+    notifyListeners();
+  }
+
   /// Change one item in place (after an edit) without reloading.
   void replaceWhere(bool Function(T) test, T? Function(T) by) {
     for (var i = items.length - 1; i >= 0; i--) {

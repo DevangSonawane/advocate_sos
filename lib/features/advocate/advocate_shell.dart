@@ -1,5 +1,7 @@
 import '../../core/ui.dart';
+import '../../data/api/network_service.dart';
 import '../../services/live_updates.dart';
+import '../../state/session.dart';
 import '../cases/cases_screen.dart';
 import '../diary/diary_screen.dart';
 import '../network/network_screen.dart';
@@ -19,36 +21,71 @@ class _AdvocateShellState extends State<AdvocateShell> {
   @override
   void initState() {
     super.initState();
+    _access.addListener(_onAccess);
+    Session.instance.addListener(_onSession);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) startLiveUpdates(context);
+      if (!mounted) return;
+      startLiveUpdates(context);
+      _access.check().then((_) => NetworkService.instance.sync());
     });
   }
+
+  @override
+  void dispose() {
+    _access.removeListener(_onAccess);
+    Session.instance.removeListener(_onSession);
+    super.dispose();
+  }
+
+  final _access = NetworkAccess.instance;
+  late bool _on = _access.on;
+  late bool _verified = Session.instance.verifiedAdvocate;
+
+  /// The server switched the feed on or off: the Network tab comes or goes.
+  void _onAccess() {
+    if (!mounted || _on == _access.on) return;
+    setState(() {
+      if (_on && index == _network) index = 0;
+      _on = _access.on;
+    });
+  }
+
+  /// Just verified: connections can be read from now on.
+  void _onSession() {
+    final v = Session.instance.verifiedAdvocate;
+    if (v == _verified) return;
+    _verified = v;
+    if (v) _access.check().then((_) => NetworkService.instance.sync(force: true));
+  }
+
+  static const _network = 4;
 
   void go(int i) => setState(() => index = i);
 
   @override
   Widget build(BuildContext context) {
+    final at = !_on && index == _network ? 0 : index;
     return Scaffold(
       extendBody: true,
       body: IndexedStack(
-        index: index,
+        index: at,
         children: [
           HomeScreen(onNavigate: go),
           const DiaryScreen(),
           const ResponderHubScreen(),
           const CasesScreen(),
-          const NetworkScreen(),
+          if (_on) const NetworkScreen(),
         ],
       ),
       bottomNavigationBar: AppTabBar(
-        index: index,
+        index: at,
         onTap: go,
-        items: const [
+        items: [
           (LucideIcons.house, 'Home'),
           (LucideIcons.calendarDays, 'Diary'),
           (LucideIcons.siren, 'SOS'),
           (LucideIcons.briefcase, 'Cases'),
-          (LucideIcons.users, 'Network'),
+          if (_on) (LucideIcons.users, 'Network'),
         ],
         sosIndex: 2,
       ),

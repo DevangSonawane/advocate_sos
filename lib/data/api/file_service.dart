@@ -74,6 +74,8 @@ const uploadRules = <String, UploadRule>{
   'chat_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
   // Group photo (16c): no HEIC.
   'chat_group_photo': UploadRule({'image/jpeg', 'image/png', 'image/webp'}, 5 * _mb, 'JPEG, PNG or WebP'),
+  // Photos in a post (18b). Videos need Premium and aren't offered.
+  'post_media': UploadRule(_images, 25 * _mb, 'JPEG, PNG, WebP or HEIC'),
   // Careers résumé (19b).
   'resume': UploadRule({'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 10 * _mb, 'PDF or DOCX'),
   // My notes voice recording (M13 §13.d): AAC/m4a or mp3, ≤ 15 MB, ≤ 10 min.

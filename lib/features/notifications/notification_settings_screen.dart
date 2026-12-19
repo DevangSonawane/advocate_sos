@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart' show AuthorizationSt
 
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
+import '../../data/api/network_service.dart';
 import '../../data/api/notification_service.dart';
 import '../../services/push_service.dart';
 
@@ -89,7 +90,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   Widget build(BuildContext context) {
     final p = prefs;
     // Types whose module hasn't shipped yet stay hidden until it does.
-    final items = p?.items.where((i) => liveNotificationTypes.contains(i.type)).toList() ?? const <NotificationPref>[];
+    final items = p?.items.where((i) => liveNotificationTypes.contains(i.type) && (NetworkAccess.instance.on || !isNetworkType(i.type))).toList() ?? const <NotificationPref>[];
     final groups = <String, List<NotificationPref>>{};
     for (final i in items) {
       groups.putIfAbsent(i.group, () => []).add(i);

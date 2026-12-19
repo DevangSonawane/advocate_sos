@@ -3,11 +3,17 @@ import '../../data/api/api_error.dart';
 import '../../data/api/nearby_service.dart';
 import '../../data/api/sos_service.dart' show GeoPoint;
 import '../../data/api/chat_service.dart';
+import '../../data/api/court_service.dart' show CourtRef;
+import '../../data/api/feed_service.dart';
 import '../../data/api/job_service.dart';
+import '../../data/api/network_service.dart';
 import '../../state/session.dart';
 import '../chat/chat_screen.dart';
 import '../consultations/request_form.dart';
 import '../nearby/nearby_widgets.dart';
+import '../network/network_lists.dart';
+import '../network/person_widgets.dart';
+import '../network/post_widgets.dart';
 
 /// Public profile of a verified advocate (`GET /v1/advocates/{id}`, guide
 /// M14). Never phone, email or coordinates: area and rounded distance only.
@@ -30,11 +36,18 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
   AdvocatePublic? a;
   Object? error;
 
+  /// 0 about, 1 posts (Network only).
+  int tab = 0;
+
   @override
   void initState() {
     super.initState();
     _load();
+    NetworkService.instance.sync();
   }
+
+  /// Follow, connect and posts: for other advocates while the Network is on.
+  bool get network => !mine && !client && NetworkAccess.instance.on;
 
   Future<void> _load() async {
     setState(() => error = null);
@@ -127,7 +140,73 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([NetworkAccess.instance, NetworkService.instance]), builder: (context, _) => _build(context));
+
+  /// The photo, name, numbers and (in the Network) follow and connect.
+  List<Widget> _head(AdvocateCard c) => [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Avatar(c.name, size: 76, verified: c.verified, photoUrl: c.photoUrl),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: 4),
+              Text(c.name, style: AppText.h2),
+              const SizedBox(height: 4),
+              if (c.practiceAreas.isNotEmpty) Text(c.practiceAreas.map(practiceLabel).join(', '), style: AppText.bodySm),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                if (c.verified) const Pill('Bar Council verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
+                if (c.available) const Pill('Available', tone: Tone.green, dot: true),
+                // Sent to verified advocates only.
+                if (a?.openToWork == true) const Pill('Open to work', tone: Tone.navy),
+              ]),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: Space.lg),
+        AppCard(
+          padding: const EdgeInsets.symmetric(vertical: Space.md),
+          child: Row(children: [
+            _Stat(c.yearsAtBar == null ? '–' : '${c.yearsAtBar}', 'Years at Bar'),
+            Container(width: 1, height: 30, color: AppColors.line),
+            _Stat(a == null ? '–' : '${a!.sosResponded}', 'SOS responded'),
+            Container(width: 1, height: 30, color: AppColors.line),
+            _Stat(c.distanceKm == null ? '–' : kmLabel(c.distanceKm!), 'From you'),
+          ]),
+        ),
+        if (network) ...[
+          const SizedBox(height: Space.sm),
+          ..._connect(NetPerson(id: widget.advocateId, name: c.name, photoUrl: c.photoUrl, verified: c.verified, primaryCourt: c.primaryCourt == null ? null : CourtRef(id: c.primaryCourt!.id, name: c.primaryCourt!.name))),
+          const SizedBox(height: Space.md),
+          Segmented(items: const ['About', 'Posts'], index: tab, onChanged: (i) => setState(() => tab = i)),
+        ],
+      ];
+
+  List<Widget> _connect(NetPerson p) {
+    final asked = NetworkService.instance.connectionWith(p.id);
+    final waiting = asked != null && asked.incoming && !asked.connected;
+    final first = p.name.replaceFirst('Adv. ', '').split(' ').first;
+    return [
+      if (waiting) ...[
+        NoteBox('$first asked to connect with you.', icon: LucideIcons.userPlus),
+        const SizedBox(height: Space.sm),
+        AnswerButtons(connection: asked),
+        const SizedBox(height: Space.sm),
+      ],
+      Row(children: [
+        if (!waiting) ...[Expanded(child: ConnectButton(person: p)), const SizedBox(width: Space.sm)],
+        Expanded(child: FollowButton(userId: p.id)),
+      ]),
+      const SizedBox(height: Space.sm),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        TextLink('Followers', onTap: () => push(context, PeopleScreen.followers(userId: p.id, name: first))),
+        const SizedBox(width: Space.lg),
+        TextLink('Following', onTap: () => push(context, PeopleScreen.following(userId: p.id, name: first))),
+      ]),
+    ];
+  }
+
+  Widget _build(BuildContext context) {
     final AdvocateCard? c = a ?? widget.initial;
     return Scaffold(
       appBar: TopBar(actions: [
@@ -136,41 +215,18 @@ class _AdvocateProfileScreenState extends State<AdvocateProfileScreen> {
       ]),
       body: c == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
-          : RefreshIndicator(
+          : network && tab == 1
+              ? PostList(
+                  fetch: (x) => FeedService.instance.byUser(widget.advocateId, cursor: x),
+                  header: [Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.md), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _head(c)))],
+                  empty: 'No posts yet',
+                )
+              : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, Space.xxl),
                 children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Avatar(c.name, size: 76, verified: c.verified, photoUrl: c.photoUrl),
-                    const SizedBox(width: Space.md),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const SizedBox(height: 4),
-                        Text(c.name, style: AppText.h2),
-                        const SizedBox(height: 4),
-                        if (c.practiceAreas.isNotEmpty) Text(c.practiceAreas.map(practiceLabel).join(', '), style: AppText.bodySm),
-                        const SizedBox(height: 8),
-                        Wrap(spacing: 6, runSpacing: 6, children: [
-                          if (c.verified) const Pill('Bar Council verified', tone: Tone.brass, icon: LucideIcons.badgeCheck),
-                          if (c.available) const Pill('Available', tone: Tone.green, dot: true),
-                          // Sent to verified advocates only.
-                          if (a?.openToWork == true) const Pill('Open to work', tone: Tone.navy),
-                        ]),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: Space.lg),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(vertical: Space.md),
-                    child: Row(children: [
-                      _Stat(c.yearsAtBar == null ? '–' : '${c.yearsAtBar}', 'Years at Bar'),
-                      Container(width: 1, height: 30, color: AppColors.line),
-                      _Stat(a == null ? '–' : '${a!.sosResponded}', 'SOS responded'),
-                      Container(width: 1, height: 30, color: AppColors.line),
-                      _Stat(c.distanceKm == null ? '–' : kmLabel(c.distanceKm!), 'From you'),
-                    ]),
-                  ),
+                  ..._head(c),
                   if (a?.hasResume == true) ...[
                     const SizedBox(height: Space.sm),
                     AppCard(

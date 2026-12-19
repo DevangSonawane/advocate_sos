@@ -15,6 +15,7 @@ import 'api_config.dart';
 import 'api_error.dart';
 import 'auth_models.dart';
 import 'me_service.dart';
+import 'network_service.dart';
 import 'open_request_service.dart';
 import 'police_service.dart';
 import 'updates_service.dart';
@@ -183,6 +184,7 @@ class AuthService {
   void _forget() {
     api.clearCache();
     CreditService.instance.clear();
+    NetworkService.instance.clear();
     UpdatesService.instance.clear();
     PoliceService.instance.clearCache();
   }

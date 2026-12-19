@@ -1,226 +1,258 @@
-import 'package:intl/intl.dart';
-
 import '../../core/ui.dart';
-import '../../data/mock.dart';
-import '../../data/models.dart';
-import '../cases/cases_screen.dart' show relativeDay;
+import '../../data/api/api_error.dart';
+import '../../data/api/pager.dart';
+import '../../data/api/proxy_service.dart';
+import '../../state/session.dart';
+import '../cases/client_requests_screen.dart' show askChamberLocation;
+import '../profile/edit_profile_screen.dart';
+import 'proxy_detail_screen.dart';
+import 'proxy_form_screen.dart';
 
+export 'proxy_detail_screen.dart';
+export 'proxy_form_screen.dart';
+
+/// Proxy counsel (Diary → Proxy). Verified advocates only.
 class ProxyScreen extends StatelessWidget {
   const ProxyScreen({super.key});
   @override
-  Widget build(BuildContext context) => const Scaffold(appBar: TopBar(title: 'Proxy counsel'), body: ProxyView());
+  Widget build(BuildContext context) => Scaffold(appBar: const TopBar(title: 'Proxy counsel'), body: ProxyView(bottom: pageBottom(context)));
 }
 
-/// Proxy Counsel & Appearance Delegation.
+/// "₹1,500" or "Mutual favour".
+String proxyFee(ProxyRequest r) => r.feePaise == null ? 'Mutual favour' : Fmt.rupees(r.feePaise!).replaceFirst(RegExp(r'\.00$'), '');
+
+Tone proxyTone(String status) => switch (status) { 'open' => Tone.navy, 'accepted' || 'completed' => Tone.green, 'no_show' => Tone.red, 'expired' => Tone.amber, _ => Tone.neutral };
+
+/// Near me (soonest first) and Mine.
 class ProxyView extends StatefulWidget {
-  const ProxyView({super.key});
+  const ProxyView({super.key, this.bottom = Space.dock});
+  final double bottom;
   @override
   State<ProxyView> createState() => _ProxyViewState();
 }
 
-class _ProxyViewState extends State<ProxyView> {
-  int seg = 0;
+class _ProxyViewState extends State<ProxyView> with LiveRefresh {
+  static const _roles = <String?, String>{null: 'All', 'requested': 'Requested', 'accepted': 'Accepted by me'};
+  static const _statuses = <String?, String>{null: 'Any status', ...proxyStatuses};
+
+  int tab = 0; // 0 near me, 1 mine
+  String? role;
+  String? status;
+  bool locationNeeded = false;
+  bool? _verified;
+  late final pager = Pager<ProxyRequest>(_fetch);
+
+  Future<(List<ProxyRequest>, String?)> _fetch(String? c) async {
+    if (tab == 1) return ProxyService.instance.mine(role: role, status: status, cursor: c);
+    final r = await ProxyService.instance.near(cursor: c);
+    locationNeeded = r.locationNeeded;
+    return (r.items, r.next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Session.instance.addListener(_onSession);
+    _onSession();
+    listenLive(const {'proxy:updated', 'connect'}, (e) {
+      if (_verified != true) return;
+      if (e.name == 'connect') {
+        if (pager.error != null) pager.load(reset: true);
+      } else {
+        _refresh('${e.data['id']}');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    Session.instance.removeListener(_onSession);
+    pager.dispose();
+    super.dispose();
+  }
+
+  /// Loads once I'm verified; until then the server answers 403.
+  void _onSession() {
+    final v = Session.instance.verifiedAdvocate;
+    if (v == _verified) return;
+    _verified = v;
+    if (v) pager.load(reset: true);
+    if (mounted) setState(() {});
+  }
+
+  bool _belongs(ProxyRequest r) => tab == 0 ? r.open && r.myRole == 'viewer' : r.myRole != 'viewer' && (status == null || r.status == status);
+
+  /// One item changed: refetch just that one.
+  Future<void> _refresh(String id) async {
+    if (!pager.items.any((r) => r.id == id)) {
+      // A new one for this list (e.g. mine was just accepted, or back to open).
+      if (pager.loaded && !pager.loading) pager.load(reset: true);
+      return;
+    }
+    try {
+      final r = await ProxyService.instance.get(id);
+      if (mounted) _put(r);
+    } on ApiException catch (e) {
+      if (mounted && e.status == 404) pager.replaceWhere((x) => x.id == id, (_) => null);
+    } catch (_) {}
+  }
+
+  void _put(ProxyRequest r) => pager.replaceWhere((x) => x.id == r.id, (_) => _belongs(r) ? r : null);
+
+  Future<void> _open(ProxyRequest r) async {
+    await push(context, ProxyDetailScreen(id: r.id, initial: r));
+    if (mounted) _refresh(r.id);
+  }
+
+  Future<void> _accept(ProxyRequest r) async {
+    final x = await acceptProxy(context, r, onStale: () => _refresh(r.id));
+    if (x == null || !mounted) return;
+    _put(x);
+    _open(x);
+  }
+
+  Future<void> _new() async {
+    final r = await push<ProxyRequest>(context, const ProxyFormScreen(), fullscreen: true);
+    if (r == null || !mounted) return;
+    setState(() {
+      tab = 1;
+      role = null;
+      status = null;
+    });
+    pager.load(reset: true);
+    push(context, ProxyDetailScreen(id: r.id, initial: r));
+  }
+
+  void _reload(void Function() change) {
+    setState(change);
+    pager.load(reset: true);
+  }
+
+  static Widget _gutter(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: child);
+
   @override
   Widget build(BuildContext context) {
-    final open = Mock.proxyRequests.where((r) => r.status == ProxyStatus.open).toList();
-    final mine = Mock.proxyRequests.where((r) => r.status != ProxyStatus.open).toList();
-    return ListView(
-      padding: const EdgeInsets.only(top: Space.xs, bottom: Space.dock),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: AppCard(
-            color: AppColors.navy,
-            borderColor: null,
-            onTap: () => push(context, const ProxyRequestScreen(), fullscreen: true),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Can\'t make it to court?', style: AppText.title.copyWith(color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text('Ask a verified advocate nearby to take a pass-over or appearance.', style: AppText.caption.copyWith(color: Colors.white70)),
-                ]),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                child: const Icon(LucideIcons.plus, size: 18, color: AppColors.navy),
-              ),
+    final banner = _gutter(VerifiedGate(
+      child: AppCard(
+        color: AppColors.navy,
+        borderColor: null,
+        onTap: _new,
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Can\'t make it to court?', style: AppText.title.copyWith(color: Colors.white)),
+              const SizedBox(height: 4),
+              Text('Ask a verified advocate nearby to take a pass-over, appearance or mention.', style: AppText.caption.copyWith(color: Colors.white70)),
             ]),
           ),
-        ),
+          const SizedBox(width: 12),
+          Container(width: 40, height: 40, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const Icon(LucideIcons.plus, size: 18, color: Color(0xFF0B1F44))),
+        ]),
+      ),
+    ));
+    if (_verified != true) {
+      return ListView(padding: EdgeInsets.only(top: Space.xs, bottom: widget.bottom), children: [
+        banner,
         const SizedBox(height: Space.md),
-        ChipRow(labels: const ['Requests near you', 'Accepted by you'], counts: [open.length, mine.length], selected: seg, onSelect: (i) => setState(() => seg = i)),
-        const SizedBox(height: Space.md),
-        for (final r in seg == 0 ? open : mine)
-          Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: ProxyCard(r: r)),
-        const SizedBox(height: Space.xs),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: NoteBox('Fees are settled directly between advocates.'),
-        ),
-      ],
+        const EmptyBlock(verifiedOnly, icon: LucideIcons.badgeCheck, detail: 'Proxy counsel opens when your enrolment is verified.'),
+      ]);
+    }
+    return ListenableBuilder(
+      listenable: pager,
+      builder: (context, _) {
+        final ask = tab == 0 && pager.loaded && locationNeeded;
+        return PagedList<ProxyRequest>(
+          pager: pager,
+          bottom: widget.bottom,
+          empty: ask ? 'Where do you practise?' : (tab == 0 ? 'No requests near you' : 'Nothing here yet'),
+          emptyIcon: ask ? LucideIcons.mapPin : LucideIcons.gavel,
+          emptyDetail: ask ? 'Set your primary court or chamber location to see requests near you.' : (tab == 0 ? 'New requests at courts near you appear here.' : 'Requests you send or accept appear here.'),
+          header: [
+            const SizedBox(height: Space.xs),
+            banner,
+            const SizedBox(height: Space.md),
+            _gutter(Segmented(items: const ['Near me', 'Mine'], index: tab, onChanged: (i) => i == tab ? null : _reload(() => tab = i))),
+            if (tab == 1) ...[
+              const SizedBox(height: Space.sm),
+              ChipRow(labels: _roles.values.toList(), selected: _roles.keys.toList().indexOf(role), onSelect: (i) => _reload(() => role = _roles.keys.elementAt(i))),
+              const SizedBox(height: Space.xs),
+              ChipRow(labels: _statuses.values.toList(), selected: _statuses.keys.toList().indexOf(status), onSelect: (i) => _reload(() => status = _statuses.keys.elementAt(i))),
+            ],
+            const SizedBox(height: Space.md),
+          ],
+          footer: [
+            if (ask) ...[
+              const SizedBox(height: Space.sm),
+              _gutter(AppButton('Set primary court', icon: LucideIcons.landmark, onTap: () async {
+                await push(context, const EditProfileScreen());
+                if (mounted) pager.load(reset: true);
+              })),
+              const SizedBox(height: Space.xs),
+              _gutter(AppButton('Set chamber location', icon: LucideIcons.mapPin, tone: ButtonTone.secondary, onTap: () async {
+                await askChamberLocation(context, subtitle: 'Proxy requests are matched to courts near you. Others never see your exact location.');
+                if (mounted) pager.load(reset: true);
+              })),
+            ] else ...[
+              const SizedBox(height: Space.sm),
+              _gutter(const NoteBox('Fees are settled directly between advocates.')),
+            ],
+          ],
+          builder: (context, r) => ProxyCard(r: r, onTap: () => _open(r), onAccept: r.canAccept ? () => _accept(r) : null),
+        );
+      },
     );
   }
 }
 
 class ProxyCard extends StatelessWidget {
-  const ProxyCard({super.key, required this.r, this.compact = false});
+  const ProxyCard({super.key, required this.r, this.onTap, this.onAccept});
   final ProxyRequest r;
-  final bool compact;
+  final VoidCallback? onTap;
+  final VoidCallback? onAccept;
 
   @override
   Widget build(BuildContext context) {
-    final accepted = r.status == ProxyStatus.accepted;
+    // Mine: who took it. Otherwise: who asks.
+    final who = r.isRequester ? r.responder : r.requester;
+    Widget line(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            Icon(icon, size: 13, color: AppColors.ink3),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        );
     return AppCard(
-      onTap: () => _detail(context),
+      onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Avatar(r.by, size: 32, verified: true),
+          if (who == null) const IconTile(LucideIcons.userSearch, size: 32, radius: 16) else Avatar(who.name, size: 32, photoUrl: who.photoUrl, verified: who.id != null),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(r.by, style: AppText.label, overflow: TextOverflow.ellipsis),
-              Text('${r.distanceKm} km away', style: AppText.caption),
+              Text(who?.name ?? 'Your request', style: AppText.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                r.isRequester ? (who == null ? (r.open ? 'Waiting for an advocate' : 'Nobody accepted') : 'Appearing for you') : (r.isResponder ? 'You appear for them' : (r.distanceKm == null ? 'Near you' : 'Court ${r.distanceKm} km away')),
+                style: AppText.caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ]),
           ),
-          r.fee == null ? const Pill('Mutual favour', tone: Tone.navy) : Pill(inr(r.fee!), tone: Tone.brass),
+          const SizedBox(width: 8),
+          Pill(proxyFee(r), tone: r.feePaise == null ? Tone.navy : Tone.brass),
         ]),
         const SizedBox(height: 12),
-        Text(r.purpose, style: AppText.titleSm, maxLines: compact ? 1 : 2, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 6),
-        Row(children: [
-          const Icon(LucideIcons.landmark, size: 13, color: AppColors.ink3),
-          const SizedBox(width: 6),
-          Expanded(child: Text(r.court, style: AppText.caption, overflow: TextOverflow.ellipsis)),
-        ]),
-        const SizedBox(height: 4),
-        Row(children: [
-          const Icon(LucideIcons.clock, size: 13, color: AppColors.ink3),
-          const SizedBox(width: 6),
-          Text('${relativeDay(r.when)}, ${DateFormat('h:mm a').format(r.when)}${r.item != null ? ' · ${r.item}' : ''}', style: AppText.caption),
-          if (accepted) ...[const Spacer(), const Pill('Accepted', tone: Tone.green)],
-        ]),
+        Text('${r.kindLabel} · ${r.matter}', style: AppText.titleSm, maxLines: 2, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 2),
+        line(LucideIcons.landmark, r.courtName),
+        line(LucideIcons.clock, Fmt.when(r.neededAt)),
+        if (r.myRole != 'viewer') ...[const SizedBox(height: 10), Pill(r.statusLabel, tone: proxyTone(r.status))],
+        if (onAccept != null) ...[
+          const SizedBox(height: 12),
+          AppButton('Accept', compact: true, icon: LucideIcons.check, onTap: onAccept),
+        ],
       ]),
     );
   }
-
-  void _detail(BuildContext context) => showAppSheet(
-        context,
-        title: r.purpose,
-        subtitle: 'Requested by ${r.by}',
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppCard(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
-              child: Column(children: [
-                KeyValue('Court', r.court),
-                KeyValue('When', '${relativeDay(r.when)}, ${DateFormat('h:mm a').format(r.when)}'),
-                KeyValue('Matter', r.matter),
-                if (r.item != null) KeyValue('Board', r.item!),
-                KeyValue('Arrangement', r.fee == null ? 'Mutual favour' : 'Fee · ${inr(r.fee!)}'),
-              ]),
-            ),
-            const SizedBox(height: Space.lg),
-            if (r.status == ProxyStatus.open)
-              Row(children: [
-                Expanded(child: AppButton('Message', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => Navigator.of(context).pop())),
-                const SizedBox(width: Space.sm),
-                Expanded(child: AppButton('Accept', icon: LucideIcons.check, onTap: () {
-                  Navigator.of(context).pop();
-                  showToast(context, 'Accepted. ${r.by} has been notified.');
-                })),
-              ])
-            else
-              AppButton('Mark as completed', onTap: () => Navigator.of(context).pop()),
-          ]),
-        ),
-      );
-}
-
-class ProxyRequestScreen extends StatefulWidget {
-  const ProxyRequestScreen({super.key});
-  @override
-  State<ProxyRequestScreen> createState() => _ProxyRequestScreenState();
-}
-
-class _ProxyRequestScreenState extends State<ProxyRequestScreen> {
-  int kind = 0;
-  int arrangement = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: TopBar(title: 'Request a proxy', showBack: false, actions: [CircleIconButton(LucideIcons.x, onTap: () => Navigator.of(context).pop())]),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.xxl),
-        children: [
-          Text('What do you need?', style: AppText.label.copyWith(color: AppColors.ink2)),
-          const SizedBox(height: 10),
-          Segmented(items: const ['Pass-over', 'Appearance', 'Mention'], index: kind, onChanged: (i) => setState(() => kind = i)),
-          const SizedBox(height: Space.lg),
-          const SelectField(label: 'Matter from your diary', value: 'Patwardhan v. Patwardhan · RCS 412/2024', leading: LucideIcons.briefcase),
-          const SizedBox(height: Space.md),
-          const SelectField(label: 'Court', value: 'Civil Judge Sr. Div., Pune · Room 4', leading: LucideIcons.landmark),
-          const SizedBox(height: Space.md),
-          const Row(children: [
-            Expanded(child: SelectField(label: 'Date', value: 'Thu, 10 Dec', icon: LucideIcons.calendar)),
-            SizedBox(width: Space.sm),
-            Expanded(child: SelectField(label: 'Time', value: '2:30 PM', icon: LucideIcons.clock)),
-          ]),
-          const SizedBox(height: Space.md),
-          const AppField(label: 'Instructions', hint: 'What should the proxy say or seek?', maxLines: 3, initial: 'Seek a short date; cross-examination of PW-2 to continue. Counsel engaged in the High Court.'),
-          const SizedBox(height: Space.lg),
-          Text('Arrangement', style: AppText.label.copyWith(color: AppColors.ink2)),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: _Option(title: 'Mutual favour', sub: 'No fee', on: arrangement == 0, onTap: () => setState(() => arrangement = 0))),
-            const SizedBox(width: Space.sm),
-            Expanded(child: _Option(title: 'Stated fee', sub: '₹1,500', on: arrangement == 1, onTap: () => setState(() => arrangement = 1))),
-          ]),
-          const SizedBox(height: Space.lg),
-          const SelectField(label: 'Send to', value: 'Verified advocates within 2 km of this court', leading: LucideIcons.radar),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(
-        child: AppButton('Post request', onTap: () {
-          Navigator.of(context).pop();
-          showToast(context, 'Request sent to 23 advocates nearby');
-        }),
-      ),
-    );
-  }
-}
-
-class _Option extends StatelessWidget {
-  const _Option({required this.title, required this.sub, required this.on, required this.onTap});
-  final String title;
-  final String sub;
-  final bool on;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: Radii.rMd,
-            border: Border.all(color: on ? AppColors.navy : AppColors.line, width: on ? 1.5 : 1),
-          ),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: AppText.titleSm),
-                Text(sub, style: AppText.caption),
-              ]),
-            ),
-            Icon(on ? LucideIcons.circleCheck : LucideIcons.circle, size: 18, color: on ? AppColors.ink : AppColors.ink4),
-          ]),
-        ),
-      );
 }

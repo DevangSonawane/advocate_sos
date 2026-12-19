@@ -6,7 +6,6 @@ import '../../core/ui.dart';
 import '../../data/api/case_service.dart';
 import '../../data/api/court_service.dart';
 import '../../data/api/pager.dart';
-import '../../data/mock.dart';
 import '../courts/court_picker.dart';
 import '../courts/courts_screen.dart';
 import 'case_detail_screen.dart';
@@ -336,13 +335,4 @@ class CaseCard extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// Prototype helper (proxy requests and the client's demo case).
-String relativeDay(DateTime d) {
-  final days = DateUtils.dateOnly(d).difference(Mock.today).inDays;
-  if (days == 0) return 'Today';
-  if (days == 1) return 'Tomorrow';
-  if (days > 1 && days < 7) return DateFormat('EEEE').format(d);
-  return DateFormat('d MMM').format(d);
 }

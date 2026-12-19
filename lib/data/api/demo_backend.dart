@@ -14,6 +14,7 @@ import 'token_store.dart';
 
 part 'demo_m11_m14.dart';
 part 'demo_m15_m20.dart';
+part 'demo_m18.dart';
 
 /// The client every Module 5–8 service uses: the real API when someone is
 /// signed in, otherwise the in-memory [DemoBackend] (the signed-out demo
@@ -205,6 +206,7 @@ class DemoBackend {
     }
     _seedM11();
     _seedM15();
+    _seedM18();
   }
 
   /// The prototype's dates are phone-local wall clock: read them as IST.
@@ -303,6 +305,9 @@ class DemoBackend {
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
     if (p[1] == 'notifications') return _notificationsRoute(r, p, u);
+    // Module 18 (proxy counsel, feed, connections).
+    final m18 = _m18Route(r, p, u);
+    if (m18 != null) return m18;
     // Modules 15–20 (consultations, chats, careers, …).
     final m15 = _m15Route(r, p, u);
     if (m15 != null) return m15;
@@ -325,7 +330,7 @@ class DemoBackend {
       case 'limitation':
         return _limitationRoute(r, p, u);
       case 'advocates':
-        return _json(200, {'stats': {'cases': _cases.where((c) => c['deletedAt'] == null && c['disposed'] != true).length, 'sosResponded': 0, 'connections': 0}});
+        return _json(200, {'stats': {'cases': _cases.where((c) => c['deletedAt'] == null && c['disposed'] != true).length, 'sosResponded': 0, 'connections': _connectionCount}});
     }
     return _notFound();
   }
@@ -1257,6 +1262,17 @@ extension on DemoBackend {
     ('hearing.reminder', 'Hearing reminders', 'reminders', true),
     ('diary.reminder', 'Diary reminders', 'reminders', true),
     ('limitation.reminder', 'Limitation deadlines', 'reminders', true),
+    ('chat.message', 'Chat messages', 'social', true),
+    ('proxy.nearby', 'Proxy requests near you', 'work', true),
+    ('proxy.accepted', 'Proxy request accepted', 'work', true),
+    ('proxy.updated', 'Proxy request updates', 'work', true),
+    ('proxy.expired', 'Proxy request expired', 'work', true),
+    ('network.likes', 'Likes on your posts', 'social', true),
+    ('network.comments', 'Comments on your posts', 'social', true),
+    ('network.follow', 'New followers', 'social', true),
+    ('network.connection_request', 'Connection requests', 'social', true),
+    ('network.connection_accepted', 'Accepted connection requests', 'social', true),
+    ('post.removed', 'Post removed', 'social', false),
     ('verification.approved', 'Verification approved', 'account', false),
     ('verification.rejected', 'Verification needs changes', 'account', false),
     ('advocate.suspended', 'Account suspended', 'account', false),

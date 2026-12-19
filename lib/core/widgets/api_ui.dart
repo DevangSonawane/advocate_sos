@@ -16,7 +16,7 @@ import 'surfaces.dart';
 String apiErrorText(ApiException e) => switch (e.code) {
       'NETWORK' || 'TIMEOUT' => e.message,
       'FORBIDDEN' => Session.instance.role == Role.client ? 'This is for advocates only.' : 'Your account can\'t do this.',
-      'ADVOCATE_NOT_VERIFIED' => 'You can use this once your enrolment is verified.',
+      'ADVOCATE_NOT_VERIFIED' => 'Available once verified.',
       'CONSULTATION_ALREADY_OPEN' => 'You already have an open request with this advocate.',
       'CONSULTATION_STATE_CONFLICT' || 'OPEN_REQUEST_STATE_CONFLICT' || 'JOB_STATE_CONFLICT' || 'APPLICATION_STATE_CONFLICT' => 'This has changed meanwhile. The latest is shown now.',
       'CONSULTATION_STARTED' => 'The consultation has already started.',
@@ -59,11 +59,18 @@ String apiErrorText(ApiException e) => switch (e.code) {
       'UPLOAD_MISMATCH' || 'UPLOAD_NOT_FOUND' || 'UPLOAD_NOT_COMPLETE' => 'The upload didn\'t finish. Try again.',
       'IDEMPOTENCY_IN_PROGRESS' => 'Still saving. Try again in a moment.',
       'CONFLICT' || 'REFERENCE_NOT_FOUND' => 'Something changed meanwhile. Reload and try again.',
-      'RATE_LIMITED' => e.retryAfter == null ? 'Too many requests. Wait a moment.' : 'Too many requests. Try again in ${e.retryAfter} s.',
+      'RATE_LIMITED' => e.retryAfter == null ? 'Too many requests. Wait a moment.' : 'Too many requests. Try again in ${_wait(e.retryAfter!)}.',
+      'RECENTLY_DECLINED' => switch (DateTime.tryParse('${e.details?['retryAt']}')) {
+          final DateTime at => 'They declined recently. You can ask again ${Fmt.when(at)}.',
+          _ => 'They declined recently. You can ask again later.',
+        },
       'INTERNAL' => e.requestId == null ? 'Something went wrong.' : 'Something went wrong. Ref ${e.requestId}',
       'VALIDATION_FAILED' => e.fields.isEmpty ? e.message : 'Check the highlighted fields.',
       _ => e.message,
     };
+
+/// "40 s", "25 min", "6 h": daily limits can be hours away.
+String _wait(int s) => s < 120 ? '$s s' : (s < 7200 ? '${(s / 60).ceil()} min' : '${(s / 3600).ceil()} h');
 
 /// Shows [e] as a toast. `NOT_FOUND` also leaves the screen when [popOnNotFound].
 void showApiError(BuildContext context, Object e, {bool popOnNotFound = false}) {

@@ -80,7 +80,7 @@ class NotificationPref {
     'account' => 'Account',
     'sos' => 'SOS',
     'work' => 'Work',
-    'social' => 'Messages',
+    'social' => 'Messages and network',
     'billing' => 'Billing',
     _ => g,
   };
@@ -147,7 +147,21 @@ const liveNotificationTypes = {
   'job.application_received',
   'job.application_updated',
   'updates.new',
+  // Proxy counsel and network (18)
+  'proxy.nearby',
+  'proxy.accepted',
+  'proxy.updated',
+  'proxy.expired',
+  'network.likes',
+  'network.comments',
+  'network.follow',
+  'network.connection_request',
+  'network.connection_accepted',
+  'post.removed',
 };
+
+/// Types that only exist with the Network tab.
+bool isNetworkType(String type) => type.startsWith('network.') || type.startsWith('post.');
 
 /// Module 9: the bell list, unread count, mark read and settings. Keeps the
 /// badge in [Session.counts] current.

@@ -1,4 +1,5 @@
 import '../../core/ui.dart';
+import '../../data/api/network_service.dart';
 import '../../state/nav.dart';
 import '../../state/session.dart';
 import '../cases/case_detail_screen.dart';
@@ -16,6 +17,10 @@ import '../diary/leads_screen.dart';
 import '../diary/notes_screen.dart';
 import '../diary/updates_screen.dart';
 import '../network/careers_screen.dart';
+import '../network/network_lists.dart';
+import '../network/network_screen.dart';
+import '../network/post_screen.dart';
+import '../network/proxy_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../onboarding/enrolment_screen.dart';
 import '../profile/digital_id_screen.dart';
@@ -65,6 +70,14 @@ String deepLinkForPush(Map<String, String> data) {
         null => 'advo360://open-requests/mine',
         final id => 'advo360://open-requests/mine/$id',
       },
+    // ---- Proxy counsel and network (M18) ----
+    'proxy.nearby' || 'proxy.accepted' || 'proxy.updated' || 'proxy.expired' => switch (data['proxyRequestId'] ?? data['proxyId'] ?? data['requestId'] ?? data['id']) {
+        null => 'advo360://proxy',
+        final id => 'advo360://proxy/$id',
+      },
+    'network.likes' || 'network.comments' || 'post.removed' => 'advo360://network/activity',
+    'network.follow' => 'advo360://network/followers',
+    'network.connection_request' || 'network.connection_accepted' => 'advo360://connections',
     'updates.new' => data['updateId'] == null ? 'advo360://updates' : 'advo360://updates/${data['updateId']}',
     'note.reminder' when data['noteId'] != null => 'advo360://notes/${data['noteId']}',
     _ => 'advo360://notifications',
@@ -95,7 +108,8 @@ bool get _client => Session.instance.role == Role.client;
 
 /// The screen for [link], or null for home / unknown (the caller decides).
 Widget? pageForDeepLink(String? link) {
-  final uri = link == null ? null : Uri.tryParse(link);
+  // Some links come without the scheme (`proxy/<id>`).
+  final uri = link == null ? null : Uri.tryParse(link.contains('://') ? link : 'advo360://${link.replaceFirst(RegExp('^/+'), '')}');
   if (uri == null || uri.scheme != 'advo360') return const NotificationsScreen();
   // `advo360://cases/123`: host is `cases`, path is `/123`.
   final segs = [uri.host, ...uri.pathSegments].where((s) => s.isNotEmpty).toList();
@@ -189,6 +203,22 @@ Widget? pageForDeepLink(String? link) {
       return const UpdatesScreen();
     case 'bar-directory':
       return const BarAssociationScreen();
+    // ---- Proxy counsel and network (M18): advocates only ----
+    case 'proxy' || 'proxy-requests' when !_client:
+      return id == null ? const ProxyScreen() : ProxyDetailScreen(id: id);
+    case 'post' || 'posts' when !_client && id != null:
+      return PostScreen(postId: id);
+    case 'connections' when !_client:
+      return const ConnectionsScreen();
+    case 'network' when !_client:
+      return switch (id) {
+        'activity' => UserPostsScreen.mine(),
+        'followers' => PeopleScreen.followers(userId: NetworkService.myId),
+        'following' => PeopleScreen.following(userId: NetworkService.myId),
+        'saved' => const SavedPostsScreen(),
+        'connections' => const ConnectionsScreen(),
+        _ => NetworkAccess.instance.on ? const Scaffold(body: NetworkScreen()) : const NotificationsScreen(),
+      };
   }
   return const NotificationsScreen();
 }

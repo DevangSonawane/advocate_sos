@@ -197,7 +197,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   QuickTool(Glyph.notes, 'My notes', () => _push(const NotesScreen())),
                   QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen())),
                   QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen())),
-                  QuickTool(Glyph.proxy, 'Proxy', () => push(context, const ProxyScreen())),
+                  QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen())),
                   QuickTool(Glyph.barDirectory, 'Bar Assoc.', () => push(context, const BarAssociationScreen())),
                   QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen())),
                 ]),

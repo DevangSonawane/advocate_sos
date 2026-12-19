@@ -201,7 +201,7 @@ extension _DemoM11Routes on DemoBackend {
         }
         return null;
       }
-      if (mth == 'GET') return _json(200, {'stats': {'cases': _cases.where((c) => c['deletedAt'] == null && c['disposed'] != true).length, 'sosResponded': 0, 'connections': 0}, 'chamberLocation': _m.chamber});
+      if (mth == 'GET') return _json(200, {'stats': {'cases': _cases.where((c) => c['deletedAt'] == null && c['disposed'] != true).length, 'sosResponded': 0, 'connections': _connectionCount}, 'chamberLocation': _m.chamber});
     }
     if (p.length == 4 && p[2] == 'me' && p[3] == 'availability') {
       if (_client) return _err(403, 'FORBIDDEN', 'Only advocates can do this.');

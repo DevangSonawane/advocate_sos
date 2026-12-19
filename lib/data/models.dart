@@ -143,56 +143,6 @@ class DiaryEvent {
   final String? note;
 }
 
-class Post {
-  const Post({
-    required this.author,
-    required this.role,
-    required this.ago,
-    required this.text,
-    this.tags = const [],
-    this.likes = 0,
-    this.comments = 0,
-    this.media,
-    this.verified = true,
-    this.isVideo = false,
-  });
-  final String author;
-  final String role;
-  final String ago;
-  final String text;
-  final List<String> tags;
-  final int likes;
-  final int comments;
-  final String? media; // caption for a media block
-  final bool verified;
-  final bool isVideo;
-}
-
-enum ProxyStatus { open, accepted, completed }
-
-class ProxyRequest {
-  const ProxyRequest({
-    required this.by,
-    required this.court,
-    required this.when,
-    required this.matter,
-    required this.purpose,
-    required this.distanceKm,
-    this.fee,
-    this.status = ProxyStatus.open,
-    this.item,
-  });
-  final String by;
-  final String court;
-  final DateTime when;
-  final String matter;
-  final String purpose;
-  final double distanceKm;
-  final int? fee; // null = mutual favour
-  final ProxyStatus status;
-  final String? item;
-}
-
 class Job {
   const Job({
     required this.title,
