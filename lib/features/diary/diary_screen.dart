@@ -8,16 +8,13 @@ import '../cases/cases_screen.dart';
 import '../cases/document_vault_screen.dart';
 import '../cases/limitation_screen.dart';
 import '../cases/pdf_viewer_screen.dart';
-import '../courts/courts_screen.dart';
 import '../network/proxy_screen.dart';
-import 'bar_association_screen.dart';
 import 'bare_acts_screen.dart';
 import 'diary_widgets.dart';
 import 'display_board_screen.dart';
 import 'forms_screen.dart';
 import 'leads_screen.dart';
 import 'notes_screen.dart';
-import 'police_admin_screen.dart';
 import '../../state/session.dart';
 
 /// Diary (`GET /v1/diary?from&to`): month, week and day views. Only the
@@ -118,23 +115,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
       });
   }
 
-  void _step(int dir) {
-    setState(() {
-      switch (view) {
-        case 0:
-          month = DateTime(month.year, month.month + dir);
-          selected = DateTime(month.year, month.month);
-        case 1:
-          selected = selected.add(Duration(days: 7 * dir));
-          month = DateTime(selected.year, selected.month);
-        default:
-          selected = selected.add(Duration(days: dir));
-          month = DateTime(selected.year, selected.month);
-      }
-    });
-    _load();
-  }
-
   void _select(DateTime d) {
     setState(() {
       selected = d;
@@ -192,11 +172,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
               'Diary',
               eyebrow: _heading,
               padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-              trailing: Row(children: [
-                CircleIconButton(LucideIcons.chevronLeft, onTap: () => _step(-1)),
-                const SizedBox(width: 8),
-                CircleIconButton(LucideIcons.chevronRight, onTap: () => _step(1)),
-              ]),
             ),
             const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, Space.sm)),
             Padding(
@@ -213,9 +188,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
                 QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen()), bg: AppColors.amberSoft, fg: AppColors.amber),
                 QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
-                QuickTool(Glyph.barDirectory, 'Bar Assoc.', () => push(context, const BarAssociationScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
-                QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen()), bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
-                QuickTool(Glyph.courts, 'Courts', () => push(context, const CourtsScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
               ]),
             ),
             const SizedBox(height: Space.lg),

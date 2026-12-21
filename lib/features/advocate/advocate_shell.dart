@@ -90,7 +90,7 @@ class _AdvocateShellState extends State<AdvocateShell> {
           onTap: go,
           items: [
             (LucideIcons.house, 'Home'),
-            (LucideIcons.calendarDays, 'Diary'),
+            (LucideIcons.notebook, 'Diary'),
             (LucideIcons.siren, 'SOS'),
             (LucideIcons.messageCircle, 'Chat'),
             if (_on) (LucideIcons.users, 'Network'),

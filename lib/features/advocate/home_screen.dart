@@ -13,10 +13,13 @@ import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../cases/credits_screen.dart' show creditText;
 import '../diary/diary_widgets.dart';
-import '../diary/display_board_screen.dart';
 import '../consultations/consultations_screen.dart';
-import '../diary/leads_screen.dart' show LeadsScreen, matterLabel;
+import '../courts/courts_screen.dart';
+import '../diary/leads_screen.dart' show matterLabel;
 import '../diary/updates_screen.dart';
+import '../diary/police_admin_screen.dart';
+import '../diary/bar_elected_screen.dart';
+import '../diary/bar_bench_screen.dart';
 import '../nearby/nearby_screen.dart';
 import '../network/careers_screen.dart';
 import '../notifications/notifications_screen.dart';
@@ -89,12 +92,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ]),
                 ),
-                // Chats badge: unread messages (hidden at 0).
-                ListenableBuilder(
-                  listenable: Session.instance,
-                  builder: (_, _) => CircleIconButton(LucideIcons.messageCircle, size: 42, badge: Session.instance.counts.unreadChat > 0, onTap: () => onNavigate(3)),
-                ),
-                const SizedBox(width: 8),
                 // Bell badge: unread count (hidden at 0); the demo keeps its dot.
                 ListenableBuilder(
                   listenable: Session.instance,
@@ -135,20 +132,23 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ]),
             ),
-            const SizedBox(height: Space.sm),
+            const SizedBox(height: 4),
 
-            // Quick actions (Bare Acts removed; Proxy moved to Digital Diary; Board -> Roaster)
-            const SectionHeader('Quick actions'),
+            // Quick actions
+            const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
               child: AppCard(
                 padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
                 child: ToolGrid(
                   tools: [
+                    QuickTool(Glyph.diary, 'Diary', () => onNavigate(1)),
+                    QuickTool(Glyph.courts, 'Courts', () => push(context, const CourtsScreen())),
                     QuickTool(Glyph.consult, 'Consults', () => push(context, const ConsultationsScreen())),
-                    QuickTool(Glyph.leads, 'Leads', () => push(context, const LeadsScreen()), badge: Session.instance.counts.newLeads),
+                    QuickTool(Glyph.barDirectory, 'Bar Elected', () => push(context, const BarElectedScreen())),
+                    QuickTool(Glyph.bench, 'Bar Bench', () => push(context, const BarBenchScreen())),
+                    QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen())),
                     QuickTool(Glyph.cnr, 'CNR', () => push(context, const CnrLookupScreen())),
-                    QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen())),
                     QuickTool(Glyph.nearby, 'Nearby', () => push(context, const NearbyScreen())),
                     QuickTool(Glyph.updates, 'Updates', () => push(context, const UpdatesScreen())),
                     QuickTool(Glyph.broadcast, 'Broadcast', () => push(context, const BroadcastScreen())),

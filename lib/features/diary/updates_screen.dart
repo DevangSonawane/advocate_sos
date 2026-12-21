@@ -789,8 +789,6 @@ class _LegalUpdatesSectionState extends State<LegalUpdatesSection> {
                   _QuickLinkChip('Weekly Digest', () => push(context, const UpdatesScreen(initialTab: 1))),
                   const SizedBox(width: 8),
                   _QuickLinkChip('Blogs & Videos', () => push(context, const UpdatesScreen(initialTab: 5))),
-                  const SizedBox(width: 8),
-                  _QuickLinkChip('Bare Acts', () => push(context, const UpdatesScreen(initialTab: 6))),
                 ]),
               ),
             ),
