@@ -8,8 +8,25 @@ import 'case_detail_screen.dart';
 /// Add a case (`POST /v1/cases`) or edit one (`PATCH /v1/cases/{id}`, only
 /// the changed fields; an emptied field is sent as `null` to clear it).
 class CaseFormScreen extends StatefulWidget {
-  const CaseFormScreen({super.key, this.edit});
+  const CaseFormScreen({
+    super.key,
+    this.edit,
+    this.initialTitle,
+    this.initialCaseNo,
+    this.initialCnr,
+    this.initialType,
+    this.initialAct,
+    this.initialStage,
+    this.initialOpponent,
+  });
   final CaseInfo? edit;
+  final String? initialTitle;
+  final String? initialCaseNo;
+  final String? initialCnr;
+  final String? initialType;
+  final String? initialAct;
+  final String? initialStage;
+  final String? initialOpponent;
   @override
   State<CaseFormScreen> createState() => _CaseFormScreenState();
 }
@@ -18,15 +35,15 @@ class _CaseFormScreenState extends State<CaseFormScreen> {
   CaseInfo? get e => widget.edit;
   bool get editing => e != null;
 
-  late String? type = e?.type;
-  late final title = TextEditingController(text: e?.title);
-  late final caseNo = TextEditingController(text: e?.caseNo);
-  late final cnr = TextEditingController(text: e?.cnr);
+  late String? type = e?.type ?? widget.initialType;
+  late final title = TextEditingController(text: e?.title ?? widget.initialTitle);
+  late final caseNo = TextEditingController(text: e?.caseNo ?? widget.initialCaseNo);
+  late final cnr = TextEditingController(text: e?.cnr ?? widget.initialCnr);
   late final courtroom = TextEditingController(text: e?.courtroom);
   late final judge = TextEditingController(text: e?.judge);
-  late final act = TextEditingController(text: e?.act);
-  late final stage = TextEditingController(text: e?.stage);
-  late final opponent = TextEditingController(text: e?.opponent);
+  late final act = TextEditingController(text: e?.act ?? widget.initialAct);
+  late final stage = TextEditingController(text: e?.stage ?? widget.initialStage);
+  late final opponent = TextEditingController(text: e?.opponent ?? widget.initialOpponent);
   late final clientName = TextEditingController(text: e?.client?.name);
   late final clientPhone = TextEditingController(text: e?.client?.phone?.replaceFirst('+91', ''));
   late Court? court = e?.court;

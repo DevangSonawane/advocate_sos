@@ -190,6 +190,13 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
                         const SizedBox(height: Space.xs),
                         Padding(
+                          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                          child: Row(children: [
+                            Expanded(child: Text('Manual walk-ins, calls & referrals', style: AppText.caption)),
+                            AppButton('Add lead manually', icon: LucideIcons.plus, compact: true, expand: false, onTap: _add),
+                          ]),
+                        ),
+                        Padding(
                           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                           child: AppCard(
                             child: Row(children: [

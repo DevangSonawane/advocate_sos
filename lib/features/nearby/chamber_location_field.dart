@@ -87,31 +87,15 @@ class _ChamberLocationFieldState extends State<ChamberLocationField> {
       showToast(context, 'Couldn\'t get your location. Turn on location and try again.', icon: LucideIcons.mapPinOff);
       return;
     }
-    final area = TextEditingController(text: loc?.area);
-    final city = TextEditingController(text: loc?.city);
-    final ok = await showAppSheet<bool>(
+    final res = await showAppSheet<(String, String?)>(
       context,
       title: 'Name the area',
       subtitle: 'This is what others see, e.g. "Shivajinagar".',
-      child: Builder(
-        builder: (ctx) => Padding(
-          padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppField(label: 'Area', controller: area, hint: 'e.g. Shivajinagar'),
-            const SizedBox(height: Space.sm),
-            AppField(label: 'City (optional)', controller: city, hint: 'e.g. Pune'),
-            const SizedBox(height: Space.md),
-            AppButton('Save', onTap: () {
-              if (area.text.trim().length < 2) return;
-              Navigator.of(ctx).pop(true);
-            }),
-          ]),
-        ),
-      ),
+      child: _ChamberAreaSheet(initialArea: loc?.area, initialCity: loc?.city),
     );
-    if (ok == true) _save(ChamberLocation(lat: p.lat, lng: p.lng, area: area.text.trim(), city: city.text.trim().isEmpty ? null : city.text.trim()));
-    area.dispose();
-    city.dispose();
+    if (res != null && mounted) {
+      _save(ChamberLocation(lat: p.lat, lng: p.lng, area: res.$1, city: res.$2));
+    }
   }
 
   @override
@@ -121,4 +105,51 @@ class _ChamberLocationFieldState extends State<ChamberLocationField> {
         icon: LucideIcons.mapPin,
         onTap: loading || saving ? null : _pick,
       );
+}
+
+class _ChamberAreaSheet extends StatefulWidget {
+  const _ChamberAreaSheet({this.initialArea, this.initialCity});
+  final String? initialArea;
+  final String? initialCity;
+
+  @override
+  State<_ChamberAreaSheet> createState() => _ChamberAreaSheetState();
+}
+
+class _ChamberAreaSheetState extends State<_ChamberAreaSheet> {
+  late final area = TextEditingController(text: widget.initialArea);
+  late final city = TextEditingController(text: widget.initialCity);
+  String? error;
+
+  @override
+  void dispose() {
+    area.dispose();
+    city.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppField(label: 'Area', controller: area, hint: 'e.g. Shivajinagar', error: error),
+          const SizedBox(height: Space.sm),
+          AppField(label: 'City (optional)', controller: city, hint: 'e.g. Pune'),
+          const SizedBox(height: Space.md),
+          AppButton('Save', onTap: () {
+            final a = area.text.trim();
+            if (a.length < 2) {
+              setState(() => error = 'Enter an area name (at least 2 characters).');
+              return;
+            }
+            final c = city.text.trim();
+            Navigator.of(context).pop((a, c.isEmpty ? null : c));
+          }),
+        ],
+      ),
+    );
+  }
 }

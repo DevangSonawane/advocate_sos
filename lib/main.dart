@@ -59,6 +59,9 @@ class AdvocateSosApp extends StatefulWidget {
 }
 
 class _AdvocateSosAppState extends State<AdvocateSosApp> {
+  late final Widget _home = widget.home ?? const AuthGate();
+  bool _dark = appDark;
+
   // Foreground: re-read GET /v1/me, the bell badge and the push token, and
   // connect the socket. Background: disconnect it; push covers that.
   late final _life = AppLifecycleListener(
@@ -70,24 +73,35 @@ class _AdvocateSosAppState extends State<AdvocateSosApp> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    Session.instance.addListener(_onSession);
+  }
+
+  void _onSession() {
+    if (_dark != appDark && mounted) {
+      setState(() => _dark = appDark);
+    }
+  }
+
+  @override
   void dispose() {
+    Session.instance.removeListener(_onSession);
     _life.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final home = widget.home;
-    return ListenableBuilder(
-      listenable: Session.instance,
-      builder: (context, _) => MaterialApp(
-        title: 'Advo360',
-        navigatorKey: navigatorKey,
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.current,
-        themeAnimationDuration: Duration.zero,
-        home: home ?? const AuthGate(),
-      ),
+    return MaterialApp(
+      title: 'Advo360',
+      navigatorKey: navigatorKey,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
+      themeAnimationDuration: Duration.zero,
+      home: _home,
     );
   }
 }

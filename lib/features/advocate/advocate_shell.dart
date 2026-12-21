@@ -123,7 +123,7 @@ class AppTabBar extends StatelessWidget {
 /// them; Android's 3-button bar (~48dp) must be cleared completely.
 double navBarGap(double inset) {
   if (inset >= 40) return inset + 8;
-  if (inset > 0) return inset - 8;
+  if (inset >= 16) return inset - 8;
   return 14;
 }
 

@@ -4,39 +4,123 @@ import '../../core/media/open_file.dart';
 import '../../core/ui.dart';
 import '../../data/api/pager.dart';
 import '../../data/api/updates_service.dart';
+import 'bare_acts_screen.dart';
 
-/// Legal updates written by the Advo360 desk (module 20a). Everyone signed
-/// in can read them.
+class _CuratedDigest {
+  const _CuratedDigest({
+    required this.period,
+    required this.badge,
+    required this.title,
+    required this.summary,
+    required this.stats,
+    required this.highlights,
+  });
+  final String period; // weekly | monthly | yearly
+  final String badge;
+  final String title;
+  final String summary;
+  final String stats;
+  final List<(String, String)> highlights;
+}
+
+class _BlogVideoItem {
+  const _BlogVideoItem({
+    required this.isVideo,
+    required this.title,
+    required this.author,
+    required this.topic,
+    required this.durationOrRead,
+    required this.summary,
+    required this.points,
+  });
+  final bool isVideo;
+  final String title;
+  final String author;
+  final String topic;
+  final String durationOrRead;
+  final String summary;
+  final List<String> points;
+}
+
+/// Legal updates hub (Advocate & User): Daily Legal News (with State & Topic
+/// filters), Weekly/Monthly/Yearly digests, My saved news, Blogs & Videos,
+/// and Bare Acts.
 class UpdatesScreen extends StatefulWidget {
-  const UpdatesScreen({super.key});
+  const UpdatesScreen({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   State<UpdatesScreen> createState() => _UpdatesScreenState();
 }
 
 class _UpdatesScreenState extends State<UpdatesScreen> {
-  static const _cats = <String?, String>{null: 'All', ...updateCategories};
+  static const _sections = [
+    'Daily News',
+    'Weekly',
+    'Monthly',
+    'Yearly',
+    'My Saved',
+    'Blogs & Videos',
+    'Bare Acts',
+  ];
+
+  static const _states = [
+    'All States',
+    'National / SC',
+    'Maharashtra',
+    'Delhi',
+    'Karnataka',
+    'Gujarat',
+    'Tamil Nadu',
+    'Uttar Pradesh',
+  ];
+
+  static const _topics = <String?, String>{
+    null: 'All Topics',
+    ...updateCategories,
+  };
+
+  late int section = widget.initialTab;
   final search = TextEditingController();
   Timer? _debounce;
-  String? category, query;
-  late final pager = Pager<LegalUpdateItem>((c) => UpdatesService.instance.list(category: category, q: query, cursor: c));
+  String? category;
+  String? query;
+  String selectedState = 'All States';
+  int mediaFilter = 0; // 0 All, 1 Blogs, 2 Videos
+
+  late final pager = Pager<LegalUpdateItem>(
+    (c) => UpdatesService.instance.list(category: category, q: query, cursor: c),
+  );
+  late final savedPager = Pager<SavedUpdate>(
+    (c) => UpdatesService.instance.saved(cursor: c),
+  );
 
   @override
   void initState() {
     super.initState();
     pager.load(reset: true);
+    savedPager.load(reset: true);
+    UpdatesService.instance.addListener(_onBookmarkChanged);
+  }
+
+  void _onBookmarkChanged() {
+    if (!mounted) return;
+    if (section == 4) savedPager.load(reset: true);
+    setState(() {});
   }
 
   @override
   void dispose() {
+    UpdatesService.instance.removeListener(_onBookmarkChanged);
     _debounce?.cancel();
     search.dispose();
     pager.dispose();
+    savedPager.dispose();
     super.dispose();
   }
 
   void _query(String v) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
+    _debounce = Timer(const Duration(milliseconds: 350), () {
       final n = v.trim().length < 2 ? null : v.trim();
       if (n == query) return;
       query = n;
@@ -44,32 +128,598 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: TopBar(actions: [CircleIconButton(LucideIcons.bookmark, onTap: () => push(context, const SavedUpdatesScreen()))]),
-        body: PagedList<LegalUpdateItem>(
-          pager: pager,
-          fullWidth: true,
-          empty: query != null || category != null ? 'No updates match' : 'No updates yet',
-          emptyIcon: LucideIcons.newspaper,
-          header: [
-            const PageHeading('Legal updates'),
-            const SizedBox(height: Space.md),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SearchField(hint: 'Search updates', controller: search, onChanged: _query)),
-            const SizedBox(height: Space.md),
-            ChipRow(
-              labels: _cats.values.toList(),
-              selected: _cats.keys.toList().indexOf(category),
-              onSelect: (i) {
-                setState(() => category = _cats.keys.elementAt(i));
-                pager.load(reset: true);
-              },
-            ),
-            const SizedBox(height: Space.xs),
+  Future<void> _pickState() async {
+    final picked = await showAppSheet<String>(
+      context,
+      title: 'Filter by state',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: Space.md),
+          children: [
+            GroupedList(children: [
+              for (final st in _states)
+                ListRow(
+                  title: st,
+                  chevron: false,
+                  trailing: selectedState == st ? const Icon(LucideIcons.check, size: 18, color: AppColors.navy) : null,
+                  onTap: () => Navigator.of(context).pop(st),
+                ),
+            ]),
           ],
-          builder: (context, u) => Column(children: [UpdateRow(u: u), const Hairline(indent: Space.gutter)]),
         ),
-      );
+      ),
+    );
+    if (picked != null && mounted) setState(() => selectedState = picked);
+  }
+
+  Future<void> _pickTopic() async {
+    final entries = _topics.entries.toList();
+    final picked = await showAppSheet<String?>(
+      context,
+      title: 'Filter by topic',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: Space.md),
+        child: GroupedList(children: [
+          for (final e in entries)
+            ListRow(
+              title: e.value,
+              chevron: false,
+              trailing: category == e.key ? const Icon(LucideIcons.check, size: 18, color: AppColors.navy) : null,
+              onTap: () => Navigator.of(context).pop(e.key ?? '__all__'),
+            ),
+        ]),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => category = picked == '__all__' ? null : picked);
+      pager.load(reset: true);
+    }
+  }
+
+  String _stateOf(LegalUpdateItem u) {
+    final text = '${u.title} ${u.source} ${u.court ?? ''} ${u.excerpt ?? ''}'.toLowerCase();
+    if (text.contains('bombay') || text.contains('maharashtra') || text.contains('pune')) return 'Maharashtra';
+    if (text.contains('delhi')) return 'Delhi';
+    if (text.contains('karnataka') || text.contains('bengaluru')) return 'Karnataka';
+    if (text.contains('gujarat') || text.contains('ahmedabad')) return 'Gujarat';
+    if (text.contains('madras') || text.contains('tamil nadu')) return 'Tamil Nadu';
+    if (text.contains('allahabad') || text.contains('uttar pradesh')) return 'Uttar Pradesh';
+    return 'National / SC';
+  }
+
+  List<LegalUpdateItem> get _filteredDaily {
+    if (selectedState == 'All States') return pager.items;
+    return [
+      for (final u in pager.items)
+        if (_stateOf(u) == selectedState) u,
+    ];
+  }
+
+  Future<void> _toggleSave(LegalUpdateItem u) async {
+    final next = !UpdatesService.instance.isSaved(u);
+    try {
+      await UpdatesService.instance.setSaved(u.id, next);
+      if (mounted) showToast(context, next ? 'Saved to My saved news' : 'Removed from saved', icon: LucideIcons.bookmark);
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    }
+  }
+
+  void _openDigest(_CuratedDigest d) {
+    showAppSheet<void>(
+      context,
+      title: d.title,
+      subtitle: d.stats,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.68),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+          children: [
+            Text(d.summary, style: AppText.body.copyWith(color: AppColors.ink)),
+            const SizedBox(height: Space.md),
+            for (final h in d.highlights)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: AppCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(h.$1, style: AppText.titleSm.copyWith(color: AppColors.navy)),
+                    const SizedBox(height: 4),
+                    Text(h.$2, style: AppText.bodySm),
+                  ]),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openBlogVideo(_BlogVideoItem b) {
+    showAppSheet<void>(
+      context,
+      title: b.title,
+      subtitle: '${b.author} · ${b.durationOrRead}',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.65),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+          children: [
+            if (b.isVideo) ...[
+              Container(
+                height: 150,
+                decoration: BoxDecoration(
+                  color: AppColors.navyDeep,
+                  borderRadius: Radii.rLg,
+                ),
+                child: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Icon(LucideIcons.play, size: 22, color: AppColors.navyDeep),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('Legal Explainer · ${b.durationOrRead}', style: AppText.caption.copyWith(color: Colors.white70)),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: Space.md),
+            ],
+            Text(b.summary, style: AppText.body.copyWith(color: AppColors.ink)),
+            const SizedBox(height: Space.md),
+            Text('Key takeaways', style: AppText.titleSm),
+            const SizedBox(height: Space.xs),
+            for (final p in b.points)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Icon(LucideIcons.circleCheck, size: 14, color: AppColors.green),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(p, style: AppText.bodySm.copyWith(color: AppColors.ink))),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: TopBar(
+        actions: [
+          CircleIconButton(
+            LucideIcons.bookmark,
+            onTap: () => push(context, const SavedUpdatesScreen()),
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: pager,
+        builder: (context, _) => RefreshIndicator(
+          onRefresh: () async {
+            if (section == 4) {
+              await savedPager.load(reset: true);
+            } else {
+              await pager.load(reset: true);
+            }
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.only(bottom: pageBottom(context)),
+            children: [
+              const PageHeading('Legal updates', subtitle: 'Daily news, digests, blogs, videos & Bare Acts'),
+              const SizedBox(height: Space.md),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < _sections.length; i++)
+                      ChoiceChipX(
+                        _sections[i],
+                        selected: section == i,
+                        onTap: () {
+                          setState(() => section = i);
+                          if (i == 4) savedPager.load(reset: true);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: Space.md),
+              ...switch (section) {
+                0 => _buildDailyNews(),
+                1 => _buildDigests('weekly', 'Weekly news digest'),
+                2 => _buildDigests('monthly', 'Monthly roundup'),
+                3 => _buildDigests('yearly', 'Yearly review'),
+                4 => _buildSavedInline(),
+                5 => _buildBlogsVideos(),
+                _ => const [BareActsView(embedded: true)],
+              },
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildDailyNews() {
+    final items = _filteredDaily;
+    final featured = items.isNotEmpty ? items.first : null;
+    final rest = items.length > 1 ? items.sublist(1) : const <LegalUpdateItem>[];
+    final topicLabel = _topics[category] ?? 'All Topics';
+
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: SearchField(hint: 'Search news, rulings or courts', controller: search, onChanged: _query),
+      ),
+      const SizedBox(height: Space.sm),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: Row(children: [
+          Expanded(
+            child: _FilterPill(
+              icon: LucideIcons.mapPin,
+              label: selectedState,
+              active: selectedState != 'All States',
+              onTap: _pickState,
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          Expanded(
+            child: _FilterPill(
+              icon: LucideIcons.tag,
+              label: topicLabel,
+              active: category != null,
+              onTap: _pickTopic,
+            ),
+          ),
+        ]),
+      ),
+      const SizedBox(height: Space.sm),
+      ChipRow(
+        labels: _topics.values.toList(),
+        selected: _topics.keys.toList().indexOf(category),
+        onSelect: (i) {
+          setState(() => category = _topics.keys.elementAt(i));
+          pager.load(reset: true);
+        },
+      ),
+      const SizedBox(height: Space.md),
+      if (pager.error != null && pager.items.isEmpty)
+        ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
+      else if (pager.loading && pager.items.isEmpty)
+        const LoadingBlock()
+      else if (items.isEmpty)
+        EmptyBlock(
+          'No matching legal news',
+          icon: LucideIcons.newspaper,
+          detail: selectedState != 'All States' ? 'No updates for $selectedState with this topic.' : 'Try another topic or keyword.',
+        )
+      else ...[
+        if (featured != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+            child: Pressable(
+              onTap: () => push(context, ArticleScreen(updateId: featured.id, initial: featured)),
+              scale: 0.985,
+              child: Container(
+                padding: const EdgeInsets.all(Space.md + 2),
+                decoration: BoxDecoration(
+                  color: AppColors.navy,
+                  borderRadius: Radii.rLg,
+                  boxShadow: Shadows.soft,
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${updateCategoryLabel(featured.category).toUpperCase()} · ${_stateOf(featured).toUpperCase()}',
+                        style: AppText.overline.copyWith(color: AppColors.gold, fontSize: 10),
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => _toggleSave(featured),
+                      child: Icon(
+                        UpdatesService.instance.isSaved(featured) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                        size: 19,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text(
+                    featured.title,
+                    style: AppText.h3.copyWith(color: Colors.white, height: 1.3),
+                  ),
+                  if (featured.excerpt != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      featured.excerpt!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.bodySm.copyWith(color: Colors.white70),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Text('${Fmt.ago(featured.publishedAt)} · ${featured.readMins} min read', style: AppText.caption.copyWith(color: Colors.white60)),
+                    const Spacer(),
+                    Text('Read story', style: AppText.label.copyWith(color: AppColors.brassSoft)),
+                    const SizedBox(width: 4),
+                    const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.brassSoft),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        for (final u in rest)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+            child: AppCard(
+              onTap: () => push(context, ArticleScreen(updateId: u.id, initial: u)),
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Pill(updateCategoryLabel(u.category), tone: Tone.brass),
+                  const SizedBox(width: 6),
+                  Pill(_stateOf(u), tone: Tone.navy),
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: () => _toggleSave(u),
+                    child: Icon(
+                      UpdatesService.instance.isSaved(u) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                      size: 18,
+                      color: UpdatesService.instance.isSaved(u) ? AppColors.navy : AppColors.ink3,
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
+                if (u.excerpt != null) ...[
+                  const SizedBox(height: 6),
+                  Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  [if (u.source.isNotEmpty) u.source, Fmt.ago(u.publishedAt), '${u.readMins} min'].join(' · '),
+                  style: AppText.caption,
+                ),
+              ]),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> _buildDigests(String period, String heading) {
+    final list = [for (final d in _digests) if (d.period == period) d];
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+        child: Text(heading, style: AppText.title),
+      ),
+      for (final d in list)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+          child: AppCard(
+            onTap: () => _openDigest(d),
+            padding: const EdgeInsets.all(Space.md),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Pill(d.badge, tone: Tone.navy),
+                const Spacer(),
+                Text(d.stats, style: AppText.caption),
+              ]),
+              const SizedBox(height: 10),
+              Text(d.title, style: AppText.h3),
+              const SizedBox(height: 6),
+              Text(d.summary, style: AppText.bodySm),
+              const SizedBox(height: 10),
+              for (final h in d.highlights.take(2))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Padding(padding: EdgeInsets.only(top: 6), child: Icon(LucideIcons.dot, size: 12, color: AppColors.brass)),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(h.$1, style: AppText.caption.copyWith(color: AppColors.ink2))),
+                  ]),
+                ),
+              const SizedBox(height: 6),
+              Row(children: [
+                Text('Read full digest', style: AppText.label.copyWith(color: AppColors.navy)),
+                const SizedBox(width: 4),
+                const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.navy),
+              ]),
+            ]),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _buildSavedInline() {
+    return [
+      ListenableBuilder(
+        listenable: savedPager,
+        builder: (context, _) {
+          if (savedPager.loading && savedPager.items.isEmpty) return const LoadingBlock();
+          if (savedPager.error != null && savedPager.items.isEmpty) {
+            return ErrorBlock(error: savedPager.error!, onRetry: () => savedPager.load(reset: true));
+          }
+          if (savedPager.items.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: EmptyBlock(
+                'No saved news yet',
+                icon: LucideIcons.bookmark,
+                detail: 'Tap the bookmark icon on any legal update to save it here.',
+              ),
+            );
+          }
+          return Column(children: [
+            for (final s in savedPager.items)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+                child: AppCard(
+                  onTap: () async {
+                    await push(context, ArticleScreen(updateId: s.id));
+                    if (mounted) savedPager.load(reset: true);
+                  },
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    const IconTile(LucideIcons.newspaper, bg: AppColors.brassSoft, fg: AppColors.brass),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(s.title, style: AppText.titleSm, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 3),
+                        Text('Saved ${Fmt.ago(s.savedAt)}', style: AppText.caption),
+                      ]),
+                    ),
+                    CircleIconButton(
+                      LucideIcons.bookmarkX,
+                      size: 36,
+                      onTap: () async {
+                        await UpdatesService.instance.setSaved(s.id, false);
+                        if (mounted) savedPager.load(reset: true);
+                      },
+                    ),
+                  ]),
+                ),
+              ),
+          ]);
+        },
+      ),
+    ];
+  }
+
+  List<Widget> _buildBlogsVideos() {
+    final list = [
+      for (final b in _blogsAndVideos)
+        if (mediaFilter == 0 || (mediaFilter == 1 && !b.isVideo) || (mediaFilter == 2 && b.isVideo)) b,
+    ];
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: Segmented(
+          items: const ['All', 'Blogs', 'Videos'],
+          index: mediaFilter,
+          onChanged: (i) => setState(() => mediaFilter = i),
+        ),
+      ),
+      const SizedBox(height: Space.md),
+      for (final b in list)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
+          child: AppCard(
+            onTap: () => _openBlogVideo(b),
+            padding: EdgeInsets.zero,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (b.isVideo)
+                Container(
+                  height: 118,
+                  decoration: const BoxDecoration(
+                    color: AppColors.navy,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+                  ),
+                  child: Stack(children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: const Icon(LucideIcons.play, size: 19, color: AppColors.navy),
+                      ),
+                    ),
+                    Positioned(
+                      right: 12,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+                        child: Text(b.durationOrRead, style: AppText.caption.copyWith(color: Colors.white, fontSize: 11)),
+                      ),
+                    ),
+                  ]),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Pill(b.isVideo ? 'Video' : 'Blog', tone: b.isVideo ? Tone.red : Tone.green),
+                    const SizedBox(width: 6),
+                    Pill(b.topic, tone: Tone.neutral),
+                  ]),
+                  const SizedBox(height: 10),
+                  Text(b.title, style: AppText.titleSm.copyWith(fontSize: 15.5)),
+                  const SizedBox(height: 5),
+                  Text(b.summary, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 8),
+                  Text('${b.author} · ${b.durationOrRead}', style: AppText.caption),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+    ];
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({required this.icon, required this.label, required this.active, required this.onTap});
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      scale: 0.985,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? AppColors.navySoft : AppColors.surface,
+          borderRadius: Radii.rMd,
+          border: Border.all(color: active ? AppColors.navy : AppColors.line),
+        ),
+        child: Row(children: [
+          Icon(icon, size: 15, color: active ? AppColors.navy : AppColors.ink3),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.label.copyWith(fontSize: 12.5, color: active ? AppColors.navy : AppColors.ink),
+            ),
+          ),
+          Icon(LucideIcons.chevronDown, size: 15, color: active ? AppColors.navy : AppColors.ink3),
+        ]),
+      ),
+    );
+  }
 }
 
 /// One update in a list.
@@ -98,8 +748,8 @@ class UpdateRow extends StatelessWidget {
       );
 }
 
-/// The newest three on a home page (`GET /v1/updates/home`). Hidden while
-/// empty or when it can't load.
+/// The newest three on a home page (`GET /v1/updates/home`), shared by
+/// Advocate Home and User (Client) Home.
 class LegalUpdatesSection extends StatefulWidget {
   const LegalUpdatesSection({super.key});
   @override
@@ -128,11 +778,42 @@ class _LegalUpdatesSectionState extends State<LegalUpdatesSection> {
           padding: EdgeInsets.zero,
           child: Column(children: [
             for (final (i, u) in items.indexed) ...[if (i > 0) const Hairline(indent: Space.md), UpdateRow(u: u)],
+            const Hairline(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 10),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  _QuickLinkChip('Daily News', () => push(context, const UpdatesScreen(initialTab: 0))),
+                  const SizedBox(width: 8),
+                  _QuickLinkChip('Weekly Digest', () => push(context, const UpdatesScreen(initialTab: 1))),
+                  const SizedBox(width: 8),
+                  _QuickLinkChip('Blogs & Videos', () => push(context, const UpdatesScreen(initialTab: 5))),
+                  const SizedBox(width: 8),
+                  _QuickLinkChip('Bare Acts', () => push(context, const UpdatesScreen(initialTab: 6))),
+                ]),
+              ),
+            ),
           ]),
         ),
       ),
     ]);
   }
+}
+
+class _QuickLinkChip extends StatelessWidget {
+  const _QuickLinkChip(this.label, this.onTap);
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(999)),
+          child: Text(label, style: AppText.caption.copyWith(color: AppColors.navy, fontWeight: FontWeight.w600)),
+        ),
+      );
 }
 
 /// Bookmarks (`GET /v1/bookmarks`).
@@ -279,3 +960,129 @@ class _Link extends StatelessWidget {
         ),
       );
 }
+
+const _digests = <_CuratedDigest>[
+  _CuratedDigest(
+    period: 'weekly',
+    badge: 'WEEKLY · 15–21 DEC',
+    title: 'Weekly Legal Digest: Bail, E-Filing & BNSS',
+    summary: 'Key Supreme Court and High Court rulings plus practice circulars from the past 7 days.',
+    stats: '12 rulings · 4 circulars',
+    highlights: [
+      ('Default bail clock starts from remand date (SC)', 'Three-judge bench clarified BNSS s.187 calculation across High Courts.'),
+      ('Bombay HC mandatory e-filing update for district courts', 'Scanned vakalatnamas with e-signatures accepted from 1 January.'),
+      ('Zero FIR & e-FIR timelines reiterated', 'Police stations directed to log electronic complaints within 24 hours.'),
+    ],
+  ),
+  _CuratedDigest(
+    period: 'weekly',
+    badge: 'WEEKLY · 8–14 DEC',
+    title: 'Weekly Legal Digest: NI Act & Consumer Relief',
+    summary: 'Important commercial, cheque bounce and consumer commission updates.',
+    stats: '9 rulings · 2 circulars',
+    highlights: [
+      ('Interim compensation under NI Act s.143A', 'Trial courts must record brief reasons before directing 20% deposit.'),
+      ('Consumer Commission online filing guidelines', 'E-Daakhil portal supports verified advocate digital sign-offs.'),
+    ],
+  ),
+  _CuratedDigest(
+    period: 'monthly',
+    badge: 'DECEMBER 2026',
+    title: 'Monthly Legal Digest: December 2026',
+    summary: 'Complete monthly roundup of constitutional benches, state amendments and High Court notifications.',
+    stats: '46 rulings · 11 notifications',
+    highlights: [
+      ('Criminal procedure & BNSS transitions', 'Clarifications on continuing trials registered prior to 1 July 2024.'),
+      ('Digital evidence admissibility under BSA s.63', 'Updated checklist for hash-value certification of WhatsApp & CCTV extracts.'),
+      ('Maharashtra & Delhi court holiday calendars', 'Winter vacation filing counters and urgent mention rules published.'),
+    ],
+  ),
+  _CuratedDigest(
+    period: 'monthly',
+    badge: 'NOVEMBER 2026',
+    title: 'Monthly Legal Digest: November 2026',
+    summary: 'Family law, arbitration and property jurisprudence across India.',
+    stats: '38 rulings · 8 notifications',
+    highlights: [
+      ('Arbitration seat vs venue reiterated', 'Exclusive jurisdiction clause controls supervisory High Court.'),
+      ('Limitation Act s.5 condonation principles', 'Liberal approach for small delays where no mala fides are shown.'),
+    ],
+  ),
+  _CuratedDigest(
+    period: 'yearly',
+    badge: 'ANNUAL · 2026',
+    title: '2026 Year in Review: Top Landmark Judgments',
+    summary: 'The year’s defining decisions across Criminal, Constitutional, Civil and Commercial law.',
+    stats: '120+ landmark rulings',
+    highlights: [
+      ('BNS, BNSS & BSA operational milestones', 'First full year of judicial interpretation of the new criminal codes.'),
+      ('Citizen & accused rights during arrest & remand', 'Stricter compliance required for written grounds of arrest.'),
+      ('Digital court infrastructure expansion', 'Virtual hearings, e-service of summons and digital certified copies.'),
+    ],
+  ),
+  _CuratedDigest(
+    period: 'yearly',
+    badge: 'ANNUAL · 2025',
+    title: '2025 Annual Statutory & Case Law Compendium',
+    summary: 'Major legislative enactments, Bar Council rules and Supreme Court Constitution Bench verdicts.',
+    stats: '95+ landmark rulings',
+    highlights: [
+      ('Section-by-section IPC to BNS transition guide', 'Consolidated judicial references for pending and newly filed matters.'),
+      ('Mediation Act implementation across district courts', 'Pre-litigation mediation protocols and enforceability.'),
+    ],
+  ),
+];
+
+const _blogsAndVideos = <_BlogVideoItem>[
+  _BlogVideoItem(
+    isVideo: true,
+    title: 'How to read your FIR, bail rights & next court date',
+    author: 'Advo360 Legal Desk',
+    topic: 'Citizen Guide',
+    durationOrRead: '6:40',
+    summary: 'A step-by-step explainer for citizens and junior advocates on checking FIR details, eCourts CNR status and bail stages.',
+    points: [
+      'Locate the 16-digit CNR number on your notice or order sheet.',
+      'Understand the difference between regular bail (BNSS s.480/483) and anticipatory bail (BNSS s.482).',
+      'Always keep a certified copy of your remand and bail order.',
+    ],
+  ),
+  _BlogVideoItem(
+    isVideo: false,
+    title: 'BNS, BNSS & BSA: What every litigant & advocate should know',
+    author: 'Adv. Meera Kulkarni',
+    topic: 'New Criminal Laws',
+    durationOrRead: '5 min read',
+    summary: 'Practical breakdown of the biggest changes from IPC, CrPC and Evidence Act, including Zero FIR and electronic evidence.',
+    points: [
+      'Zero FIR can be registered at any police station regardless of jurisdiction.',
+      'Electronic records require a BSA s.63 certificate with hash verification.',
+      'Audiovisual recording of search and seizure is mandatory in specified cases.',
+    ],
+  ),
+  _BlogVideoItem(
+    isVideo: true,
+    title: 'Electronic Evidence under BSA Section 63 explained',
+    author: 'Adv. Rohan Deshpande',
+    topic: 'Evidence Law',
+    durationOrRead: '8:15',
+    summary: 'Practical tips on preserving WhatsApp chats, call logs and CCTV footage so they hold up in court.',
+    points: [
+      'Preserve the original device and avoid forwarding screenshots without metadata.',
+      'Pair primary or secondary digital output with a properly signed s.63 certificate.',
+    ],
+  ),
+  _BlogVideoItem(
+    isVideo: false,
+    title: 'Cheque bounce (NI Act s.138): Timeline from dishonour to complaint',
+    author: 'Advo360 Practice Note',
+    topic: 'Commercial',
+    durationOrRead: '4 min read',
+    summary: 'Clear checklist of the 30-day statutory notice, 15-day payment window and 30-day complaint limitation.',
+    points: [
+      'Present cheque within 3 months or validity period.',
+      'Send written demand notice within 30 days of bank return memo.',
+      'File complaint within 30 days after the 15-day grace period expires.',
+    ],
+  ),
+];

@@ -265,7 +265,7 @@ void main() {
     '18c_add_entry_sheet': (
       const AdvocateShell(initial: 1),
       (t) async {
-        await t.tap(find.text('Add entry'));
+        await t.tap(find.text('Add case'));
         await t.pump(const Duration(milliseconds: 350));
       }
     ),

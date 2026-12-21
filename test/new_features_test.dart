@@ -10,13 +10,24 @@ import 'package:advocate_sos/data/api/sos_service.dart' show GeoPoint;
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
 import 'package:advocate_sos/features/advocate/home_screen.dart';
+import 'package:advocate_sos/features/cases/case_form_screen.dart';
 import 'package:advocate_sos/features/cases/cases_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
+import 'package:advocate_sos/features/cases/cnr_lookup_screen.dart';
+import 'package:advocate_sos/features/cases/document_vault_screen.dart';
+import 'package:advocate_sos/features/cases/pdf_viewer_screen.dart';
 import 'package:advocate_sos/features/chat/chat_screen.dart';
+import 'package:advocate_sos/features/client/client_shell.dart';
 import 'package:advocate_sos/features/diary/bar_association_screen.dart';
+import 'package:advocate_sos/features/diary/bare_acts_screen.dart';
 import 'package:advocate_sos/features/diary/diary_screen.dart';
 import 'package:advocate_sos/features/diary/display_board_screen.dart';
+import 'package:advocate_sos/features/diary/forms_screen.dart';
+import 'package:advocate_sos/features/diary/notes_screen.dart';
 import 'package:advocate_sos/features/diary/police_admin_screen.dart';
+import 'package:advocate_sos/features/diary/updates_screen.dart';
+import 'package:advocate_sos/features/network/network_screen.dart';
+import 'package:advocate_sos/main.dart' show AdvocateSosApp;
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/state/session.dart';
 import 'package:flutter/material.dart';
@@ -62,22 +73,149 @@ void main() {
       expect(find.text('Legal updates'), findsOneWidget);
     });
 
-    testWidgets('DiaryScreen has Proxy, Roaster, Bar Assoc., Police Admin and Add entry -> Case, My notes, Limitations', (tester) async {
+    testWidgets('DiaryScreen shows horizontal bar quick actions with Add case, Bare Acts, Case Management, Forms, PDF Annotator, My Documents', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DiaryScreen())));
       await tester.pumpAndSettle();
 
+      expect(find.text('Add case'), findsOneWidget);
+      expect(find.text('Add entry'), findsNothing);
+      expect(find.text('Case Management'), findsOneWidget);
+      expect(find.text('Leads'), findsOneWidget);
+      expect(find.text('Bare Acts'), findsOneWidget);
+      expect(find.text('My Notes'), findsOneWidget);
+      expect(find.text('Forms'), findsOneWidget);
+      expect(find.text('PDF Annotator'), findsOneWidget);
+      expect(find.text('My Documents'), findsOneWidget);
       expect(find.text('Roaster'), findsOneWidget);
       expect(find.text('Proxy'), findsOneWidget);
       expect(find.text('Bar Assoc.'), findsOneWidget);
       expect(find.text('Police Admin'), findsOneWidget);
-      expect(find.text('Acts & forms'), findsNothing);
 
-      await tester.tap(find.text('Add entry'));
+      await tester.tap(find.text('Add case'));
       await tester.pumpAndSettle();
-      expect(find.text('Case'), findsOneWidget);
-      expect(find.text('My notes'), findsAtLeastNWidgets(1));
-      expect(find.text('Limitations'), findsOneWidget);
-      expect(find.text('Appointment'), findsNothing);
+      expect(find.byType(CaseFormScreen), findsOneWidget);
+      expect(find.text('New case'), findsOneWidget);
+    });
+
+    testWidgets('BareActsScreen, FormsScreen, PdfAnnotatorScreen, CnrLookupScreen and NotesScreen Calendar & Reminders render cleanly', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: BareActsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Bare Acts'), findsOneWidget);
+      expect(find.text('BNS'), findsOneWidget);
+
+      await tester.pumpWidget(const MaterialApp(home: FormsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Forms'), findsOneWidget);
+      expect(find.text('Vakalatnama'), findsOneWidget);
+
+      await tester.pumpWidget(const MaterialApp(home: PdfAnnotatorScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('PDF Annotator'), findsOneWidget);
+      expect(find.text('Open PDF from device'), findsOneWidget);
+
+      await tester.pumpWidget(const MaterialApp(home: CnrLookupScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('CNR'), findsAtLeastNWidgets(1));
+      expect(find.text('FIR No.'), findsAtLeastNWidgets(1));
+      expect(find.text('Party name'), findsOneWidget);
+      await tester.tap(find.text('FIR No.').first);
+      await tester.pumpAndSettle();
+      expect(find.text('FIR number'), findsOneWidget);
+      await tester.tap(find.text('Party name'));
+      await tester.pumpAndSettle();
+      expect(find.text('Patwardhan v. Patwardhan'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const MaterialApp(home: NotesScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Add note'), findsOneWidget);
+      expect(find.text('Add reminder'), findsOneWidget);
+      expect(find.text('Calendar & Reminders'), findsOneWidget);
+      await tester.tap(find.text('Calendar & Reminders'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('reminders'), findsAtLeastNWidgets(1));
+
+      await tester.pumpWidget(const MaterialApp(home: DocumentVaultScreen(title: 'My documents')));
+      await tester.pumpAndSettle();
+      expect(find.text('My documents'), findsOneWidget);
+    });
+
+    testWidgets('NetworkScreen removes Proxy counsel and keeps Feed & Careers', (tester) async {
+      DemoBackend.instance.reset();
+      Session.instance.setRole(Role.advocate);
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: NetworkScreen())));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Feed'), findsOneWidget);
+      expect(find.text('Careers'), findsOneWidget);
+      expect(find.text('Proxy counsel'), findsNothing);
+    });
+
+    testWidgets('UpdatesScreen provides Daily News (State & Topic), Digests, My Saved, Blogs & Videos, Bare Acts for Advocate & User', (tester) async {
+      DemoBackend.instance.reset();
+      await tester.pumpWidget(const MaterialApp(home: UpdatesScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daily News'), findsOneWidget);
+      expect(find.text('Weekly'), findsOneWidget);
+      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Yearly'), findsOneWidget);
+      expect(find.text('My Saved'), findsOneWidget);
+      expect(find.text('Blogs & Videos'), findsOneWidget);
+      expect(find.text('Bare Acts'), findsOneWidget);
+      expect(find.text('All States'), findsOneWidget);
+      expect(find.text('All Topics'), findsAtLeastNWidgets(1));
+
+      await tester.tap(find.text('Weekly'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly news digest'), findsOneWidget);
+
+      await tester.tap(find.text('Monthly'));
+      await tester.pumpAndSettle();
+      expect(find.text('Monthly roundup'), findsOneWidget);
+
+      await tester.tap(find.text('Yearly'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yearly review'), findsOneWidget);
+
+      await tester.tap(find.text('Blogs & Videos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Blogs'), findsOneWidget);
+      expect(find.text('Videos'), findsOneWidget);
+
+      await tester.tap(find.text('Bare Acts'));
+      await tester.pumpAndSettle();
+      expect(find.text('BNS'), findsOneWidget);
+
+      Session.instance.setRole(Role.client);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClientHome(onNavigate: (_) {}))));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Legal news, digests & Bare Acts'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Legal news, digests & Bare Acts'), findsOneWidget);
+    });
+
+    testWidgets('navBarGap stays non-negative for small bottom insets and AdvocateSosApp handles Session updates & dark mode cleanly', (tester) async {
+      for (final inset in [0.0, 2.0, 4.0, 8.0, 16.0, 24.0, 40.0, 48.0]) {
+        expect(navBarGap(inset), greaterThanOrEqualTo(0));
+      }
+
+      DemoBackend.instance.reset();
+      Session.instance.setRole(Role.advocate);
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(padding: EdgeInsets.only(bottom: 4)),
+          child: AdvocateSosApp(home: AdvocateShell()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      Session.instance.setUnreadChat(2);
+      await tester.pump();
+      Session.instance.setDark(true);
+      await tester.pump();
+      Session.instance.setDark(false);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('ClientRequestsScreen, DisplayBoardScreen (Roaster), BarAssociationScreen, PoliceAdminScreen, BroadcastScreen render cleanly', (tester) async {
@@ -119,6 +257,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: CasesScreen()));
       await tester.pumpAndSettle();
       expect(find.text('Case diary'), findsOneWidget);
+      expect(find.text('Tools'), findsNothing);
     });
 
     testWidgets('Chat panel integrates with REST APIs for received threads and incoming requests', (tester) async {

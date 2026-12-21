@@ -8,8 +8,8 @@ import 'tokens.dart';
 import 'typography.dart';
 
 abstract final class AppTheme {
-  static ThemeData get light => _build(Brightness.light);
-  static ThemeData get dark => _build(Brightness.dark);
+  static final ThemeData light = _build(Brightness.light);
+  static final ThemeData dark = _build(Brightness.dark);
 
   /// Theme for whichever palette is active ([appDark]).
   static ThemeData get current => appDark ? dark : light;
@@ -83,10 +83,16 @@ void repaintForTheme() {
   }
   // Paragraphs bake their colours in; a font-change message rebuilds them.
   PaintingBinding.instance.handleSystemMessage(const {'type': 'fontsChange'});
-  binding.buildOwner!.reassemble(root);
-  for (final view in binding.renderViews) {
-    view.reassemble();
+  // Mark mounted elements dirty instead of calling buildOwner.reassemble(),
+  // which asserts `_dependents.isEmpty` during active InheritedWidget updates.
+  void rebuildAll(Element e) {
+    if (e.mounted) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuildAll);
+    }
   }
+
+  rebuildAll(root);
   binding.scheduleFrame();
 }
 

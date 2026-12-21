@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
+
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
+import '../../data/api/diary_service.dart';
 import '../../data/api/note_service.dart';
 import '../../data/api/pager.dart';
+import 'diary_widgets.dart';
 import 'note_editor_screen.dart';
 
 export 'note_editor_screen.dart' show NoteEditorScreen;
@@ -23,12 +27,20 @@ class NotesScreen extends StatefulWidget {
 
 class _NotesScreenState extends State<NotesScreen> {
   static final _tags = ['all', 'pinned', ...noteTags.keys];
+  int section = 0; // 0 Notes, 1 Calendar & Reminders
   int tag = 0;
   String? query;
   String? forbidden;
   final q = TextEditingController();
   Timer? _debounce;
   int _version = NoteService.instance.version;
+
+  // Calendar & Reminders state
+  DateTime selectedDay = Fmt.todayIst();
+  DateTime month = DateTime(Fmt.todayIst().year, Fmt.todayIst().month);
+  List<DiaryItem> diaryItems = const [];
+  bool loadingReminders = false;
+  Object? remindersError;
 
   late final pager = Pager<Note>((c) {
     final t = _tags[tag];
@@ -40,6 +52,7 @@ class _NotesScreenState extends State<NotesScreen> {
     super.initState();
     pager.addListener(_onPager);
     pager.load(reset: true);
+    _loadReminders();
   }
 
   void _onPager() {
@@ -53,6 +66,43 @@ class _NotesScreenState extends State<NotesScreen> {
     q.dispose();
     pager.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadReminders() async {
+    setState(() {
+      loadingReminders = true;
+      remindersError = null;
+    });
+    final first = DateTime(month.year, month.month, 1);
+    final last = DateTime(month.year, month.month + 1, 0);
+    try {
+      final got = await DiaryService.instance.range(from: Fmt.ymd(first), to: Fmt.ymd(last));
+      if (!mounted) return;
+      setState(() => diaryItems = got);
+    } catch (e) {
+      if (mounted) setState(() => remindersError = e);
+    } finally {
+      if (mounted) setState(() => loadingReminders = false);
+    }
+  }
+
+  List<DiaryItem> _remindersOn(DateTime d) {
+    final ymd = Fmt.ymd(d);
+    return diaryItems.where((i) => i.on(ymd) && (i.kind == 'reminder' || i.noteId != null)).toList()
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+  }
+
+  Future<void> _addReminder() async {
+    final saved = await showDiaryEntryForm(context, kind: 'reminder', day: selectedDay);
+    if (saved != null && mounted) _loadReminders();
+  }
+
+  void _stepMonth(int dir) {
+    setState(() {
+      month = DateTime(month.year, month.month + dir);
+      selectedDay = DateTime(month.year, month.month);
+    });
+    _loadReminders();
   }
 
   void _query(String v) {
@@ -83,48 +133,225 @@ class _NotesScreenState extends State<NotesScreen> {
           await push(context, const DeletedNotesScreen());
           pager.load(reset: true);
         }),
-        CircleIconButton(LucideIcons.plus, onTap: () => _open()),
+        CircleIconButton(LucideIcons.plus, onTap: () => section == 0 ? _open() : _addReminder()),
       ]),
-      body: ListenableBuilder(
-        listenable: pager,
-        builder: (context, _) => RefreshIndicator(
-          onRefresh: () => pager.load(reset: true),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 400) pager.more();
-              return false;
-            },
-            child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
-              PageHeading('My notes', subtitle: widget.caseTitle == null ? 'Private to you' : 'Linked to ${widget.caseTitle}'),
-              const SizedBox(height: Space.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: SearchField(hint: 'Search notes · शोधा', controller: q, onChanged: _query),
+      body: section == 0
+          ? ListenableBuilder(
+              listenable: pager,
+              builder: (context, _) => RefreshIndicator(
+                onRefresh: () => pager.load(reset: true),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n.metrics.extentAfter < 400) pager.more();
+                    return false;
+                  },
+                  child: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
+                    PageHeading('My notes', subtitle: widget.caseTitle == null ? 'Private notes, calendar & reminders' : 'Linked to ${widget.caseTitle}'),
+                    const SizedBox(height: Space.md),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                      child: Segmented(
+                        items: const ['Notes', 'Calendar & Reminders'],
+                        index: section,
+                        onChanged: (i) => setState(() => section = i),
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                      child: Row(children: [
+                        Expanded(
+                          child: AppButton('Add note', icon: LucideIcons.plus, compact: true, onTap: () => _open()),
+                        ),
+                        const SizedBox(width: Space.sm),
+                        Expanded(
+                          child: AppButton('Add reminder', icon: LucideIcons.bellPlus, compact: true, tone: ButtonTone.secondary, onTap: _addReminder),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: Space.md),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                      child: SearchField(hint: 'Search notes · शोधा', controller: q, onChanged: _query),
+                    ),
+                    const SizedBox(height: Space.md),
+                    ChipRow(
+                      labels: [for (final t in _tags) t == 'all' ? 'All' : (t == 'pinned' ? 'Pinned' : noteTagLabel(t))],
+                      selected: tag,
+                      onSelect: (i) {
+                        setState(() => tag = i);
+                        pager.load(reset: true);
+                      },
+                    ),
+                    const SizedBox(height: Space.md),
+                    if (pager.items.isEmpty && pager.error != null)
+                      ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
+                    else if (pager.items.isEmpty && (pager.loading || !pager.loaded))
+                      const LoadingBlock()
+                    else if (pager.items.isEmpty)
+                      EmptyBlock(query != null ? 'No notes match' : 'No notes yet', icon: LucideIcons.stickyNote, detail: query != null ? null : 'Text, checklists and voice notes. Tap Add note to start.')
+                    else
+                      for (final n in pager.items) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: NoteCard(note: n, onTap: () => _open(n))),
+                    if (pager.loading && pager.items.isNotEmpty) const LoadingBlock(),
+                  ]),
+                ),
               ),
-              const SizedBox(height: Space.md),
-              ChipRow(
-                labels: [for (final t in _tags) t == 'all' ? 'All' : (t == 'pinned' ? 'Pinned' : noteTagLabel(t))],
-                selected: tag,
-                onSelect: (i) {
-                  setState(() => tag = i);
-                  pager.load(reset: true);
-                },
+            )
+          : RefreshIndicator(
+              onRefresh: _loadReminders,
+              child: ListView(
+                padding: EdgeInsets.only(bottom: pageBottom(context)),
+                children: [
+                  PageHeading('My notes', subtitle: widget.caseTitle == null ? 'Private notes, calendar & reminders' : 'Linked to ${widget.caseTitle}'),
+                  const SizedBox(height: Space.md),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: Segmented(
+                      items: const ['Notes', 'Calendar & Reminders'],
+                      index: section,
+                      onChanged: (i) => setState(() => section = i),
+                    ),
+                  ),
+                  const SizedBox(height: Space.sm),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: Row(children: [
+                      Expanded(child: AppButton('Add reminder', icon: LucideIcons.bellPlus, compact: true, onTap: _addReminder)),
+                      const SizedBox(width: Space.sm),
+                      Expanded(child: AppButton('Add note', icon: LucideIcons.plus, compact: true, tone: ButtonTone.secondary, onTap: () => _open())),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, Space.sm),
+                    child: Row(children: [
+                      Expanded(child: Text(DateFormat('MMMM y').format(month), style: AppText.title)),
+                      CircleIconButton(LucideIcons.chevronLeft, size: 36, onTap: () => _stepMonth(-1)),
+                      const SizedBox(width: 8),
+                      CircleIconButton(LucideIcons.chevronRight, size: 36, onTap: () => _stepMonth(1)),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                    child: AppCard(
+                      padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+                      child: _RemindersMonthGrid(
+                        month: month,
+                        selected: selectedDay,
+                        itemsOn: _remindersOn,
+                        onSelect: (d) => setState(() => selectedDay = d),
+                      ),
+                    ),
+                  ),
+                  SectionHeader(
+                    DateUtils.isSameDay(selectedDay, Fmt.todayIst()) ? 'Today\'s reminders' : DateFormat('EEEE, d MMMM').format(selectedDay),
+                    action: 'Add reminder',
+                    onAction: _addReminder,
+                  ),
+                  if (remindersError != null)
+                    ErrorBlock(error: remindersError!, onRetry: _loadReminders)
+                  else if (loadingReminders && diaryItems.isEmpty)
+                    const LoadingBlock()
+                  else ...[
+                    Builder(builder: (context) {
+                      final dayItems = _remindersOn(selectedDay);
+                      if (dayItems.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+                          child: EmptyBlock('No reminders on this date', icon: LucideIcons.bell, detail: 'Tap Add reminder to schedule one.'),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                        child: AppCard(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(children: [
+                            for (var i = 0; i < dayItems.length; i++) ...[
+                              if (i > 0) const Hairline(indent: 84),
+                              DiaryItemRow(
+                                item: dayItems[i],
+                                onTap: () async {
+                                  await openDiaryItem(context, dayItems[i]);
+                                  if (mounted) _loadReminders();
+                                },
+                              ),
+                            ],
+                          ]),
+                        ),
+                      );
+                    }),
+                  ],
+                ],
               ),
-              const SizedBox(height: Space.md),
-              if (pager.items.isEmpty && pager.error != null)
-                ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
-              else if (pager.items.isEmpty && (pager.loading || !pager.loaded))
-                const LoadingBlock()
-              else if (pager.items.isEmpty)
-                EmptyBlock(query != null ? 'No notes match' : 'No notes yet', icon: LucideIcons.stickyNote, detail: query != null ? null : 'Text, checklists and voice notes. Tap + to start.')
-              else
-                for (final n in pager.items) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: NoteCard(note: n, onTap: () => _open(n))),
-              if (pager.loading && pager.items.isNotEmpty) const LoadingBlock(),
-            ]),
-          ),
-        ),
-      ),
+            ),
     );
+  }
+}
+
+class _RemindersMonthGrid extends StatelessWidget {
+  const _RemindersMonthGrid({required this.month, required this.selected, required this.itemsOn, required this.onSelect});
+  final DateTime month;
+  final DateTime selected;
+  final List<DiaryItem> Function(DateTime) itemsOn;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = Fmt.todayIst();
+    final first = DateTime(month.year, month.month);
+    final lead = (first.weekday + 6) % 7;
+    final days = DateUtils.getDaysInMonth(month.year, month.month);
+    final cells = <DateTime?>[...List.filled(lead, null), for (var d = 1; d <= days; d++) DateTime(month.year, month.month, d)];
+    while (cells.length % 7 != 0) {
+      cells.add(null);
+    }
+    return Column(children: [
+      Row(children: [
+        for (final d in ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Expanded(child: Center(child: Text(d, style: AppText.overline.copyWith(fontSize: 10.5)))),
+      ]),
+      const SizedBox(height: 10),
+      for (var r = 0; r < cells.length / 7; r++)
+        Row(children: [
+          for (var c = 0; c < 7; c++)
+            Expanded(
+              child: cells[r * 7 + c] == null
+                  ? const SizedBox(height: 44)
+                  : () {
+                      final d = cells[r * 7 + c]!;
+                      final isSel = DateUtils.isSameDay(d, selected);
+                      final isToday = DateUtils.isSameDay(d, today);
+                      final hasRem = itemsOn(d).isNotEmpty;
+                      return GestureDetector(
+                        onTap: () => onSelect(d),
+                        behavior: HitTestBehavior.opaque,
+                        child: SizedBox(
+                          height: 44,
+                          child: Column(children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isSel ? AppColors.navy : Colors.transparent,
+                                shape: BoxShape.circle,
+                                border: isToday && !isSel ? Border.all(color: AppColors.navy, width: 1.2) : null,
+                              ),
+                              child: Text(
+                                '${d.day}',
+                                style: AppText.label.copyWith(
+                                  color: isSel ? Colors.white : AppColors.ink,
+                                  fontWeight: isSel || isToday ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            if (hasRem) Container(width: 5, height: 5, decoration: const BoxDecoration(color: AppColors.oxblood, shape: BoxShape.circle)),
+                          ]),
+                        ),
+                      );
+                    }(),
+            ),
+        ]),
+    ]);
   }
 }
 

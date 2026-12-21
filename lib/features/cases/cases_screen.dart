@@ -7,14 +7,10 @@ import '../../data/api/case_service.dart';
 import '../../data/api/court_service.dart';
 import '../../data/api/pager.dart';
 import '../courts/court_picker.dart';
-import '../courts/courts_screen.dart';
 import 'case_detail_screen.dart';
 import 'case_form_screen.dart';
 import 'cnr_lookup_screen.dart';
 import 'document_vault_screen.dart';
-import 'limitation_screen.dart';
-import 'recently_deleted_screen.dart';
-import 'saved_calculations_screen.dart';
 
 /// Case list (`GET /v1/cases?status=&q=&courtId=&type=&sort=`), paged.
 class CasesScreen extends StatefulWidget {
@@ -160,6 +156,30 @@ class _CasesScreenState extends State<CasesScreen> {
                     CircleIconButton(LucideIcons.slidersHorizontal, size: 46, badge: type != null || court != null, onTap: _filters),
                   ]),
                 ),
+                const SizedBox(height: Space.sm),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                  child: Row(children: [
+                    Expanded(
+                      child: AppButton(
+                        'CNR / FIR / Party',
+                        icon: LucideIcons.search,
+                        compact: true,
+                        tone: ButtonTone.secondary,
+                        onTap: () => _open(const CnrLookupScreen()),
+                      ),
+                    ),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: AppButton(
+                        'Add manually',
+                        icon: LucideIcons.plus,
+                        compact: true,
+                        onTap: () => _open(const CaseFormScreen(), fullscreen: true),
+                      ),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: Space.md),
                 ChipRow(labels: statusLabels, selected: status, onSelect: (i) {
                   setState(() => status = i);
@@ -196,45 +216,6 @@ class _CasesScreenState extends State<CasesScreen> {
                     q.text.isNotEmpty || type != null || court != null ? 'No cases match.' : (status == 1 ? 'No disposed cases.' : 'No cases yet. Tap + to add one.'),
                     icon: LucideIcons.briefcase,
                   ),
-                const SectionHeader('Tools'),
-                GroupedList(inset: 68, children: [
-                  ListRow(
-                    leading: const IconTile(LucideIcons.calculator),
-                    title: 'Limitation calculator',
-                    subtitle: 'Last date to file from an order date',
-                    onTap: () => _open(const LimitationScreen()),
-                  ),
-                  ListRow(
-                    leading: const IconTile(LucideIcons.bookmarkCheck),
-                    title: 'Saved calculations',
-                    subtitle: 'Last dates with reminders',
-                    onTap: () => _open(const SavedCalculationsScreen()),
-                  ),
-                  ListRow(
-                    leading: const IconTile(LucideIcons.folderLock),
-                    title: 'Document & evidence vault',
-                    subtitle: 'All your documents, by folder',
-                    onTap: () => _open(const DocumentVaultScreen()),
-                  ),
-                  ListRow(
-                    leading: const IconTile(LucideIcons.landmark),
-                    title: 'Courts',
-                    subtitle: 'Official links and holidays',
-                    onTap: () => _open(const CourtsScreen()),
-                  ),
-                  ListRow(
-                    leading: const IconTile(LucideIcons.fileSearch),
-                    title: 'CNR lookup',
-                    subtitle: 'Case status via official eCourts links',
-                    onTap: () => _open(const CnrLookupScreen()),
-                  ),
-                  ListRow(
-                    leading: const IconTile(LucideIcons.archiveRestore),
-                    title: 'Recently deleted',
-                    subtitle: 'Restore within 30 days',
-                    onTap: () => _open(const RecentlyDeletedScreen()),
-                  ),
-                ]),
               ],
             ),
           ),

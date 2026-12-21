@@ -21,7 +21,10 @@ enum Glyph {
   broadcast(_broadcast),
   careers(_careers),
   police(_police),
-  consult(_consult);
+  consult(_consult),
+  cases(_cases),
+  pdf(_pdf),
+  documents(_documents);
 
   const Glyph(this.body);
   final String body;
@@ -152,3 +155,19 @@ const _consult = '''
 <rect x="3.5" y="5" width="17" height="15.5" rx="3" $_tint/>
 <path d="M12.5 20.5h-6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v3.5M8 3v3.6M16 3v3.6M3.5 10h17"/>
 <path d="M14 17.2l2.2 2.2 4.3-4.6"/>''';
+
+const _cases = '''
+<rect x="3" y="6.5" width="18" height="13.5" rx="3" $_tint/>
+<path d="M9 6.5V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v1.5M3 10.5h18"/>
+<rect x="3" y="6.5" width="18" height="13.5" rx="3"/>
+<path d="M9 14.2h6"/>''';
+
+const _pdf = '''
+<path d="M6 3h8l4 4v14a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 21V4.5A1.5 1.5 0 0 1 6.5 3z" $_tint/>
+<path d="M14 3v4h4M6.5 3H14l4 4v13.5A1.5 1.5 0 0 1 16.5 22h-10A1.5 1.5 0 0 1 5 20.5v-16A1.5 1.5 0 0 1 6.5 3z"/>
+<path d="M8.5 13.5h7M8.5 16.8h4.5"/>''';
+
+const _documents = '''
+<path d="M3.5 6.5A2 2 0 0 1 5.5 4.5h4l2 2h7a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" $_tint/>
+<path d="M3.5 6.5A2 2 0 0 1 5.5 4.5h4l2 2h7a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>
+<path d="M8 12.5h8M8 15.8h5"/>''';

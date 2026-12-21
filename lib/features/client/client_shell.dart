@@ -282,6 +282,24 @@ class _ClientHomeState extends State<ClientHome> with LiveRefresh {
               ]),
             ),
           ),
+          const SizedBox(height: Space.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppCard(
+              onTap: () => push(context, const UpdatesScreen()),
+              child: Row(children: [
+                const IconTile(LucideIcons.newspaper, bg: AppColors.greenSoft, fg: AppColors.green, size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Legal news, digests & Bare Acts', style: AppText.titleSm),
+                    Text('Daily news by state, weekly/monthly/yearly digests, blogs & videos', style: AppText.caption),
+                  ]),
+                ),
+                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+              ]),
+            ),
+          ),
           const LegalUpdatesSection(),
         ],
       ),

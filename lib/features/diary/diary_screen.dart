@@ -2,12 +2,19 @@ import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
 import '../../data/api/diary_service.dart';
-import '../advocate/home_screen.dart' show QuickTool, ToolGrid;
+import '../advocate/home_screen.dart' show QuickTool, ToolBarGrid;
+import '../cases/case_form_screen.dart';
+import '../cases/cases_screen.dart';
+import '../cases/document_vault_screen.dart';
 import '../cases/limitation_screen.dart';
+import '../cases/pdf_viewer_screen.dart';
+import '../courts/courts_screen.dart';
 import '../network/proxy_screen.dart';
 import 'bar_association_screen.dart';
+import 'bare_acts_screen.dart';
 import 'diary_widgets.dart';
 import 'display_board_screen.dart';
+import 'forms_screen.dart';
 import 'leads_screen.dart';
 import 'notes_screen.dart';
 import 'police_admin_screen.dart';
@@ -141,8 +148,13 @@ class _DiaryScreenState extends State<DiaryScreen> {
     if (mounted) _load(force: true);
   }
 
-  Future<void> _add() async {
-    if (await addDiaryEntry(context, day: selected) && mounted) _load(force: true);
+  Future<void> _addCase() async {
+    await push(context, const CaseFormScreen(), fullscreen: true);
+    if (mounted) _load(force: true);
+  }
+
+  Future<void> _addReminderFor(DateTime d) async {
+    if (await showDiaryEntryForm(context, kind: 'reminder', day: d) != null && mounted) _load(force: true);
   }
 
   Future<void> _push(Widget page) async {
@@ -189,19 +201,22 @@ class _DiaryScreenState extends State<DiaryScreen> {
             const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, Space.sm)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: AppCard(
-                padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
-                child: ToolGrid(tools: [
-                  QuickTool(Glyph.addEntry, 'Add entry', _add),
-                  QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: Session.instance.counts.newLeads),
-                  QuickTool(Glyph.notes, 'My notes', () => _push(const NotesScreen())),
-                  QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen())),
-                  QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen())),
-                  QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen())),
-                  QuickTool(Glyph.barDirectory, 'Bar Assoc.', () => push(context, const BarAssociationScreen())),
-                  QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen())),
-                ]),
-              ),
+              child: ToolBarGrid(tools: [
+                QuickTool(Glyph.addEntry, 'Add case', _addCase, bg: AppColors.navySoft, fg: AppColors.navy),
+                QuickTool(Glyph.cases, 'Case Management', () => _push(const CasesScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
+                QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: Session.instance.counts.newLeads, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+                QuickTool(Glyph.acts, 'Bare Acts', () => push(context, const BareActsScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
+                QuickTool(Glyph.notes, 'My Notes', () => _push(const NotesScreen()), bg: AppColors.amberSoft, fg: AppColors.amber),
+                QuickTool(Glyph.updates, 'Forms', () => push(context, const FormsScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
+                QuickTool(Glyph.pdf, 'PDF Annotator', () => push(context, const PdfAnnotatorScreen()), bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+                QuickTool(Glyph.documents, 'My Documents', () => push(context, const DocumentVaultScreen(title: 'My documents')), bg: AppColors.greenSoft, fg: AppColors.green),
+                QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
+                QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen()), bg: AppColors.amberSoft, fg: AppColors.amber),
+                QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
+                QuickTool(Glyph.barDirectory, 'Bar Assoc.', () => push(context, const BarAssociationScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
+                QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen()), bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+                QuickTool(Glyph.courts, 'Courts', () => push(context, const CourtsScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
+              ]),
             ),
             const SizedBox(height: Space.lg),
             Padding(
@@ -303,7 +318,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         action: 'Add',
         onAction: () {
           setState(() => selected = d);
-          _add();
+          _addReminderFor(d);
         },
       ),
       Padding(

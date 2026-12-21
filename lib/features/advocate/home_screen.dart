@@ -358,12 +358,14 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
 }
 
 class QuickTool {
-  const QuickTool(this.icon, this.label, this.onTap, {this.badge});
+  const QuickTool(this.icon, this.label, this.onTap, {this.badge, this.bg, this.fg});
   final Glyph icon;
   /// Small count shown on the icon (e.g. new leads).
   final int? badge;
   final String label;
   final VoidCallback onTap;
+  final Color? bg;
+  final Color? fg;
 }
 
 class ToolGrid extends StatelessWidget {
@@ -382,31 +384,15 @@ class ToolGrid extends StatelessWidget {
             child: Pressable(
               onTap: t.onTap,
               child: Column(children: [
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(clipBehavior: Clip.none, children: [
-                    Container(
-                      width: 50,
-                      height: 50,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
-                      child: GlyphIcon(t.icon, size: 24, color: AppColors.navy),
-                    ),
-                    if (t.badge != null && t.badge! > 0)
-                      Positioned(
-                        right: -4,
-                        top: -3,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          height: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: AppColors.oxblood, borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white, width: 1.5)),
-                          child: Text('${t.badge}', style: AppText.caption.copyWith(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, height: 1)),
-                        ),
-                      ),
-                  ]),
+                _ToolIconTile(
+                  icon: t.icon,
+                  badge: t.badge,
+                  size: 50,
+                  radius: 16,
+                  iconSize: 24,
+                  bg: AppColors.surface,
+                  fg: AppColors.navy,
+                  border: Border.all(color: AppColors.line),
                 ),
                 const SizedBox(height: 7),
                 Text(t.label, textAlign: TextAlign.center, style: AppText.caption.copyWith(color: AppColors.ink2, fontWeight: FontWeight.w500)),
@@ -414,6 +400,138 @@ class ToolGrid extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Two-column grid of horizontal quick-action bars (tinted icon tile, label, chevron).
+class ToolBarGrid extends StatelessWidget {
+  const ToolBarGrid({super.key, required this.tools, this.gap = 10});
+  final List<QuickTool> tools;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < tools.length; i += 2) ...[
+          if (i > 0) SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _ToolBar(tool: tools[i])),
+                SizedBox(width: gap),
+                Expanded(child: i + 1 < tools.length ? _ToolBar(tool: tools[i + 1]) : const SizedBox.shrink()),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ToolBar extends StatelessWidget {
+  const _ToolBar({required this.tool});
+  final QuickTool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tool;
+    return AppCard(
+      onTap: t.onTap,
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(10, 10, 11, 10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 38),
+        child: Row(
+          children: [
+            _ToolIconTile(
+              icon: t.icon,
+              badge: t.badge,
+              size: 38,
+              radius: 11,
+              iconSize: 20,
+              bg: t.bg ?? AppColors.navySoft,
+              fg: t.fg ?? AppColors.navy,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                t.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.label.copyWith(color: AppColors.ink, fontSize: 13, height: 1.2),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(LucideIcons.chevronRight, size: 15, color: AppColors.ink3),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolIconTile extends StatelessWidget {
+  const _ToolIconTile({
+    required this.icon,
+    required this.size,
+    required this.radius,
+    required this.iconSize,
+    required this.bg,
+    required this.fg,
+    this.badge,
+    this.border,
+  });
+
+  final Glyph icon;
+  final int? badge;
+  final double size;
+  final double radius;
+  final double iconSize;
+  final Color bg;
+  final Color fg;
+  final BoxBorder? border;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(radius), border: border),
+            child: GlyphIcon(icon, size: iconSize, color: fg),
+          ),
+          if (badge != null && badge! > 0)
+            Positioned(
+              right: -4,
+              top: -3,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 18),
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.oxblood,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Text(
+                  '$badge',
+                  style: AppText.caption.copyWith(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, height: 1),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

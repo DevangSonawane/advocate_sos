@@ -10,7 +10,6 @@ import 'compose_post_screen.dart';
 import 'network_lists.dart';
 import 'person_widgets.dart';
 import 'post_widgets.dart';
-import 'proxy_screen.dart';
 
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({super.key});
@@ -59,13 +58,12 @@ class _NetworkScreenState extends State<NetworkScreen> {
         const SizedBox(height: Space.md),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: Segmented(items: const ['Feed', 'Proxy counsel', 'Careers'], index: seg, onChanged: (i) => setState(() => seg = i)),
+          child: Segmented(items: const ['Feed', 'Careers'], index: seg, onChanged: (i) => setState(() => seg = i)),
         ),
         const SizedBox(height: Space.sm),
         Expanded(
           child: IndexedStack(index: seg, children: const [
             FeedView(),
-            ProxyView(),
             CareersView(),
           ]),
         ),

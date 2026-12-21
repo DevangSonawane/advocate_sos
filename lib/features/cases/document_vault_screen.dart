@@ -10,7 +10,8 @@ import '../../data/api/pager.dart';
 /// Document vault (`GET /v1/documents?folder=&access=`): folder tiles with
 /// counts, storage used, and every document.
 class DocumentVaultScreen extends StatefulWidget {
-  const DocumentVaultScreen({super.key});
+  const DocumentVaultScreen({super.key, this.title = 'Document vault'});
+  final String title;
   @override
   State<DocumentVaultScreen> createState() => _DocumentVaultScreenState();
 }
@@ -61,7 +62,7 @@ class _DocumentVaultScreenState extends State<DocumentVaultScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(bottom: pageBottom(context)),
               children: [
-                const PageHeading('Document vault'),
+                PageHeading(widget.title),
                 const SizedBox(height: Space.lg),
                 if (h != null)
                   Padding(
