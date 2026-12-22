@@ -1,5 +1,6 @@
 import '../../core/ui.dart';
 import '../../data/api/network_service.dart';
+import '../../services/sos_runtime.dart';
 import '../../state/nav.dart';
 import '../../state/session.dart';
 import '../cases/case_detail_screen.dart';
@@ -90,6 +91,9 @@ String deepLinkForPush(Map<String, String> data) {
 void openDeepLink(String? link, {BuildContext? context}) {
   final nav = context != null ? Navigator.of(context) : navigatorKey.currentState;
   if (nav == null) return;
+  // A call opens on top of its SOS (guide 11v §1d).
+  final call = RegExp(r'^(?:advo360://|/+)?sos/([^/?]+)/calls/([^/?]+)').firstMatch(link ?? '');
+  if (call != null) return SosRuntime.instance.openCall(SosCallScreen(incidentId: call[1]!, callId: call[2]!, incoming: true), tapped: true);
   Widget? page;
   try {
     page = pageForDeepLink(link);
@@ -137,8 +141,6 @@ Widget? pageForDeepLink(String? link) {
       return const ContactInvitesScreen();
     case 'sos' when id != null && segs.length >= 3 && segs[2] == 'incoming':
       return IncomingSosScreen(incidentId: id);
-    case 'sos' when id != null && segs.length >= 4 && segs[2] == 'calls':
-      return SosCallScreen(incidentId: id, callId: segs[3], incoming: true);
     case 'sos' when id != null && segs.length >= 3 && segs[2] == 'report':
       return IncidentReportScreen(incidentId: id);
     case 'sos' when id != null:

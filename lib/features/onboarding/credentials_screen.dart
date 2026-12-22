@@ -6,6 +6,7 @@ import '../../data/api/auth_service.dart';
 import '../../state/session.dart';
 import 'auth_flow.dart';
 import 'forgot_password_screen.dart';
+import 'suspended_screen.dart';
 
 /// Sign up (name, email, mobile, password) or log in (email or mobile +
 /// password) against the API.
@@ -98,6 +99,11 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
       routeAfterAuth(context, r, picked: Session.instance.role);
     } on ApiException catch (x) {
       if (!mounted) return;
+      final id = identifier.text.trim();
+      final suspended = login
+          ? openIfSuspended(context, x, email: id.contains('@') ? id : null, phone: id.contains('@') ? null : _digits(id))
+          : openIfSuspended(context, x, email: email.text.trim(), phone: phone.text);
+      if (suspended) return;
       _show(x);
     } finally {
       if (mounted) setState(() => busy = false);

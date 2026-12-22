@@ -89,8 +89,6 @@ class _SmsFallbackScreenState extends State<SmsFallbackScreen> {
                 Text(at == null ? 'We couldn\'t get your location. Say where you are in the message.' : 'Includes your last known location.', style: AppText.caption),
                 const SizedBox(height: Space.xl),
                 AppButton('Open SMS', icon: LucideIcons.messageSquareText, onTap: picked.isEmpty ? null : _send),
-                const SizedBox(height: Space.sm),
-                const Call112Button(),
               ],
             ),
     );

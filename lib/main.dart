@@ -6,6 +6,7 @@ import 'core/ui.dart';
 import 'data/api/auth_service.dart';
 import 'data/api/me_service.dart';
 import 'features/onboarding/auth_flow.dart';
+import 'features/onboarding/suspended_screen.dart';
 import 'features/onboarding/welcome_screen.dart';
 import 'services/live_updates.dart';
 import 'services/places_service.dart';
@@ -23,12 +24,16 @@ Future<void> main() async {
   await PlacesService.instance.init();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(appOverlayStyle);
-  // A session that ends (reset or signed out elsewhere, advocate suspended)
+  // A session that ends (reset or signed out elsewhere)
   // returns to Welcome and says why.
   AuthService.instance.onSessionEnded = (message) {
     navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const WelcomeScreen()), (_) => false);
     final ctx = navigatorKey.currentContext;
     if (ctx != null) showToast(ctx, message ?? 'Your session has ended. Please sign in again.', icon: LucideIcons.logOut);
+  };
+  AuthService.instance.onSuspended = (reason, account) {
+    final nav = navigatorKey.currentState;
+    if (nav != null) openSuspended(nav, reason, account);
   };
   await _preloadEmblem();
   runApp(const AdvocateSosApp());

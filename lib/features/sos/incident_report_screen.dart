@@ -43,7 +43,7 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
   Widget build(BuildContext context) {
     final x = r;
     return Scaffold(
-      appBar: const TopBar(title: 'SOS report', actions: [Call112Button(compact: true)]),
+      appBar: const TopBar(title: 'SOS report'),
       body: x == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
           : RefreshIndicator(

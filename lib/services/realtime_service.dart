@@ -239,7 +239,7 @@ class RealtimeService {
       case 'ACCOUNT_SUSPENDED':
         _halted = true;
         reset();
-        AuthService.instance.endLocally('Your Advo360 account was suspended.');
+        AuthService.instance.suspendedAtConnect();
       case 'RATE_LIMITED':
         _retry?.cancel();
         _retry = Timer(const Duration(minutes: 1), () {

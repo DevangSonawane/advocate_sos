@@ -1,7 +1,6 @@
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
-import 'sos_widgets.dart';
 
 /// Trusted contacts (guide §11.d contacts). Up to 10, drag to reorder.
 /// Only **confirmed** contacts get alerts and the live map: invite → they
@@ -151,7 +150,6 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
     final l = items;
     return Scaffold(
       appBar: TopBar(actions: [
-        const Call112Button(compact: true),
         CircleIconButton(LucideIcons.plus, onTap: () => _edit()),
       ]),
       body: l == null

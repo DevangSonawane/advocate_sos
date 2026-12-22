@@ -164,12 +164,11 @@ class ResponderSteps extends StatelessWidget {
 
 /// One accepted responder with status, distance / ETA and a call button.
 class ResponderTile extends StatelessWidget {
-  const ResponderTile({super.key, required this.r, this.onCall, this.video = true});
+  const ResponderTile({super.key, required this.r, this.onCall});
   final SosResponder r;
-  final VoidCallback? onCall;
 
-  /// False greys the call button: it only rings, there is no video.
-  final bool video;
+  /// Null hides the call button (not the requester, or video is down).
+  final VoidCallback? onCall;
   @override
   Widget build(BuildContext context) {
     final (label, tone) = switch (r.status) {
@@ -196,10 +195,17 @@ class ResponderTile extends StatelessWidget {
             ]),
           ]),
         ),
-        if (onCall != null) ...[const SizedBox(width: 12), Opacity(opacity: video ? 1 : 0.45, child: CircleIconButton(LucideIcons.video, size: 38, onTap: onCall))],
+        if (onCall != null) ...[const SizedBox(width: 12), Semantics(label: 'Call ${r.name}', button: true, child: CircleIconButton(LucideIcons.video, size: 38, onTap: onCall))],
       ]),
     );
   }
+}
+
+/// In place of the call button while video is down.
+class VideoUnavailableNote extends StatelessWidget {
+  const VideoUnavailableNote({super.key});
+  @override
+  Widget build(BuildContext context) => const NoteBox('Video unavailable. Use chat, or call 112 in danger.', icon: LucideIcons.videoOff);
 }
 
 /// Grey "SOS screen" top pill: code + status.

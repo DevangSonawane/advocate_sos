@@ -24,7 +24,9 @@ class SosCountdownScreen extends StatefulWidget {
   State<SosCountdownScreen> createState() => _SosCountdownScreenState();
 }
 
-class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTickerProviderStateMixin {
+class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTickerProviderStateMixin, SosOnScreen {
+  @override
+  String get sosId => widget.incident.id;
   late SosIncident inc = widget.incident;
   late final DateTime ends = inc.countdownEndsAt ?? DateTime.now().add(const Duration(seconds: 5));
   late final int total = math.max(1, ends.difference(inc.createdAt ?? DateTime.now()).inMilliseconds);
@@ -39,7 +41,6 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
   @override
   void initState() {
     super.initState();
-    SosRuntime.instance.showing.add(inc.id);
     final remaining = ends.difference(DateTime.now()).inMilliseconds;
     _c.value = (1 - remaining / total).clamp(0, 1);
     _c.forward();
@@ -136,7 +137,6 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
     _events?.cancel();
     _sharer?.stop();
     if (!moved) RealtimeService.instance.emit('sos:leave', {'incidentId': inc.id});
-    SosRuntime.instance.showing.remove(inc.id);
     _c.dispose();
     super.dispose();
   }

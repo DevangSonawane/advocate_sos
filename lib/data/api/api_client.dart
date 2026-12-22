@@ -27,6 +27,14 @@ class ApiClient {
   /// account is suspended. [message] is the server's text, if any.
   void Function(String? message)? onSessionEnded;
 
+  /// `ACCOUNT_SUSPENDED`, instead of [onSessionEnded] when set.
+  void Function(ApiException e)? onSuspended;
+
+  Future<void> _end(ApiException e) async {
+    await tokens.clear();
+    e.code == 'ACCOUNT_SUSPENDED' && onSuspended != null ? onSuspended!(e) : onSessionEnded?.call(e.message);
+  }
+
   Completer<void>? _refreshing;
 
   /// Cached GET answers (courts, holidays): body, `ETag` and fresh-until.
@@ -115,8 +123,7 @@ class ApiClient {
       // The session is over (logged out elsewhere, advocate suspended) or the
       // account is suspended: don't refresh, sign out (API guide §3).
       if (auth && ((e.status == 401 && e.code == 'UNAUTHENTICATED') || e.code == 'ACCOUNT_SUSPENDED')) {
-        await tokens.clear();
-        onSessionEnded?.call(e.message);
+        await _end(e);
       }
       rethrow;
     }
@@ -214,10 +221,7 @@ class ApiClient {
         await tokens.save(access: j!['accessToken'] as String, refresh: j['refreshToken'] as String, expiresIn: (j['expiresIn'] as num).toInt());
         c.complete();
       } on ApiException catch (e) {
-        if (e.status == 401) {
-          await tokens.clear();
-          onSessionEnded?.call(e.message);
-        }
+        if (e.status == 401 || e.code == 'ACCOUNT_SUSPENDED') await _end(e);
         c.completeError(e);
       } catch (e) {
         c.completeError(ApiException('BAD_RESPONSE', 'Something went wrong. Try again.'));

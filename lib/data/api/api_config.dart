@@ -15,5 +15,8 @@ abstract final class ApiConfig {
 
   static bool get googleConfigured => googleServerClientId.isNotEmpty;
 
+  /// Where "Contact support" writes to.
+  static const supportEmail = 'advosos360@gmail.com';
+
   static const timeout = Duration(seconds: 20);
 }

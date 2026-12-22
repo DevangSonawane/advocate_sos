@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../features/onboarding/suspended_screen.dart' show SuspendedAccount, suspensionReason;
 import '../../services/push_service.dart';
 import '../../services/availability_tracker.dart';
 import '../../services/realtime_service.dart';
@@ -26,14 +27,28 @@ import 'token_store.dart';
 class AuthService {
   AuthService._() {
     api.onSessionEnded = (message) {
+      // Already left: a late answer must not replace that screen.
+      if (Session.instance.user == null) return;
       _dropLive();
       Session.instance.setUser(null);
       onSessionEnded?.call(message);
     };
+    api.onSuspended = (e) => endSuspended(suspensionReason(e));
   }
 
+  /// Set by the app to show the suspended screen.
+  void Function(String? reason, SuspendedAccount? account)? onSuspended;
+  bool _suspended = false;
+
+  /// The account last suspended here. Kept in memory only, so signing in to it
+  /// again still knows its id.
+  SuspendedAccount? lastSuspended;
+
+  /// The Google account last picked, for the same reason.
+  String? googleEmail;
+
   /// Set by the app to leave the signed-in screens when the session ends.
-  /// [message] is the server's reason (e.g. suspended), if any.
+  /// [message] is the server's reason, if any.
   void Function(String? message)? onSessionEnded;
   static final instance = AuthService._();
 
@@ -74,6 +89,7 @@ class AuthService {
     await tokens.save(access: j['accessToken'] as String, refresh: j['refreshToken'] as String, expiresIn: (j['expiresIn'] as num).toInt());
     final user = AppUser.fromJson((j['user'] as Map).cast<String, dynamic>());
     await tokens.saveUser(user);
+    _suspended = false;
     Session.instance.setUser(user);
     return AuthResult(user: user, isNewUser: j['isNewUser'] == true, next: AuthResult.parseNext(j['next']));
   }
@@ -122,6 +138,7 @@ class AuthService {
       debugPrint('Google sign-in failed: ${e.code} ${e.description}');
       throw ApiException('GOOGLE_FAILED', 'Google sign-in didn\'t work. Try again or use email.');
     }
+    googleEmail = account.email;
     final idToken = account.authentication.idToken;
     if (idToken == null) throw ApiException('GOOGLE_FAILED', 'Google didn\'t return a sign-in token. Try again.');
     try {
@@ -247,8 +264,7 @@ class AuthService {
     }
   }
 
-  /// The server ended this session (realtime `session:ended`, suspended at
-  /// connect): forget it here and leave the signed-in screens.
+  /// The server ended this session (realtime `session:ended`): forget it here and leave the signed-in screens.
   Future<void> endLocally(String? message) async {
     if (Session.instance.user == null && tokens.refreshToken == null) return;
     _dropLive();
@@ -256,6 +272,28 @@ class AuthService {
     _forget();
     Session.instance.setUser(null);
     onSessionEnded?.call(message);
+  }
+
+  /// The account is suspended: forget the session and say so, once.
+  Future<void> endSuspended(String? reason) async {
+    if (_suspended) return;
+    _suspended = true;
+    final u = Session.instance.user;
+    if (u != null) lastSuspended = SuspendedAccount(id: u.id, email: u.email, phone: u.phone);
+    _dropLive();
+    Session.instance.setUser(null);
+    await tokens.clear();
+    _forget();
+    onSuspended?.call(reason, u == null ? null : lastSuspended);
+  }
+
+  /// The socket refused a suspended account without saying why: ask the API,
+  /// whose answer carries the reason.
+  Future<void> suspendedAtConnect() async {
+    try {
+      await api.get('/v1/me');
+    } catch (_) {}
+    await endSuspended(null);
   }
 
   /// Schedules deletion after 30 days and logs out everywhere.

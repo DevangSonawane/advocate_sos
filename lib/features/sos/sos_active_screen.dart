@@ -25,7 +25,9 @@ class SosActiveScreen extends StatefulWidget {
   State<SosActiveScreen> createState() => _SosActiveScreenState();
 }
 
-class _SosActiveScreenState extends State<SosActiveScreen> {
+class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
+  @override
+  String get sosId => widget.incident.id;
   late SosIncident inc = widget.incident;
   final responderAt = <String, GeoPoint>{};
   GeoPoint? requesterAt;
@@ -40,7 +42,6 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
   @override
   void initState() {
     super.initState();
-    SosRuntime.instance.showing.add(inc.id);
     requesterAt = inc.lastLocation;
     _join();
     _events = RealtimeService.instance.events.listen(_onEvent);
@@ -93,6 +94,8 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
           list[i] = r;
         } else {
           list.add(r);
+          // Chat and video as they are now that someone accepted.
+          _refresh();
         }
         setState(() => inc = inc.copyWith(responders: list));
       case 'sos:location':
@@ -166,7 +169,6 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
     if (!closed) _stopLive();
     _events?.cancel();
     _clock?.cancel();
-    SosRuntime.instance.showing.remove(inc.id);
     super.dispose();
   }
 
@@ -287,6 +289,10 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
                       ]),
                     ),
                   ],
+                  if (mine && inc.responders.isNotEmpty && !inc.videoAvailable) ...[
+                    const SizedBox(height: Space.xs),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: Space.gutter), child: VideoUnavailableNote()),
+                  ],
                   if (inc.addressText != null) ...[
                     const SizedBox(height: Space.md),
                     Padding(
@@ -312,7 +318,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
                         child: Column(children: [
                           for (var i = 0; i < inc.responders.length; i++) ...[
                             if (i > 0) const Hairline(indent: Space.md),
-                            ResponderTile(r: inc.responders[i], onCall: mine ? () => _call(inc.responders[i]) : null, video: inc.videoAvailable),
+                            ResponderTile(r: inc.responders[i], onCall: mine && inc.videoAvailable && const {'accepted', 'on_the_way', 'reached'}.contains(inc.responders[i].status) ? () => _call(inc.responders[i]) : null),
                           ],
                         ]),
                       ),

@@ -5,7 +5,6 @@ import '../../state/session.dart';
 import '../nearby/availability_card.dart';
 import 'contact_invites_screen.dart';
 import 'sos_history_screen.dart';
-import 'sos_widgets.dart';
 import 'trusted_contacts_screen.dart';
 
 /// SOS settings (guide §11.d settings). Clients: countdown, default
@@ -61,7 +60,7 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const TopBar(actions: [Call112Button(compact: true)]),
+      appBar: const TopBar(),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

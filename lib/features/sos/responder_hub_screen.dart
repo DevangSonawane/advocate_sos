@@ -81,8 +81,6 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
               'SOS',
               padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
               trailing: Row(children: [
-                const Call112Button(compact: true),
-                const SizedBox(width: 8),
                 CircleIconButton(LucideIcons.history, onTap: () => push(context, const SosHistoryScreen())),
                 const SizedBox(width: 8),
                 CircleIconButton(LucideIcons.settings2, onTap: () => push(context, const SosSettingsScreen())),

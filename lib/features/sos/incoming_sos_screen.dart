@@ -25,7 +25,9 @@ class IncomingSosScreen extends StatefulWidget {
   State<IncomingSosScreen> createState() => _IncomingSosScreenState();
 }
 
-class _IncomingSosScreenState extends State<IncomingSosScreen> {
+class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen {
+  @override
+  String get sosId => widget.incidentId;
   String get id => widget.incidentId;
   SosBrief? brief;
   SosAccepted? acc;
@@ -36,15 +38,15 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
   bool busy = false;
   bool closed = false;
 
-  /// Greys the call button while video is down.
-  bool video = true;
+  /// Whether calls work now; null until known, and no call button until then.
+  bool? video;
+  Timer? _videoRetry;
   SosLocationSharer? _sharer;
   StreamSubscription<SocketEvent>? _events;
 
   @override
   void initState() {
     super.initState();
-    SosRuntime.instance.showing.add(id);
     _events = RealtimeService.instance.events.listen(_onEvent);
     _load();
   }
@@ -92,12 +94,20 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
     });
     await RealtimeService.instance.request('sos:join', {'incidentId': id});
     if (me?.status == 'on_the_way') _startSharing();
-    SosService.instance.incident(id).then((i) {
-      if (mounted) setState(() => video = i.videoAvailable);
-    }).catchError((_) {});
+    _checkVideo();
     LocationService.instance.here(ask: false).then((p) {
       if (p != null && mounted) setState(() => myAt = p);
     });
+  }
+
+  Future<void> _checkVideo() async {
+    _videoRetry?.cancel();
+    try {
+      final i = await SosService.instance.incident(id);
+      if (mounted) setState(() => video = i.videoAvailable);
+    } catch (_) {
+      if (mounted && !closed) _videoRetry = Timer(const Duration(seconds: 5), _checkVideo);
+    }
   }
 
   void _startSharing() {
@@ -265,7 +275,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
   void dispose() {
     if (!closed) _stopLive();
     _events?.cancel();
-    SosRuntime.instance.showing.remove(id);
+    _videoRetry?.cancel();
     super.dispose();
   }
 
@@ -355,7 +365,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
                 if (target != null) GeoPin('requester', target, label: 'SOS', title: name, color: AppColors.oxblood),
                 if (myAt != null) GeoPin('me', myAt!, label: 'You', title: r.etaSec == null ? 'You' : 'You · ${etaLabel(r.etaSec)}', color: AppColors.green),
               ],
-              padding: EdgeInsets.only(top: pad.top + 56, bottom: MediaQuery.sizeOf(context).height * 0.55),
+              padding: EdgeInsets.only(top: pad.top + 56, bottom: MediaQuery.sizeOf(context).height * 0.62),
               fallback: LiveMap(
               zoom: 120,
               anchor: const Offset(0.5, 0.3),
@@ -378,7 +388,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
             ]),
           ),
           DraggableScrollableSheet(
-            initialChildSize: 0.55,
+            initialChildSize: 0.62,
             minChildSize: 0.3,
             maxChildSize: 0.92,
             builder: (context, scroll) => Container(
@@ -414,9 +424,12 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> {
                     Expanded(child: AppButton('Navigate', tone: ButtonTone.secondary, icon: LucideIcons.navigation, onTap: target == null ? null : () => navigateTo(context, target))),
                     const SizedBox(width: Space.xs),
                     Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: 'SOS', threadId: a.chatThreadId))),
-                    const SizedBox(width: Space.xs),
-                    Expanded(child: Opacity(opacity: video ? 1 : 0.45, child: AppButton('Call', tone: ButtonTone.secondary, icon: LucideIcons.video, onTap: () => startSosCall(context, incidentId: id, name: name, photoUrl: a.requester?.photoUrl)))),
                   ]),
+                  if (video == true) ...[
+                    const SizedBox(height: Space.xs),
+                    AppButton('Call', tone: ButtonTone.secondary, icon: LucideIcons.video, onTap: () => startSosCall(context, incidentId: id, name: name, photoUrl: a.requester?.photoUrl)),
+                  ],
+                  if (video == false) ...[const SizedBox(height: Space.xs), const VideoUnavailableNote()],
                   const SizedBox(height: Space.lg),
                   if (r.status == 'accepted')
                     AppButton(busy ? 'Sending…' : 'I\'m on my way', icon: LucideIcons.car, onTap: busy ? null : _onTheWay)

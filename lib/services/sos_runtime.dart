@@ -23,8 +23,13 @@ class SosRuntime {
   SosRuntime._();
   static final instance = SosRuntime._();
 
-  /// Incident ids with an SOS screen on top (alert, countdown, active…).
-  final showing = <String>{};
+  /// The SOS screens that are open (alert, countdown, active…).
+  final _screens = <SosOnScreen>[];
+
+  /// Pushed, but not built yet.
+  final _opening = <String>{};
+
+  bool showing(String incidentId) => _opening.contains(incidentId) || _screens.any((s) => s.sosId == incidentId);
 
   /// Call ids with a call screen open.
   final showingCalls = <String>{};
@@ -48,7 +53,8 @@ class SosRuntime {
   void stop() {
     _sub?.cancel();
     _sub = null;
-    showing.clear();
+    _screens.clear();
+    _opening.clear();
     showingCalls.clear();
   }
 
@@ -59,7 +65,7 @@ class SosRuntime {
     _restoring = true;
     try {
       final inc = await SosService.instance.active();
-      if (inc != null && !showing.contains(inc.id)) _push(SosIncidentScreen(incidentId: inc.id, initial: inc), fullscreen: true);
+      if (inc != null && !showing(inc.id)) _pushSos(inc.id, SosIncidentScreen(incidentId: inc.id, initial: inc));
     } catch (_) {
     } finally {
       _restoring = false;
@@ -90,7 +96,7 @@ class SosRuntime {
       if (!c.live) return await forgetCall();
       if (showingCalls.contains(callId)) return;
       final mine = c.callerId == Session.instance.user?.id;
-      _push(SosCallScreen(incidentId: incidentId, callId: callId, incoming: !mine, otherName: j['name'] as String?, initial: c), fullscreen: true);
+      openCall(SosCallScreen(incidentId: incidentId, callId: callId, incoming: !mine, otherName: j['name'] as String?, initial: c));
     } on ApiException catch (e) {
       if (e.code == 'NOT_FOUND') await forgetCall();
     } catch (_) {}
@@ -124,7 +130,7 @@ class SosRuntime {
       case 'sos.call':
         final id = data['incidentId'], call = data['callId'];
         if (id == null || call == null) return false;
-        if (!showingCalls.contains(call)) _push(SosCallScreen(incidentId: id, callId: call, incoming: true), fullscreen: true);
+        openCall(SosCallScreen(incidentId: id, callId: call, incoming: true));
         return true;
     }
     return false;
@@ -138,23 +144,64 @@ class SosRuntime {
         if (id != null) alert('$id', category: '${d['category'] ?? 'A'}', distanceKm: (d['distanceKm'] as num?)?.toDouble());
       case 'sos:call:ringing':
         final id = d['incidentId'], call = d['callId'];
-        if (id == null || call == null || showingCalls.contains('$call')) return;
+        if (id == null || call == null) return;
         final from = d['from'] is Map ? SosPerson.fromJson(d['from']) : null;
-        _push(SosCallScreen(incidentId: '$id', callId: '$call', incoming: true, otherName: from?.name, otherPhotoUrl: from?.photoUrl, ringsUntil: DateTime.tryParse('${d['ringsUntil']}'), videoAvailable: d['videoAvailable'] != false), fullscreen: true);
+        openCall(SosCallScreen(incidentId: '$id', callId: '$call', incoming: true, otherName: from?.name, otherPhotoUrl: from?.photoUrl, ringsUntil: DateTime.tryParse('${d['ringsUntil']}'), videoAvailable: d['videoAvailable'] != false));
     }
   }
 
   /// Full-screen alert (once per incident), with a normal notification.
   void alert(String incidentId, {String category = 'A', double? distanceKm}) {
-    if (showing.contains(incidentId)) return;
+    if (showing(incidentId)) return;
     PushService.instance.showSosAlert(incidentId: incidentId, category: category, distance: distanceKm == null ? null : '${distanceKm.toStringAsFixed(distanceKm == distanceKm.roundToDouble() ? 0 : 1)} km');
-    _push(IncomingSosScreen(incidentId: incidentId), fullscreen: true);
+    _pushSos(incidentId, IncomingSosScreen(incidentId: incidentId));
+  }
+
+  /// Opens a call on top of its SOS, so closing the call always lands on the
+  /// map, chat, responders and Call 112. [tapped]: from a notification, which
+  /// also closes whatever covered the SOS.
+  void openCall(SosCallScreen call, {bool tapped = false}) {
+    final nav = navigatorKey.currentState;
+    if (nav == null || showingCalls.contains(call.callId)) return;
+    if (!showing(call.incidentId)) {
+      _pushSos(call.incidentId, SosIncidentScreen(incidentId: call.incidentId));
+    } else if (tapped && showingCalls.isEmpty) {
+      final sos = _screens.where((s) => s.sosId == call.incidentId && s.mounted).lastOrNull;
+      final route = sos == null ? null : ModalRoute.of(sos.context);
+      if (route != null && route.isActive) nav.popUntil((r) => identical(r, route));
+    }
+    showingCalls.add(call.callId);
+    _push(call, fullscreen: true);
+  }
+
+  void _pushSos(String incidentId, Widget page) {
+    if (navigatorKey.currentState == null) return;
+    _opening.add(incidentId);
+    _push(page, fullscreen: true);
   }
 
   void _push(Widget page, {bool fullscreen = false}) {
     final nav = navigatorKey.currentState;
     if (nav == null) return;
     nav.push(MaterialPageRoute(builder: (_) => page, fullscreenDialog: fullscreen));
+  }
+}
+
+/// A screen that shows an SOS: tells [SosRuntime] while it is open.
+mixin SosOnScreen<T extends StatefulWidget> on State<T> {
+  String get sosId;
+
+  @override
+  void initState() {
+    super.initState();
+    SosRuntime.instance._opening.remove(sosId);
+    SosRuntime.instance._screens.add(this);
+  }
+
+  @override
+  void dispose() {
+    SosRuntime.instance._screens.remove(this);
+    super.dispose();
   }
 }
 

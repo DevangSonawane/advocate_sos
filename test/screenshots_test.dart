@@ -20,7 +20,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:advocate_sos/data/api/sos_service.dart' show SosCall;
 import 'package:advocate_sos/features/sos/sos_call_screen.dart';
 import 'package:advocate_sos/services/call_media.dart';
 import 'package:advocate_sos/services/realtime_service.dart';
@@ -68,6 +67,7 @@ import 'package:advocate_sos/features/onboarding/enrolment_screen.dart';
 import 'package:advocate_sos/features/onboarding/otp_screen.dart';
 import 'package:advocate_sos/features/onboarding/permissions_screen.dart';
 import 'package:advocate_sos/features/onboarding/phone_screen.dart';
+import 'package:advocate_sos/features/onboarding/suspended_screen.dart';
 import 'package:advocate_sos/features/onboarding/welcome_screen.dart';
 import 'package:advocate_sos/features/onboarding/auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/email_auth_screen.dart';
@@ -77,7 +77,7 @@ import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/premium/premium_screen.dart';
 import 'package:advocate_sos/features/nearby/nearby_screen.dart';
-import 'package:advocate_sos/data/api/sos_service.dart' show SosIncident;
+import 'package:advocate_sos/data/api/sos_service.dart' show SosCall, SosIncident, SosService;
 import 'package:advocate_sos/features/notifications/notifications_screen.dart';
 import 'package:advocate_sos/features/profile/profile_screen.dart';
 import 'package:advocate_sos/features/profile/digital_id_screen.dart';
@@ -262,8 +262,18 @@ void main() {
     '10_sos': (const AdvocateShell(initial: 2), null),
     '11_sos_countdown': (SosCountdownScreen(incident: _sos('countdown')), null),
     '12_sos_active': (SosActiveScreen(incident: _sos('responding')), null),
+    '12c_sos_video_unavailable': (SosActiveScreen(incident: _sos('responding', video: false)), null),
     '12b_sos_searching': (SosActiveScreen(incident: _sos('active')), null),
     '13_sos_incoming': (const IncomingSosScreen(incidentId: 'sos-near'), null),
+    '13b_sos_responding': (
+      const IncomingSosScreen(incidentId: 'sos-near'),
+      (t) async {
+        await SosService.instance.accept('sos-near');
+        RealtimeService.instance.handle('connect', {});
+        await t.pump(const Duration(seconds: 1));
+        await t.pump(const Duration(seconds: 1));
+      }
+    ),
     '14_incident_report': (const IncidentReportScreen(incidentId: 'sos-past'), null),
     '15_trusted_contacts': (const TrustedContactsScreen(), null),
     '16_sms_fallback': (const SmsFallbackScreen(), null),
@@ -314,6 +324,7 @@ void main() {
     '38_profile': (const ProfileScreen(), null),
     '39_digital_id': (const DigitalIdScreen(demo: DigitalIdData.demo), null),
     '38e_edit_profile': (const EditProfileScreen(), null),
+    '03_account_suspended': (const AccountSuspendedScreen(reason: 'Your account was suspended after repeated false SOS alerts.'), null),
     '40_notifications': (const NotificationsScreen(), null),
     '41_nearby_map': (const NearbyScreen(), null),
     '42_chat_sos_group': (const ChatScreen(threadId: 'thread-sos'), null),
@@ -596,7 +607,7 @@ Future<void> _inCall(WidgetTester t) async {
 }
 
 /// A sample incident for the SOS screenshots.
-SosIncident _sos(String status) => SosIncident.fromJson({
+SosIncident _sos(String status, {bool video = true}) => SosIncident.fromJson({
       'id': 'sos-shot',
       'code': 'SOS-2026-000377',
       'status': status,
@@ -613,5 +624,5 @@ SosIncident _sos(String status) => SosIncident.fromJson({
       'chatThreadId': 'thread-1',
       'lastLocation': {'lat': 18.5201, 'lng': 73.8602},
       'addressText': 'Near FC Road bus stop, Shivajinagar',
-      'videoAvailable': false,
+      'videoAvailable': video,
     });

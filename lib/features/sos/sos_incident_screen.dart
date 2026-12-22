@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
+import '../../services/sos_runtime.dart';
 import '../../state/session.dart';
 import 'incident_report_screen.dart';
 import 'incoming_sos_screen.dart';
@@ -20,7 +21,9 @@ class SosIncidentScreen extends StatefulWidget {
   State<SosIncidentScreen> createState() => _SosIncidentScreenState();
 }
 
-class _SosIncidentScreenState extends State<SosIncidentScreen> {
+class _SosIncidentScreenState extends State<SosIncidentScreen> with SosOnScreen {
+  @override
+  String get sosId => widget.incidentId;
   late SosIncident? inc = widget.initial;
   Object? error;
   bool brief = false;

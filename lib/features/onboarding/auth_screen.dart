@@ -9,6 +9,7 @@ import '../../data/api/auth_service.dart';
 import '../../state/session.dart';
 import 'auth_flow.dart';
 import 'credentials_screen.dart';
+import 'suspended_screen.dart';
 
 /// Official multicolour Google "G".
 const googleSvg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
@@ -69,6 +70,7 @@ class _AuthScreenState extends State<AuthScreen> {
       routeAfterAuth(context, r, picked: widget.role);
     } on ApiException catch (x) {
       if (!mounted) return;
+      if (openIfSuspended(context, x, email: AuthService.instance.googleEmail)) return;
       final msg = switch (x.code) {
         'ACCOUNT_EXISTS' => 'This Gmail already has a password account. Log in with email or mobile instead.',
         'SOCIAL_TOKEN_INVALID' => 'Google sign-in couldn\'t be verified. Try again.',

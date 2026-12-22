@@ -119,7 +119,7 @@ extension _DemoM11Routes on DemoBackend {
         'lastLocation': {'lat': 18.5201, 'lng': 73.8602, 'at': at.toIso8601String()},
         'addressText': 'Near FC Road bus stop, Shivajinagar',
         'note': note,
-        'videoAvailable': false,
+        'videoAvailable': true,
       };
 
   Map<String, dynamic> _lead(String id, String name, String stage, String source, DateTime at, {String? phone, String? matter, String? area, String? enquiry, String? detail, DateTime? consultationAt, int? fee, String? closedReason}) => {

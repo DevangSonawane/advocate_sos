@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/auth_service.dart';
+import 'suspended_screen.dart';
 
 /// Step 1 of reset: find the account by email or phone.
 class ForgotPasswordScreen extends StatefulWidget {
@@ -38,6 +39,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => NewPasswordScreen(resetToken: token, identifier: v)));
     } on ApiException catch (x) {
       if (!mounted) return;
+      if (openIfSuspended(context, x, email: v.contains('@') ? v : null, phone: v.contains('@') ? null : v)) return;
       setState(() => error = x.code == 'ACCOUNT_NOT_FOUND' ? 'No account found with this email or phone number.' : (x.fields['identifier'] ?? x.message));
     } finally {
       if (mounted) setState(() => busy = false);
@@ -123,6 +125,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       Navigator.of(context).pop();
     } on ApiException catch (x) {
       if (!mounted) return;
+      if (openIfSuspended(context, x, email: widget.identifier.contains('@') ? widget.identifier : null, phone: widget.identifier.contains('@') ? null : widget.identifier)) return;
       setState(() {
         switch (x.code) {
           case 'PASSWORD_BREACHED':
