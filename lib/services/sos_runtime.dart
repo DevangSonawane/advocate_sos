@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../data/api/api_error.dart';
 import '../data/api/sos_service.dart';
@@ -40,7 +42,7 @@ class SosRuntime {
   /// The signed-in home is on screen.
   void start() {
     _sub ??= RealtimeService.instance.events.listen(_onEvent);
-    restore();
+    restore().whenComplete(resumeCall);
   }
 
   void stop() {
@@ -64,10 +66,41 @@ class SosRuntime {
     }
   }
 
+  // ---- The call I'm in, across an app restart (11v §1f) ----
+
+  static const _storage = FlutterSecureStorage();
+  static const _kCall = 'sos_open_call';
+
+  /// Ids only: a token is never stored.
+  Future<void> rememberCall(String incidentId, String callId, {String? name}) =>
+      _storage.write(key: _kCall, value: jsonEncode({'incidentId': incidentId, 'callId': callId, 'name': ?name})).catchError((_) {});
+
+  Future<void> forgetCall() => _storage.delete(key: _kCall).catchError((_) {});
+
+  /// Reopens the call I was in when the app was killed, if it is still on.
+  Future<void> resumeCall() async {
+    if (!_signedIn) return;
+    try {
+      final raw = await _storage.read(key: _kCall);
+      if (raw == null) return;
+      final j = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      final incidentId = '${j['incidentId']}', callId = '${j['callId']}';
+      if (showingCalls.contains(callId)) return;
+      final c = await SosService.instance.call(incidentId, callId);
+      if (!c.live) return await forgetCall();
+      if (showingCalls.contains(callId)) return;
+      final mine = c.callerId == Session.instance.user?.id;
+      _push(SosCallScreen(incidentId: incidentId, callId: callId, incoming: !mine, otherName: j['name'] as String?, initial: c), fullscreen: true);
+    } on ApiException catch (e) {
+      if (e.code == 'NOT_FOUND') await forgetCall();
+    } catch (_) {}
+  }
+
   /// After a reconnect: requester → active; advocate → incoming alerts.
   Future<void> catchUp() async {
     if (!_signedIn) return;
-    if (isClient) return restore();
+    if (isClient) return restore().whenComplete(resumeCall);
+    unawaited(resumeCall());
     if (!isVerifiedAdvocate) return;
     try {
       final (items, _) = await SosService.instance.incoming();
@@ -107,7 +140,7 @@ class SosRuntime {
         final id = d['incidentId'], call = d['callId'];
         if (id == null || call == null || showingCalls.contains('$call')) return;
         final from = d['from'] is Map ? SosPerson.fromJson(d['from']) : null;
-        _push(SosCallScreen(incidentId: '$id', callId: '$call', incoming: true, otherName: from?.name, ringsUntil: DateTime.tryParse('${d['ringsUntil']}')), fullscreen: true);
+        _push(SosCallScreen(incidentId: '$id', callId: '$call', incoming: true, otherName: from?.name, otherPhotoUrl: from?.photoUrl, ringsUntil: DateTime.tryParse('${d['ringsUntil']}'), videoAvailable: d['videoAvailable'] != false), fullscreen: true);
     }
   }
 

@@ -456,12 +456,18 @@ extension _DemoM11Routes on DemoBackend {
             'answeredAt': null,
             'endedAt': null,
             'endReason': null,
-            'provider': 'none',
+            'mediaStartedAt': null,
+            'durationSec': null,
+            'provider': 'livekit',
             'videoAvailable': false,
             'providerData': null,
           };
           _m.calls.add(c);
           return _json(201, c);
+        }
+        if (n == 5 && mth == 'GET') {
+          final c = _m.calls.where((x) => x['callId'] == p[4]).firstOrNull;
+          return c == null ? _notFound() : _json(200, c);
         }
         if (n == 6) {
           final c = _m.calls.where((x) => x['callId'] == p[4]).firstOrNull;

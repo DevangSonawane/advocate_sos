@@ -6,6 +6,7 @@
 	<array>
 		<string>remote-notification</string>
 		<string>location</string>
+		<string>audio</string>
 	</array>
 	<key>GIDClientID</key>
 	<string>88502904003-5sq92amccu9elmaej9a02t2mr6i7k076.apps.googleusercontent.com</string>
@@ -91,7 +92,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>So SOS alerts can reach you while the app is closed, Advo360 keeps your approximate location fresh while you are Available.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Advo360 records voice notes for your private notebook.</string>
+	<string>Advo360 uses the microphone so you can talk on SOS calls and record voice notes for your private notebook.</string>
 	<key>GoogleMapsApiKey</key>
 	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>LSApplicationQueriesSchemes</key>
@@ -102,7 +103,7 @@
 		<string>comgooglemaps</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Advo360 uses the camera to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>
+	<string>Advo360 uses the camera for SOS video calls, and to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Advo360 lets you choose your profile photo and enrolment documents from your library.</string>
 </dict>

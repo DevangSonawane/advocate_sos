@@ -51,6 +51,12 @@ abstract final class Fmt {
     return relative(ymd(toIst(utc)));
   }
 
+  /// "21 Dec, 6:40 pm" in IST: always the date, for news that can be old.
+  static String stamp(DateTime utc) {
+    final t = toIst(utc);
+    return '${DateFormat(t.year == todayIst().year ? 'd MMM' : 'd MMM y').format(t)}, ${DateFormat('h:mm a').format(t).toLowerCase()}';
+  }
+
   /// "2 days left", "5 h left", "20 min left"; null when it has passed.
   static String? left(DateTime? utc) {
     if (utc == null) return null;

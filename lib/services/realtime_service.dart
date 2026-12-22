@@ -30,6 +30,7 @@ const sosSocketEvents = [
   'sos:call:ringing',
   'sos:call:answered',
   'sos:call:declined',
+  'sos:call:media',
   'sos:call:ended',
 ];
 

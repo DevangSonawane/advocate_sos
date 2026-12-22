@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
+
 import '../../core/media/open_file.dart';
 import '../../core/ui.dart';
+import '../../data/api/api_error.dart';
 import '../../data/api/pager.dart';
 import '../../data/api/updates_service.dart';
 import 'bare_acts_screen.dart';
@@ -105,6 +108,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   void _onBookmarkChanged() {
     if (!mounted) return;
     if (section == 4) savedPager.load(reset: true);
+    pager.items.removeWhere((u) => UpdatesService.instance.isGone(u.id));
     setState(() {});
   }
 
@@ -159,7 +163,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     final picked = await showAppSheet<String?>(
       context,
       title: 'Filter by topic',
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: Space.md),
         child: GroupedList(children: [
           for (final e in entries)
@@ -314,41 +318,47 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
               await pager.load(reset: true);
             }
           },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(bottom: pageBottom(context)),
-            children: [
-              const PageHeading('Legal updates', subtitle: 'Daily news, digests, blogs, videos & Bare Acts'),
-              const SizedBox(height: Space.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (var i = 0; i < _sections.length; i++)
-                      ChoiceChipX(
-                        _sections[i],
-                        selected: section == i,
-                        onTap: () {
-                          setState(() => section = i);
-                          if (i == 4) savedPager.load(reset: true);
-                        },
-                      ),
-                  ],
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (section == 0 && n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 400) pager.more();
+              return false;
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(bottom: pageBottom(context)),
+              children: [
+                const PageHeading('Legal updates', subtitle: 'Daily news, digests, blogs, videos & Bare Acts'),
+                const SizedBox(height: Space.md),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < _sections.length; i++)
+                        ChoiceChipX(
+                          _sections[i],
+                          selected: section == i,
+                          onTap: () {
+                            setState(() => section = i);
+                            if (i == 4) savedPager.load(reset: true);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: Space.md),
-              ...switch (section) {
-                0 => _buildDailyNews(),
-                1 => _buildDigests('weekly', 'Weekly news digest'),
-                2 => _buildDigests('monthly', 'Monthly roundup'),
-                3 => _buildDigests('yearly', 'Yearly review'),
-                4 => _buildSavedInline(),
-                5 => _buildBlogsVideos(),
-                _ => const [BareActsView(embedded: true)],
-              },
-            ],
+                const SizedBox(height: Space.md),
+                ...switch (section) {
+                  0 => _buildDailyNews(),
+                  1 => _buildDigests('weekly', 'Weekly news digest'),
+                  2 => _buildDigests('monthly', 'Monthly roundup'),
+                  3 => _buildDigests('yearly', 'Yearly review'),
+                  4 => _buildSavedInline(),
+                  5 => _buildBlogsVideos(),
+                  _ => const [BareActsView(embedded: true)],
+                },
+              ],
+            ),
           ),
         ),
       ),
@@ -357,8 +367,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
 
   List<Widget> _buildDailyNews() {
     final items = _filteredDaily;
-    final featured = items.isNotEmpty ? items.first : null;
-    final rest = items.length > 1 ? items.sublist(1) : const <LegalUpdateItem>[];
+    // Only our own writing gets the big card.
+    final featured = items.isNotEmpty && !items.first.isNews ? items.first : null;
+    final rest = featured == null ? items : items.sublist(1);
     final topicLabel = _topics[category] ?? 'All Topics';
 
     return [
@@ -405,9 +416,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         const LoadingBlock()
       else if (items.isEmpty)
         EmptyBlock(
-          'No matching legal news',
+          query != null ? 'Nothing found for \'$query\'.' : (category != null ? 'No updates in $topicLabel yet.' : 'No updates yet.'),
           icon: LucideIcons.newspaper,
-          detail: selectedState != 'All States' ? 'No updates for $selectedState with this topic.' : 'Try another topic or keyword.',
+          detail: selectedState != 'All States' ? 'Showing $selectedState only.' : null,
         )
       else ...[
         if (featured != null)
@@ -475,41 +486,53 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         for (final u in rest)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-            child: AppCard(
-              onTap: () => push(context, ArticleScreen(updateId: u.id, initial: u)),
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Pill(updateCategoryLabel(u.category), tone: Tone.brass),
-                  const SizedBox(width: 6),
-                  Pill(_stateOf(u), tone: Tone.navy),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () => _toggleSave(u),
-                    child: Icon(
-                      UpdatesService.instance.isSaved(u) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                      size: 18,
-                      color: UpdatesService.instance.isSaved(u) ? AppColors.navy : AppColors.ink3,
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 10),
-                Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
-                if (u.excerpt != null) ...[
-                  const SizedBox(height: 6),
-                  Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  [if (u.source.isNotEmpty) u.source, Fmt.ago(u.publishedAt), '${u.readMins} min'].join(' · '),
-                  style: AppText.caption,
-                ),
-              ]),
-            ),
+            child: u.isNews
+                ? NewsCard(u: u, saved: UpdatesService.instance.isSaved(u), onSave: () => _toggleSave(u))
+                : _editorialCard(u),
           ),
+        if (pager.loading) const LoadingBlock(),
+        if (pager.error != null) ErrorBlock(error: pager.error!, onRetry: pager.load),
       ],
+      // The state filter works on what is loaded: let the user look further back.
+      if (selectedState != 'All States' && pager.hasMore && !pager.loading && pager.error == null)
+        Padding(
+          padding: const EdgeInsets.all(Space.gutter),
+          child: AppButton('Load older updates', tone: ButtonTone.secondary, onTap: pager.more),
+        ),
     ];
   }
+
+  Widget _editorialCard(LegalUpdateItem u) => AppCard(
+      onTap: () => push(context, ArticleScreen(updateId: u.id, initial: u)),
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Pill(updateCategoryLabel(u.category), tone: Tone.brass),
+          const SizedBox(width: 6),
+          Pill(_stateOf(u), tone: Tone.navy),
+          const Spacer(),
+          GestureDetector(
+            onTap: () => _toggleSave(u),
+            child: Icon(
+              UpdatesService.instance.isSaved(u) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+              size: 18,
+              color: UpdatesService.instance.isSaved(u) ? AppColors.navy : AppColors.ink3,
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
+        if (u.excerpt != null) ...[
+          const SizedBox(height: 6),
+          Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          [if (u.source.isNotEmpty) u.source, Fmt.ago(u.publishedAt), '${u.readMins} min'].join(' · '),
+          style: AppText.caption,
+        ),
+      ]),
+    );
 
   List<Widget> _buildDigests(String period, String heading) {
     final list = [for (final d in _digests) if (d.period == period) d];
@@ -569,9 +592,8 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
             return const Padding(
               padding: EdgeInsets.symmetric(horizontal: Space.gutter),
               child: EmptyBlock(
-                'No saved news yet',
+                'Save updates to read them later.',
                 icon: LucideIcons.bookmark,
-                detail: 'Tap the bookmark icon on any legal update to save it here.',
               ),
             );
           }
@@ -722,29 +744,132 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-/// One update in a list.
-class UpdateRow extends StatelessWidget {
-  const UpdateRow({super.key, required this.u});
+/// News goes straight to the publisher's page; our own opens in the app.
+void openUpdate(BuildContext context, LegalUpdateItem u) =>
+    u.isNews && u.originalUrl != null ? openInApp(context, u.originalUrl!) : push(context, ArticleScreen(updateId: u.id, initial: u));
+
+/// Imported news in the list (guide 20c §2b): picture, title, short text and
+/// a way out to the publisher. There is no body.
+class NewsCard extends StatelessWidget {
+  const NewsCard({super.key, required this.u, required this.saved, required this.onSave});
   final LegalUpdateItem u;
+  final bool saved;
+  final VoidCallback onSave;
   @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: () => push(context, ArticleScreen(updateId: u.id, initial: u)),
-        scale: 0.99,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.gutter, vertical: Space.md),
-          child: SizedBox(
-            width: double.infinity,
+  Widget build(BuildContext context) => AppCard(
+        onTap: () => openUpdate(context, u),
+        padding: EdgeInsets.zero,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+            child: NewsImage(u.imageUrl, height: u.imageUrl == null ? 84 : 150),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(child: Text(updateCategoryLabel(u.category).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.brass), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                Text('  ·  ${Fmt.ago(u.publishedAt)} · ${u.readMins} min', style: AppText.caption),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onSave,
+                  child: Icon(saved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, size: 18, color: saved ? AppColors.navy : AppColors.ink3),
+                ),
               ]),
-              const SizedBox(height: 6),
-              Text(u.title, style: AppText.h3),
-              if (u.excerpt != null) ...[const SizedBox(height: 6), Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis)],
+              if (u.excerpt != null) ...[const SizedBox(height: 6), Text(u.excerpt!, style: AppText.bodySm, maxLines: 3, overflow: TextOverflow.ellipsis)],
+              const SizedBox(height: 8),
+              Text(newsLine(u), style: AppText.caption),
+              const SizedBox(height: 10),
+              _ReadOn(u.source),
+              if (u.attribution != null) ...[const SizedBox(height: 8), Attribution(u.attribution!)],
             ]),
           ),
-        ),
+        ]),
+      );
+}
+
+/// "Nyaya Times · 21 Dec, 6:40 pm · High Courts".
+String newsLine(LegalUpdateItem u) => [if (u.source.isNotEmpty) u.source, Fmt.stamp(u.publishedAt), updateCategoryLabel(u.category)].join(' · ');
+
+class _ReadOn extends StatelessWidget {
+  const _ReadOn(this.publisher);
+  final String publisher;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text('Read on ${publisher.isEmpty ? 'the publisher\'s site' : publisher}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.navy))),
+        const SizedBox(width: 5),
+        const Icon(LucideIcons.externalLink, size: 13, color: AppColors.navy),
+      ]);
+}
+
+/// The small credit line the news licence asks for.
+class Attribution extends StatelessWidget {
+  const Attribution(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(text, style: AppText.caption.copyWith(fontSize: 10, color: AppColors.ink3));
+}
+
+/// The publisher's picture, or a placeholder when there is none (images are
+/// switched off, or the publisher removed it).
+class NewsImage extends StatelessWidget {
+  const NewsImage(this.url, {super.key, required this.height});
+  final String? url;
+  final double height;
+
+  static const _none = ColoredBox(color: AppColors.navySoft, child: Center(child: Icon(LucideIcons.newspaper, size: 26, color: AppColors.navy)));
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        width: double.infinity,
+        child: url == null
+            ? _none
+            : CachedNetworkImage(
+                imageUrl: url!,
+                fit: BoxFit.cover,
+                fadeInDuration: const Duration(milliseconds: 150),
+                placeholder: (_, _) => const ColoredBox(color: AppColors.surfaceSunk),
+                errorWidget: (_, _, _) => _none,
+              ),
+      );
+}
+
+/// One update in the home carousel, news and our own alike.
+class _UpdateSlide extends StatelessWidget {
+  const _UpdateSlide(this.u);
+  final LegalUpdateItem u;
+  @override
+  Widget build(BuildContext context) => AppCard(
+        onTap: () => openUpdate(context, u),
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Flexible(child: Pill(updateCategoryLabel(u.category), tone: Tone.brass)),
+            const SizedBox(width: 8),
+            Text(u.isNews ? Fmt.stamp(u.publishedAt) : '${Fmt.ago(u.publishedAt)} · ${u.readMins} min', style: AppText.caption),
+          ]),
+          const SizedBox(height: 10),
+          Expanded(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(u.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
+                  if (u.excerpt != null) ...[const SizedBox(height: 5), Flexible(child: Text(u.excerpt!, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.bodySm))],
+                ]),
+              ),
+              if (u.imageUrl != null) ...[
+                const SizedBox(width: 12),
+                ClipRRect(borderRadius: Radii.rMd, child: SizedBox(width: 72, child: NewsImage(u.imageUrl, height: 72))),
+              ],
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Align(alignment: Alignment.centerLeft, child: u.isNews ? _ReadOn(u.source) : Text('Read story', style: AppText.label.copyWith(color: AppColors.navy)))),
+            if (u.attribution != null) Attribution(u.attribution!),
+          ]),
+        ]),
       );
 }
 
@@ -768,50 +893,18 @@ class _LegalUpdatesSectionState extends State<LegalUpdatesSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: UpdatesService.instance,
+        builder: (context, _) => _section(context, [for (final u in items) if (!UpdatesService.instance.isGone(u.id)) u]),
+      );
+
+  Widget _section(BuildContext context, List<LegalUpdateItem> items) {
     if (items.isEmpty) return const SizedBox.shrink();
     return Column(children: [
       SectionHeader('Legal updates', action: 'See all', onAction: () => push(context, const UpdatesScreen())),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        child: AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(children: [
-            for (final (i, u) in items.indexed) ...[if (i > 0) const Hairline(indent: Space.md), UpdateRow(u: u)],
-            const Hairline(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 10),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  _QuickLinkChip('Daily News', () => push(context, const UpdatesScreen(initialTab: 0))),
-                  const SizedBox(width: 8),
-                  _QuickLinkChip('Weekly Digest', () => push(context, const UpdatesScreen(initialTab: 1))),
-                  const SizedBox(width: 8),
-                  _QuickLinkChip('Blogs & Videos', () => push(context, const UpdatesScreen(initialTab: 5))),
-                ]),
-              ),
-            ),
-          ]),
-        ),
-      ),
+      AutoCarousel(count: items.length, height: 178, builder: (context, i) => _UpdateSlide(items[i])),
     ]);
   }
-}
-
-class _QuickLinkChip extends StatelessWidget {
-  const _QuickLinkChip(this.label, this.onTap);
-  final String label;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(color: AppColors.navySoft, borderRadius: BorderRadius.circular(999)),
-          child: Text(label, style: AppText.caption.copyWith(color: AppColors.navy, fontWeight: FontWeight.w600)),
-        ),
-      );
 }
 
 /// Bookmarks (`GET /v1/bookmarks`).
@@ -851,9 +944,8 @@ class _SavedUpdatesScreenState extends State<SavedUpdatesScreen> {
         body: PagedList<SavedUpdate>(
           pager: pager,
           fullWidth: true,
-          empty: 'Nothing saved yet',
+          empty: 'Save updates to read them later.',
           emptyIcon: LucideIcons.bookmark,
-          emptyDetail: 'Tap the bookmark on an update to keep it here.',
           header: const [PageHeading('Saved'), SizedBox(height: Space.sm)],
           builder: (context, s) => ListRow(
             leading: const IconTile(LucideIcons.newspaper, bg: AppColors.brassSoft, fg: AppColors.brass),
@@ -869,7 +961,8 @@ class _SavedUpdatesScreenState extends State<SavedUpdatesScreen> {
       );
 }
 
-/// One update (`GET /v1/updates/{id}`): Markdown body, source, PDF.
+/// One update (`GET /v1/updates/{id}`): Markdown body, source, PDF. News
+/// (from a bookmark or a link) shows its card and a way to the publisher.
 class ArticleScreen extends StatefulWidget {
   const ArticleScreen({super.key, required this.updateId, this.initial});
   final String updateId;
@@ -881,6 +974,9 @@ class ArticleScreen extends StatefulWidget {
 class _ArticleScreenState extends State<ArticleScreen> {
   late LegalUpdateItem? u = widget.initial;
   Object? error;
+  bool loaded = false;
+
+  bool get gone => error is ApiException && (error as ApiException).code == 'NOT_FOUND';
 
   @override
   void initState() {
@@ -892,7 +988,12 @@ class _ArticleScreenState extends State<ArticleScreen> {
     setState(() => error = null);
     try {
       final r = await UpdatesService.instance.get(widget.updateId);
-      if (mounted) setState(() => u = r);
+      if (mounted) {
+        setState(() {
+          u = r;
+          loaded = true;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
@@ -913,25 +1014,40 @@ class _ArticleScreenState extends State<ArticleScreen> {
     final x = u;
     return Scaffold(
       appBar: TopBar(actions: [
-        if (x != null) ListenableBuilder(listenable: UpdatesService.instance, builder: (context, _) => CircleIconButton(UpdatesService.instance.isSaved(x) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, onTap: _save)),
+        if (x != null && !gone) ListenableBuilder(listenable: UpdatesService.instance, builder: (context, _) => CircleIconButton(UpdatesService.instance.isSaved(x) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, onTap: _save)),
       ]),
-      body: x == null
+      body: gone
+          ? ListView(padding: const EdgeInsets.only(top: Space.md), children: const [EmptyBlock('This update is no longer available', icon: LucideIcons.fileX, detail: 'It was removed or unpublished.')])
+          : x == null
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
           : ListView(
               padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, pageBottom(context)),
               children: [
                 Text(updateCategoryLabel(x.category).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.brass)),
                 const SizedBox(height: 12),
+                if (x.isNews) ...[ClipRRect(borderRadius: Radii.rLg, child: NewsImage(x.imageUrl, height: 180)), const SizedBox(height: Space.md)],
                 Text(x.title, style: AppText.serifTitle.copyWith(fontSize: 30)),
                 const SizedBox(height: Space.md),
-                Text([if (x.source.isNotEmpty) x.source, ?x.court, Fmt.date(Fmt.ymd(Fmt.toIst(x.publishedAt))), '${x.readMins} min read'].join(' · '), style: AppText.caption),
+                Text(x.isNews ? newsLine(x) : [if (x.source.isNotEmpty) x.source, ?x.court, Fmt.date(Fmt.ymd(Fmt.toIst(x.publishedAt))), '${x.readMins} min read'].join(' · '), style: AppText.caption),
                 const SizedBox(height: Space.lg),
                 const Divider(),
                 const SizedBox(height: Space.lg),
-                if (x.bodyMd != null) MarkdownText(x.bodyMd!) else if (error != null) ErrorBlock(error: error!, onRetry: _load) else const LoadingBlock(),
-                if (x.fileId != null || x.sourceUrl != null) const SizedBox(height: Space.md),
+                if (x.isNews) ...[
+                  if (x.excerpt != null) Text(x.excerpt!, style: AppText.body.copyWith(color: AppColors.ink, fontSize: 16)),
+                  const SizedBox(height: Space.lg),
+                  if (x.originalUrl != null) AppButton('Read on ${x.source.isEmpty ? 'the publisher\'s site' : x.source}', icon: LucideIcons.externalLink, onTap: () => openInApp(context, x.originalUrl!)),
+                  if (x.attribution != null) ...[const SizedBox(height: Space.md), Center(child: Attribution(x.attribution!))],
+                ] else if (x.bodyMd != null)
+                  MarkdownText(x.bodyMd!)
+                else if (error != null)
+                  ErrorBlock(error: error!, onRetry: _load)
+                else if (!loaded)
+                  const LoadingBlock()
+                else if (x.excerpt != null)
+                  Text(x.excerpt!, style: AppText.body.copyWith(color: AppColors.ink)),
+                if (x.fileId != null || (x.sourceUrl != null && !x.isNews)) const SizedBox(height: Space.md),
                 if (x.fileId != null) _Link(icon: LucideIcons.fileText, title: 'Open the PDF', sub: x.fileBytes > 0 ? Fmt.bytes(x.fileBytes) : null, onTap: () => openStoredFile(context, x.fileId!)),
-                if (x.sourceUrl != null) _Link(icon: LucideIcons.externalLink, title: 'Read the source', sub: Uri.tryParse(x.sourceUrl!)?.host, onTap: () => openExternal(context, x.sourceUrl!)),
+                if (x.sourceUrl != null && !x.isNews) _Link(icon: LucideIcons.externalLink, title: 'Read the source', sub: Uri.tryParse(x.sourceUrl!)?.host, onTap: () => openExternal(context, x.sourceUrl!)),
               ],
             ),
     );

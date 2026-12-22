@@ -20,6 +20,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:advocate_sos/data/api/sos_service.dart' show SosCall;
+import 'package:advocate_sos/features/sos/sos_call_screen.dart';
+import 'package:advocate_sos/services/call_media.dart';
+import 'package:advocate_sos/services/realtime_service.dart';
+import 'fake_call_media.dart';
+
 import 'package:advocate_sos/data/api/chat_service.dart' show ChatThreadInfo;
 import 'package:advocate_sos/features/cases/credits_screen.dart';
 import 'package:advocate_sos/features/chat/group_screens.dart';
@@ -124,6 +130,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
+    CallMedia.create = FakeCallMedia.new;
     await _loadFonts();
   });
 
@@ -311,7 +318,74 @@ void main() {
     '41_nearby_map': (const NearbyScreen(), null),
     '42_chat_sos_group': (const ChatScreen(threadId: 'thread-sos'), null),
     '43_updates': (const UpdatesScreen(), null),
+    '43b_updates_news': (
+      const UpdatesScreen(),
+      (t) async {
+        await t.drag(find.byType(ListView).first, const Offset(0, -330));
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    ),
+    '43c_updates_empty_category': (
+      const UpdatesScreen(),
+      (t) async {
+        await t.tap(find.text('All Topics').first);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Supreme Court').last);
+        await t.pumpAndSettle();
+      }
+    ),
     '44_article': (const ArticleScreen(updateId: 'upd-1'), null),
+    '44b_news_detail': (const ArticleScreen(updateId: 'news-1'), null),
+    '44c_update_gone': (const ArticleScreen(updateId: 'removed'), null),
+    '68_call_incoming': (_call(incoming: true), null),
+    '68b_call_ringing': (_call(), null),
+    '68c_call_video': (_call(), _inCall),
+    '68d_call_audio_only': (
+      _call(),
+      (t) async {
+        await _inCall(t);
+        FakeCallMedia.last
+          ..showRemote = false
+          ..setCamera(false);
+      }
+    ),
+    '68e_call_reconnecting': (
+      _call(),
+      (t) async {
+        await _inCall(t);
+        FakeCallMedia.last.showRemote = false;
+        RealtimeService.instance.handle('sos:call:media', {'callId': 'call-shot', 'state': 'peer_left'});
+      }
+    ),
+    '68f_call_weak_network': (
+      _call(),
+      (t) async {
+        await _inCall(t);
+        FakeCallMedia.last.weakNetwork = true;
+        FakeCallMedia.last.changed();
+      }
+    ),
+    '68g_call_mic_denied': (
+      _call(),
+      (t) async {
+        await _inCall(t);
+        FakeCallMedia.last
+          ..micOn = false
+          ..micDenied = true
+          ..changed();
+      }
+    ),
+    '68h_call_video_unavailable': (
+      _call(),
+      (t) async => RealtimeService.instance.handle('sos:call:answered', {'callId': 'call-shot', 'videoAvailable': false, 'providerData': null}),
+    ),
+    '68i_call_ended': (
+      _call(),
+      (t) async {
+        await _inCall(t);
+        RealtimeService.instance.handle('sos:call:ended', {'callId': 'call-shot', 'reason': 'hung_up', 'durationSec': 249});
+      }
+    ),
     '45_client_home': (const ClientShell(), null),
     '45c_client_create_lead': (const CreateLeadScreen(), null),
     '46_client_find': (const ClientShell(initial: 1), null),
@@ -403,6 +477,10 @@ void main() {
       for (final e in screens.entries) {
         testWidgets('sweep ${w.toInt()}@$scale ${e.key}', (t) => shot(t, e.key, e.value.$1, act: e.value.$2, size: Size(w, h), golden: false, textScale: scale));
       }
+      // Tall, so the carousels at the end of both homes are laid out too.
+      for (final (n, home) in [('09b_home_full', const AdvocateShell()), ('45b_client_home_full', const ClientShell())]) {
+        testWidgets('sweep ${w.toInt()}@$scale $n', (t) => shot(t, n, home, size: Size(w, 1700), golden: false, textScale: scale));
+      }
       for (final e in signedInScreens.entries) {
         testWidgets('sweep ${w.toInt()}@$scale ${e.key}', (t) async {
           await asAdvocate(t, e.value.$2);
@@ -431,6 +509,10 @@ void main() {
       }));
   testWidgets('18b_diary_full', (t) => shot(t, '18b_diary_full', const AdvocateShell(initial: 1), size: const Size(390, 1400)));
   testWidgets('09b_home_full', (t) => shot(t, '09b_home_full', const AdvocateShell(), size: const Size(390, 1500)));
+  testWidgets('09c_home_next_update', (t) => shot(t, '09c_home_next_update', const AdvocateShell(), size: const Size(390, 1200), act: (t) async {
+        await t.pump(const Duration(seconds: 4));
+        await t.pump(const Duration(seconds: 1));
+      }));
   testWidgets('45b_client_home_full', (t) => shot(t, '45b_client_home_full', const ClientShell(), size: const Size(390, 1400)));
   testWidgets('01b_welcome_iphone_se', (t) => shot(t, '01b_welcome_iphone_se', const WelcomeScreen(), size: const Size(375, 667)));
   testWidgets('01c_welcome_pro_max', (t) => shot(t, '01c_welcome_pro_max', const WelcomeScreen(), size: const Size(440, 956)));
@@ -494,6 +576,24 @@ Verification _verification(int done, {String status = 'not_started'}) {
   });
 }
 
+
+SosCallScreen _call({bool incoming = false}) => SosCallScreen(
+      incidentId: 'sos-shot',
+      callId: 'call-shot',
+      incoming: incoming,
+      otherName: incoming ? 'Priya Sharma' : 'Adv. Rohan Deshpande',
+      initial: SosCall(id: 'call-shot', incidentId: 'sos-shot', callerId: 'a', calleeId: 'b', status: 'ringing', startedAt: DateTime.now(), videoAvailable: true),
+    );
+
+/// Answered, and both in the room.
+Future<void> _inCall(WidgetTester t) async {
+  RealtimeService.instance.handle('sos:call:answered', {
+    'callId': 'call-shot',
+    'videoAvailable': true,
+    'providerData': {'url': 'wss://livekit.example.com', 'token': 'test', 'room': 'r'},
+  });
+  await t.pump(const Duration(milliseconds: 100));
+}
 
 /// A sample incident for the SOS screenshots.
 SosIncident _sos(String status) => SosIncident.fromJson({

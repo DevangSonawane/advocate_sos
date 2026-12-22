@@ -88,6 +88,20 @@ class Call112Button extends StatelessWidget {
   }
 }
 
+/// Puts [page] in place of this screen, also while a call or a chat is open
+/// on top of it (that one stays).
+void replaceScreen(BuildContext context, Widget page) {
+  final nav = Navigator.of(context), me = ModalRoute.of(context);
+  final next = MaterialPageRoute<void>(builder: (_) => page);
+  me == null || me.isCurrent ? nav.pushReplacement(next) : nav.replace(oldRoute: me, newRoute: next);
+}
+
+/// Closes this screen and nothing that is open on top of it.
+void closeScreen(BuildContext context) {
+  final nav = Navigator.of(context), me = ModalRoute.of(context);
+  me == null || me.isCurrent ? nav.maybePop() : nav.removeRoute(me);
+}
+
 /// `SOS_LIMIT_REACHED`, `SOS_COOLDOWN`, `SOS_SUSPENDED`: the message and a
 /// big Call 112. Never leave the user stuck in an emergency.
 Future<void> showSosBlocked(BuildContext context, ApiException e) {
@@ -150,9 +164,12 @@ class ResponderSteps extends StatelessWidget {
 
 /// One accepted responder with status, distance / ETA and a call button.
 class ResponderTile extends StatelessWidget {
-  const ResponderTile({super.key, required this.r, this.onCall});
+  const ResponderTile({super.key, required this.r, this.onCall, this.video = true});
   final SosResponder r;
   final VoidCallback? onCall;
+
+  /// False greys the call button: it only rings, there is no video.
+  final bool video;
   @override
   Widget build(BuildContext context) {
     final (label, tone) = switch (r.status) {
@@ -179,7 +196,7 @@ class ResponderTile extends StatelessWidget {
             ]),
           ]),
         ),
-        if (onCall != null) ...[const SizedBox(width: 12), CircleIconButton(LucideIcons.phone, size: 38, onTap: onCall)],
+        if (onCall != null) ...[const SizedBox(width: 12), Opacity(opacity: video ? 1 : 0.45, child: CircleIconButton(LucideIcons.video, size: 38, onTap: onCall))],
       ]),
     );
   }

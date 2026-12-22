@@ -92,6 +92,12 @@ Future<void> openExternal(BuildContext context, String url) async {
   if (!ok && context.mounted) showToast(context, 'Couldn\'t open the link.', icon: LucideIcons.circleAlert);
 }
 
+/// Opens a web page inside the app (a browser sheet with a close button).
+Future<void> openInApp(BuildContext context, String url) async {
+  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView).catchError((_) => false);
+  if (!ok && context.mounted) await openExternal(context, url);
+}
+
 class LoadingBlock extends StatelessWidget {
   const LoadingBlock({super.key, this.padding = const EdgeInsets.all(Space.xl)});
   final EdgeInsets padding;

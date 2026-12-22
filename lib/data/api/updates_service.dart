@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
+import 'api_error.dart';
 import 'demo_backend.dart';
 import 'json.dart';
 
@@ -10,12 +11,17 @@ const updateCategories = <String, String>{
   'notification': 'Notifications',
   'court_practice': 'Court practice',
   'bar_council': 'Bar Council',
+  'supreme_court': 'Supreme Court',
+  'high_courts': 'High Courts',
+  'amendments': 'Amendments',
+  'legal_news': 'Legal news',
   'other': 'Other',
 };
 
-String updateCategoryLabel(String? c) => updateCategories[c] ?? 'Update';
+String updateCategoryLabel(String? c) => updateCategories[c] ?? 'Legal news';
 
-/// A published legal update. The detail adds the body, source link and PDF.
+/// A published legal update: our own editorial, or imported news that links
+/// out to its publisher. The detail adds the body, source link and PDF.
 class LegalUpdateItem {
   const LegalUpdateItem({
     required this.id,
@@ -32,6 +38,10 @@ class LegalUpdateItem {
     this.fileId,
     this.fileBytes = 0,
     this.updatedAt,
+    this.isNews = false,
+    this.originalUrl,
+    this.imageUrl,
+    this.attribution,
   });
   final String id;
   final String title;
@@ -43,7 +53,17 @@ class LegalUpdateItem {
   final DateTime publishedAt;
   final bool bookmarked;
 
-  /// Markdown, never HTML.
+  /// `sourceType: news`: there is no body to show.
+  final bool isNews;
+
+  /// News: the article on the publisher's site (http / https only).
+  final String? originalUrl;
+  final String? imageUrl;
+
+  /// Must be shown with the news (data licence).
+  final String? attribution;
+
+  /// Markdown, never HTML. Null for news.
   final String? bodyMd;
   final String? sourceUrl;
   final String? fileId;
@@ -65,6 +85,10 @@ class LegalUpdateItem {
         fileId: fileId,
         fileBytes: fileBytes,
         updatedAt: updatedAt,
+        isNews: isNews,
+        originalUrl: originalUrl,
+        imageUrl: imageUrl,
+        attribution: attribution,
       );
 
   factory LegalUpdateItem.fromJson(Map<String, dynamic> j) {
@@ -73,7 +97,7 @@ class LegalUpdateItem {
       id: '${j['id']}',
       title: '${j['title'] ?? ''}',
       category: '${j['category'] ?? 'other'}',
-      source: '${j['source'] ?? ''}',
+      source: jStr(j['publisher']) ?? jStr(j['source']) ?? '',
       excerpt: jStr(j['excerpt']),
       court: jStr(j['court']),
       readMins: jInt(j['readMins']) ?? 1,
@@ -84,8 +108,18 @@ class LegalUpdateItem {
       fileId: jStr(f?['id']),
       fileBytes: jInt(f?['sizeBytes']) ?? 0,
       updatedAt: jTime(j['updatedAt']),
+      isNews: j['sourceType'] == 'news',
+      originalUrl: _web(j['originalUrl']),
+      imageUrl: _web(j['imageUrl']),
+      attribution: jStr(j['attribution']),
     );
   }
+}
+
+/// Links from outside publishers: anything but a web address is dropped.
+String? _web(Object? v) {
+  final s = jStr(v), u = s == null ? null : Uri.tryParse(s);
+  return u != null && (u.scheme == 'https' || u.scheme == 'http') && u.host.isNotEmpty ? s : null;
 }
 
 class SavedUpdate {
@@ -109,6 +143,10 @@ class UpdatesService extends ChangeNotifier {
   final _marks = <String, bool>{};
   bool isSaved(LegalUpdateItem u) => _marks[u.id] ?? u.bookmarked;
 
+  /// Unpublished since a list was loaded (404): every list drops them.
+  final _gone = <String>{};
+  bool isGone(String id) => _gone.contains(id);
+
   List<LegalUpdateItem> _items(Map<String, dynamic>? j) => [for (final i in jItems(j)) _seen(LegalUpdateItem.fromJson(i))];
 
   /// A fresh answer wins over an older local mark.
@@ -118,18 +156,28 @@ class UpdatesService extends ChangeNotifier {
   }
 
   Future<(List<LegalUpdateItem>, String?)> list({String? category, String? q, String? cursor, int limit = 20}) async {
-    final j = await api.get('/v1/updates', query: {'category': category, 'q': searchText(q), 'cursor': cursor, 'limit': '$limit'});
+    final text = searchText(q);
+    final j = await api.get('/v1/updates', query: {'category': category, 'q': text != null && text.length > 80 ? text.substring(0, 80) : text, 'cursor': cursor, 'limit': '$limit'});
     return (_items(j), j?['nextCursor'] as String?);
   }
 
   /// The newest three.
   Future<List<LegalUpdateItem>> home() async => _items(await api.get('/v1/updates/home'));
 
-  Future<LegalUpdateItem> get(String id) async => _seen(LegalUpdateItem.fromJson((await api.get('/v1/updates/$id'))!));
+  Future<LegalUpdateItem> get(String id) async {
+    try {
+      final u = _seen(LegalUpdateItem.fromJson((await api.get('/v1/updates/$id'))!));
+      _gone.remove(id);
+      return u;
+    } on ApiException catch (e) {
+      if (e.code == 'NOT_FOUND' && _gone.add(id)) notifyListeners();
+      rethrow;
+    }
+  }
 
   Future<(List<SavedUpdate>, String?)> saved({String? cursor, int limit = 30}) async {
     final j = await api.get('/v1/bookmarks', query: {'targetType': 'legal_update', 'cursor': cursor, 'limit': '$limit'});
-    return ([for (final i in jItems(j)) SavedUpdate(id: '${i['targetId']}', title: '${i['title'] ?? ''}', savedAt: jTime(i['savedAt']) ?? DateTime.now())], j?['nextCursor'] as String?);
+    return ([for (final i in jItems(j)) if (!isGone('${i['targetId']}')) SavedUpdate(id: '${i['targetId']}', title: '${i['title'] ?? ''}', savedAt: jTime(i['savedAt']) ?? DateTime.now())], j?['nextCursor'] as String?);
   }
 
   Future<void> setSaved(String id, bool v) async {
@@ -139,12 +187,17 @@ class UpdatesService extends ChangeNotifier {
     final body = {'targetType': 'legal_update', 'targetId': id};
     try {
       v ? await api.post('/v1/bookmarks', auth: true, body: body) : await api.delete('/v1/bookmarks', body: body);
-    } catch (_) {
+    } catch (e) {
+      // Removing one that wasn't saved any more: it is where we want it.
+      if (!v && e is ApiException && e.code == 'NOT_FOUND') return;
       before == null ? _marks.remove(id) : _marks[id] = before;
       notifyListeners();
       rethrow;
     }
   }
 
-  void clear() => _marks.clear();
+  void clear() {
+    _marks.clear();
+    _gone.clear();
+  }
 }

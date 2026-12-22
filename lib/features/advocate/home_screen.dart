@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
-import '../../data/api/diary_service.dart';
 import '../../data/api/me_service.dart';
 import '../../data/api/open_request_service.dart';
 import '../../data/models.dart';
@@ -12,7 +9,6 @@ import '../cases/cases_screen.dart';
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../cases/credits_screen.dart' show creditText;
-import '../diary/diary_widgets.dart';
 import '../consultations/consultations_screen.dart';
 import '../courts/courts_screen.dart';
 import '../diary/leads_screen.dart' show matterLabel;
@@ -35,35 +31,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// `GET /v1/diary/today`.
-  late Future<DiaryToday> today = DiaryService.instance.today();
-  int _seen = -1;
-
   /// Bumped by pull to refresh, so the sections below load again.
   int _loads = 0;
 
-  int get _version => DiaryService.instance.version;
-
   Future<void> _reload() async {
-    setState(() {
-      _loads++;
-      today = DiaryService.instance.today();
-    });
-    await Future.wait<Object?>([today, MeService.instance.refreshQuietly()]).catchError((_) => const <Object?>[]);
-  }
-
-  Future<void> _go(Future<void> f) async {
-    await f;
-    if (mounted) _reload();
+    setState(() => _loads++);
+    await MeService.instance.refreshQuietly();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Something changed elsewhere (an entry): refresh on rebuild.
-    if (_seen != -1 && _seen != _version) {
-      today = DiaryService.instance.today();
-    }
-    _seen = _version;
     final now = DateTime.now();
     final greeting = now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
     final onNavigate = widget.onNavigate;
@@ -162,42 +139,6 @@ class _HomeScreenState extends State<HomeScreen> {
             SectionHeader('Client requests', action: 'See all', onAction: () => push(context, const ClientRequestsScreen())),
             _ClientRequestsCarousel(key: ValueKey('requests$_loads')),
 
-            // Today
-            SectionHeader('Today', action: 'See all', onAction: () => onNavigate(1)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: FutureBuilder<DiaryToday>(
-                future: today,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) return const LoadingBlock();
-                  if (snap.hasError) return ErrorBlock(error: snap.error!, onRetry: _reload);
-                  final t = snap.data!;
-                  if (t.free) {
-                    return AppCard(
-                      padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                      child: Center(
-                        child: Column(children: [
-                          const Icon(LucideIcons.coffee, size: 22, color: AppColors.ink4),
-                          const SizedBox(height: 8),
-                          Text('A free day. Nothing in your diary today.', style: AppText.bodySm),
-                        ]),
-                      ),
-                    );
-                  }
-                  final all = t.all;
-                  return AppCard(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Column(children: [
-                      for (var i = 0; i < all.length; i++) ...[
-                        if (i > 0) const Hairline(indent: 84),
-                        DiaryItemRow(item: all[i], onTap: () => _go(openDiaryItem(context, all[i]))),
-                      ],
-                    ]),
-                  );
-                },
-              ),
-            ),
-
             LegalUpdatesSection(key: ValueKey('updates$_loads')),
           ],
         ),
@@ -214,10 +155,6 @@ class _ClientRequestsCarousel extends StatefulWidget {
 
 /// `GET /v1/open-requests/home`: the newest few near my chamber.
 class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with LiveRefresh {
-  final PageController _controller = PageController(viewportFraction: 0.9);
-  Timer? _timer;
-  int _page = 0;
-  bool _userDragging = false;
   OpenRequestHome? home;
   bool failed = false;
 
@@ -226,19 +163,6 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
     super.initState();
     _load();
     listenLive(const {'connect', 'open_request:updated'}, (_) => _load());
-    _timer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || _userDragging || !_controller.hasClients) return;
-      final n = home?.items.length ?? 0;
-      if (n <= 1) return;
-      _controller.animateToPage((_page + 1) % n, duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -289,71 +213,40 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
     final items = h.items;
     if (items.isEmpty) return _note(LucideIcons.inbox, 'No requests near you', 'See accepted and hidden requests', all);
 
-    final safePage = _page < items.length ? _page : 0;
-    return Column(children: [
-      SizedBox(
-        // Room for larger system text.
-        height: 158 + (MediaQuery.textScalerOf(context).scale(100) - 100).clamp(0, 200) * 1.2,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n is ScrollStartNotification && n.dragDetails != null) _userDragging = true;
-            if (n is ScrollEndNotification) _userDragging = false;
-            return false;
-          },
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: items.length,
-            onPageChanged: (i) => setState(() => _page = i),
-            itemBuilder: (context, i) {
-              final r = items[i];
-              return Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: AppCard(
-                  onTap: () => _open(r),
-                  padding: const EdgeInsets.all(14),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      const IconTile(LucideIcons.fileText, size: 36, bg: AppColors.navySoft, fg: AppColors.navy),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${matterLabel(r.matterType)} matter', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
-                          Text([r.areaText, if (r.distanceKm != null) r.distanceKm == 0 ? 'under 1 km' : '${r.distanceKm} km away'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
-                        ]),
-                      ),
-                      if (r.myState == 'new') const Pill('New', tone: Tone.red),
-                    ]),
-                    const SizedBox(height: 10),
-                    Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.bodySm.copyWith(color: AppColors.ink)),
-                    const Spacer(),
-                    Row(children: [
-                      Pill(creditText(r.costCredits), tone: Tone.brass, icon: LucideIcons.coins),
-                      const Spacer(),
-                      Text('Review', style: AppText.label.copyWith(color: AppColors.navy)),
-                      const SizedBox(width: 4),
-                      const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.navy),
-                    ]),
-                  ]),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-      if (items.length > 1) ...[
-        const SizedBox(height: 8),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (var i = 0; i < items.length; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: safePage == i ? 18 : 6,
-              height: 6,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              decoration: BoxDecoration(color: safePage == i ? AppColors.navy : AppColors.line, borderRadius: BorderRadius.circular(999)),
-            ),
-        ]),
-      ],
-    ]);
+    return AutoCarousel(
+      count: items.length,
+      height: 158,
+      builder: (context, i) {
+        final r = items[i];
+        return AppCard(
+          onTap: () => _open(r),
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const IconTile(LucideIcons.fileText, size: 36, bg: AppColors.navySoft, fg: AppColors.navy),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${matterLabel(r.matterType)} matter', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
+                  Text([r.areaText, if (r.distanceKm != null) r.distanceKm == 0 ? 'under 1 km' : '${r.distanceKm} km away'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                ]),
+              ),
+              if (r.myState == 'new') const Pill('New', tone: Tone.red),
+            ]),
+            const SizedBox(height: 10),
+            Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.bodySm.copyWith(color: AppColors.ink)),
+            const Spacer(),
+            Row(children: [
+              Pill(creditText(r.costCredits), tone: Tone.brass, icon: LucideIcons.coins),
+              const Spacer(),
+              Text('Review', style: AppText.label.copyWith(color: AppColors.navy)),
+              const SizedBox(width: 4),
+              const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.navy),
+            ]),
+          ]),
+        );
+      },
+    );
   }
 }
 

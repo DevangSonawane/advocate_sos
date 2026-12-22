@@ -59,7 +59,8 @@ dependencies:
   just_audio: ^0.10.6
   path_provider: ^2.1.6
   google_maps_flutter: ^2.20.1
-
+  livekit_client: ^2.15.0
+  wakelock_plus: ^1.8.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -84,6 +85,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/audio/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

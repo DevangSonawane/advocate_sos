@@ -154,7 +154,7 @@ class SosIncident {
   /// null for contacts.
   final String? note;
 
-  /// false today: hide every video button.
+  /// false: LiveKit is down or switched off, so calls only ring.
   final bool videoAvailable;
 
   bool get open => status == 'countdown' || status == 'active' || status == 'responding';
@@ -435,10 +435,24 @@ class SosAccepted {
       );
 }
 
-/// A call between two people in an SOS. Ring / answer / end only today
-/// (`provider: "none"`, no audio or video).
+/// One person's way into the LiveKit room (`providerData`). Short-lived:
+/// never stored or logged, always asked for again.
+class CallAccess {
+  const CallAccess(this.url, this.token);
+  final String url;
+  final String token;
+
+  static CallAccess? fromJson(Object? v) {
+    final j = _map(v);
+    final url = j?['url'], token = j?['token'];
+    return url is String && url.isNotEmpty && token is String && token.isNotEmpty ? CallAccess(url, token) : null;
+  }
+}
+
+/// A call between two people in an SOS (guide 11v). The API rings, answers
+/// and ends it; LiveKit carries audio and video.
 class SosCall {
-  const SosCall({required this.id, required this.incidentId, required this.callerId, required this.calleeId, required this.status, this.startedAt, this.answeredAt, this.endedAt, this.endReason, this.durationSec, this.videoAvailable = false});
+  const SosCall({required this.id, required this.incidentId, required this.callerId, required this.calleeId, required this.status, this.startedAt, this.answeredAt, this.endedAt, this.endReason, this.mediaStartedAt, this.durationSec, this.videoAvailable = false, this.access});
   final String id;
   final String incidentId;
   final String callerId;
@@ -450,8 +464,14 @@ class SosCall {
   final DateTime? answeredAt;
   final DateTime? endedAt;
   final String? endReason;
+
+  /// Both joined: the call timer runs from here.
+  final DateTime? mediaStartedAt;
   final int? durationSec;
   final bool videoAvailable;
+
+  /// Mine. Only in the answer and in `GET` one call while active.
+  final CallAccess? access;
 
   bool get live => status == 'ringing' || status == 'active';
 
@@ -465,8 +485,10 @@ class SosCall {
         answeredAt: _time(j['answeredAt']),
         endedAt: _time(j['endedAt']),
         endReason: j['endReason'] as String?,
+        mediaStartedAt: _time(j['mediaStartedAt']),
         durationSec: _int(j['durationSec']),
         videoAvailable: j['videoAvailable'] == true,
+        access: CallAccess.fromJson(j['providerData']),
       );
 }
 
@@ -715,7 +737,10 @@ class SosService {
 
   Future<void> declineInvite(String id) async => api.post('/v1/sos/contact-invites/$id/decline', auth: true);
 
-  // ---- Calls (ring / answer / end only) ----
+  // ---- Calls (11v) ----
+
+  /// State, and a fresh token while it is active (reconnect, app restart).
+  Future<SosCall> call(String incidentId, String callId) async => SosCall.fromJson((await api.get('/v1/sos/$incidentId/calls/$callId'))!);
 
   /// A responder always calls the requester (no [calleeId]); the requester
   /// must name the responder once 2 or more accepted.

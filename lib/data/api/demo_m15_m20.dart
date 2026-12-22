@@ -133,8 +133,19 @@ extension _DemoM15Routes on DemoBackend {
         'id': 'upd-${i + 1}', 'title': u.title, 'category': cats[i % cats.length], 'source': u.source, 'excerpt': u.excerpt, 'court': i == 0 ? 'Supreme Court' : null, 'readMins': 3 + i, 'publishedAt': _in(Duration(days: -1 - i * 2)), 'updatedAt': _in(Duration(days: -1 - i * 2)),
         'bodyMd': '${u.excerpt}\n\n## What changes\n\n- Check the **date of remand** first.\n- File with a certified copy of the order.\n\n> Sample text in the demo.\n\nRead the full text at the source before relying on it.',
         'sourceUrl': 'https://www.sci.gov.in/', 'file': i == 0 ? {'id': 'file-demo-cv', 'mime': 'application/pdf', 'sizeBytes': 220000} : null,
+        'sourceType': 'editorial', 'publisher': u.source, 'originalUrl': null, 'imageUrl': null, 'attribution': null,
       });
     }
+    // Imported news: a title, a short description and a link, never a body.
+    Map<String, dynamic> news(int n, String title, String category, String publisher, String excerpt, int hours) => {
+          'id': 'news-$n', 'title': title, 'category': category, 'source': publisher, 'excerpt': excerpt, 'court': null, 'readMins': 1, 'publishedAt': _in(Duration(hours: -hours)), 'updatedAt': _in(Duration(hours: -hours + 6)),
+          'bodyMd': null, 'sourceUrl': 'https://news.example.in/story-$n', 'file': null,
+          'sourceType': 'news', 'publisher': publisher, 'originalUrl': 'https://news.example.in/story-$n', 'imageUrl': null, 'attribution': 'Powered by NewsData.io',
+        };
+    s.updates.insertAll(1, [
+      news(1, 'Bombay High Court on anticipatory bail in cheque bounce cases', 'high_courts', 'Nyaya Times', 'The court said the trial court must look at the facts of each case before refusing bail.', 26),
+      news(2, 'Draft amendments to consumer rules opened for public comment', 'amendments', 'Vidhi Patrika', 'The draft shortens the time for a written reply and allows hearings by video in every district.', 40),
+    ]);
     s.courtRequests.add({'id': 'crq-1', 'name': 'Civil Court, Baramati', 'state': 'Maharashtra', 'district': 'Pune', 'city': 'Baramati', 'note': null, 'status': 'pending', 'court': null, 'rejectReason': null, 'createdAt': _in(const Duration(days: -2))});
   }
 

@@ -123,14 +123,14 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
     closed = true;
     _stopLive();
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => IncidentReportScreen(incidentId: inc.id)));
+    replaceScreen(context, IncidentReportScreen(incidentId: inc.id));
   }
 
   void _close() {
     if (closed) return;
     closed = true;
     _stopLive();
-    if (mounted) Navigator.of(context).maybePop();
+    if (mounted) closeScreen(context);
   }
 
   Future<void> _safe() async {
@@ -159,7 +159,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
     }
   }
 
-  Future<void> _call(SosResponder r) => startSosCall(context, incidentId: inc.id, calleeId: r.id, name: r.name);
+  Future<void> _call(SosResponder r) => startSosCall(context, incidentId: inc.id, calleeId: r.id, name: r.name, photoUrl: r.photoUrl);
 
   @override
   void dispose() {
@@ -312,7 +312,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> {
                         child: Column(children: [
                           for (var i = 0; i < inc.responders.length; i++) ...[
                             if (i > 0) const Hairline(indent: Space.md),
-                            ResponderTile(r: inc.responders[i], onCall: mine ? () => _call(inc.responders[i]) : null),
+                            ResponderTile(r: inc.responders[i], onCall: mine ? () => _call(inc.responders[i]) : null, video: inc.videoAvailable),
                           ],
                         ]),
                       ),
