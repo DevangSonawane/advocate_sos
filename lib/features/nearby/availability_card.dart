@@ -21,7 +21,8 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
   @override
   void initState() {
     super.initState();
-    if (t.eligible && t.state == null && !t.loading) t.load();
+    // start, not load: once Available is known, the location must be sent too.
+    if (t.eligible && t.state == null && !t.loading) t.start();
     _access();
   }
 
@@ -92,13 +93,15 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
             sub = 'On · using your chamber location';
           } else if (fresh != null && fresh.isAfter(DateTime.now())) {
             sub = 'On · location fresh until ${Fmt.time(fresh)}';
+          } else if (t.unreachable) {
+            sub = 'On, but location is off: SOS alerts may not reach you';
           } else {
             sub = 'On · waiting for your location';
           }
           return Padding(
             padding: widget.margin,
             child: AppCard(
-              onTap: s == null && !t.loading ? t.load : null,
+              onTap: s == null && !t.loading ? t.start : null,
               padding: EdgeInsets.zero,
               child: Column(children: [
                 ListRow(
@@ -121,8 +124,7 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
                       subtitle: access == LocationAccess.whileInUse ? 'So SOS alerts can reach you while the app is closed' : 'Turn it on so clients near you can find you',
                       leading: const Icon(LucideIcons.mapPin, size: 18, color: AppColors.amber),
                       onTap: access == LocationAccess.whileInUse ? _explainBackground : () async {
-                        final a = await LocationService.instance.ask();
-                        if (a == LocationAccess.deniedForever || a == LocationAccess.off) await LocationService.instance.openSettings();
+                        await t.fixLocation();
                         _access();
                       },
                     ),
@@ -132,5 +134,38 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
             ),
           );
         },
+      );
+}
+
+/// On Home while an Available advocate's location can't be read: SOS alerts
+/// go to whoever is near, so they may be missed without anyone noticing.
+class SosReachNotice extends StatelessWidget {
+  const SosReachNotice({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: AvailabilityTracker.instance,
+        builder: (context, _) => !AvailabilityTracker.instance.unreachable
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+                child: AppCard(
+                  color: AppColors.oxbloodSoft,
+                  shadow: false,
+                  onTap: AvailabilityTracker.instance.fixLocation,
+                  child: Row(children: [
+                    const Icon(LucideIcons.mapPinOff, size: 20, color: AppColors.oxblood),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('SOS alerts may not reach you', style: AppText.titleSm.copyWith(color: AppColors.oxblood)),
+                        const SizedBox(height: 3),
+                        Text('Location is off. Tap to turn it on and choose "While using the app".', style: AppText.caption.copyWith(color: AppColors.ink2)),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.oxblood),
+                  ]),
+                ),
+              ),
       );
 }

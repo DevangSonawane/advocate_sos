@@ -40,6 +40,14 @@ class AvailabilityTracker extends ChangeNotifier {
 
   bool get available => state?.available ?? false;
 
+  /// Whether the phone lets us read its location. Android's "Only this time"
+  /// ends by itself, so this is looked at again on every start and resume.
+  LocationAccess? access;
+  static const _noAccess = {LocationAccess.off, LocationAccess.denied, LocationAccess.deniedForever};
+
+  /// Available, but SOS alerts may not come: no live point can be sent.
+  bool get unreachable => eligible && !locked && available && state?.locationSharing != false && _noAccess.contains(access);
+
   /// After sign-in / on the home screen.
   Future<void> start() async {
     if (!eligible) {
@@ -49,7 +57,21 @@ class AvailabilityTracker extends ChangeNotifier {
       return;
     }
     await load();
-    if (available) _run(sendNow: true);
+    if (!available) return;
+    // They chose to be Available: ask again if the permission has lapsed.
+    if (state?.locationSharing != false) access = await LocationService.instance.ask();
+    notifyListeners();
+    _run(force: true);
+  }
+
+  /// The person tapped the "location is off" notice.
+  Future<void> fixLocation() async {
+    final l = LocationService.instance;
+    access = await l.ask();
+    notifyListeners();
+    if (access == LocationAccess.off) return l.openLocationSettings();
+    if (access == LocationAccess.deniedForever) return l.openSettings();
+    if (available) _run(force: true);
   }
 
   Future<void> load() async {
@@ -78,8 +100,8 @@ class AvailabilityTracker extends ChangeNotifier {
     try {
       state = await NearbyService.instance.setAvailability(available: v);
       if (v) {
-        await LocationService.instance.ask();
-        _run(sendNow: true);
+        access = await LocationService.instance.ask();
+        _run(force: true);
       } else {
         _stop();
       }
@@ -105,7 +127,16 @@ class AvailabilityTracker extends ChangeNotifier {
   /// App back in the foreground: send now if it's due.
   void resume() {
     _foreground = true;
-    if (eligible && available) _run(sendNow: true);
+    if (!eligible) return;
+    // It couldn't load at the start (offline): without this no location would
+    // be sent until the app is opened anew.
+    if (state == null) {
+      load().then((_) {
+        if (available) _run(force: true);
+      });
+    } else if (available) {
+      _run();
+    }
   }
 
   /// App in the background: keep going only with "Always" permission (an
@@ -120,19 +151,27 @@ class AvailabilityTracker extends ChangeNotifier {
     _stop();
     state = null;
     locked = false;
+    access = null;
+    // The next account on this phone sends its own point at once.
+    _lastSent = null;
     notifyListeners();
   }
 
-  Future<void> _run({bool sendNow = false}) async {
+  /// Sends a point now ([force]: even if one was just sent) and keeps going.
+  Future<void> _run({bool force = false}) async {
     _timer?.cancel();
-    if (sendNow) await _beat();
+    await _beat(force: force);
     if (!available) return;
-    final access = await LocationService.instance.access();
+    access = await LocationService.instance.access();
+    // Signed out or switched off meanwhile.
+    if (!available) return;
+    notifyListeners();
     if (access == LocationAccess.always) {
       _bg ??= LocationService.instance
           .watch(interval: _every, distanceFilterM: 200, background: true, title: 'You are Available', text: 'So SOS alerts can reach you while the app is closed.')
           .listen((p) => _beat(point: p));
     }
+    _timer?.cancel();
     if (_foreground) _timer = Timer.periodic(_interval, (_) => _beat());
   }
 
@@ -151,7 +190,8 @@ class AvailabilityTracker extends ChangeNotifier {
     if (p == null) return;
     try {
       final fresh = await NearbyService.instance.sendLocation(lat: p.lat, lng: p.lng, accuracyM: p.accuracyM, recordedAt: p.at);
-      _lastSent = DateTime.now();
+      // An old fix (indoors) doesn't count: try again on the next beat.
+      if (fresh == null || fresh.isAfter(DateTime.now())) _lastSent = DateTime.now();
       _interval = _every;
       final s = state;
       if (s != null) {

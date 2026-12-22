@@ -261,6 +261,67 @@ void main() {
       await done(t);
     });
 
+    testWidgets('home: never hides; says what is wrong and recovers', (t) async {
+      var mode = 'down';
+      final paths = <String>[];
+      await t.runAsync(() async => UpdatesService.instance.apiOverride = await client((r) async {
+            paths.add(r.url.path);
+            if (mode == 'down') return json(500, {'error': {'code': 'INTERNAL', 'message': 'Something broke.'}});
+            if (mode == 'list' && r.url.path.endsWith('/home')) return json(200, {'items': []});
+            return json(200, {'items': mode == 'none' ? [] : [news()]});
+          }));
+      Future<void> load() async {
+        for (var i = 0; i < 5; i++) {
+          await t.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: LegalUpdatesSection())));
+      await load();
+      expect(find.text('Legal updates'), findsOneWidget);
+      mode = 'none';
+      await t.tap(find.text('Try again'));
+      await load();
+      expect(find.text('No updates yet.'), findsOneWidget);
+
+      // Back online; the home answer is empty but the main list is not.
+      mode = 'list';
+      paths.clear();
+      RealtimeService.instance.handle('connect', {});
+      await load();
+      expect(paths, ['/v1/updates/home', '/v1/updates']);
+      expect(find.text('Bail ruling'), findsOneWidget);
+      await done(t);
+    });
+
+    testWidgets('Weekly / Monthly / Yearly are the server\'s updates by date', (t) async {
+      Map<String, dynamic> at(String id, int days) => {...news(), 'id': id, 'title': '$days days old', 'publishedAt': DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String()};
+      var items = [at('a', 2), at('b', 20)];
+      await t.runAsync(() async => UpdatesService.instance.apiOverride = await client((r) async => json(200, {'items': r.url.path.endsWith('bookmarks') ? [] : items, 'nextCursor': null})));
+      await t.pumpWidget(const MaterialApp(home: UpdatesScreen()));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('2 days old'), findsOneWidget);
+      await t.tap(find.text('Weekly'));
+      await t.pump();
+      expect(find.text('2 days old'), findsOneWidget);
+      expect(find.text('20 days old'), findsNothing);
+
+      // Nothing published: every tab says so, with nothing made up.
+      items = [];
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(const MaterialApp(home: UpdatesScreen()));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(milliseconds: 50));
+      expect(find.text('No updates yet.'), findsOneWidget);
+      for (final (tab, days) in [('Weekly', 7), ('Monthly', 30), ('Yearly', 365)]) {
+        await t.tap(find.text(tab));
+        await t.pump();
+        expect(find.text('No updates in the past $days days.'), findsOneWidget);
+      }
+      await done(t);
+    });
+
     testWidgets('a removed update says so and leaves the lists', (t) async {
       await t.runAsync(() async => UpdatesService.instance.apiOverride = await client((r) async => json(404, {'error': {'code': 'NOT_FOUND', 'message': 'x'}})));
       await t.pumpWidget(const MaterialApp(home: ArticleScreen(updateId: 'n1')));

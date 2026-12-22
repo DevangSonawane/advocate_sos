@@ -150,7 +150,7 @@ void main() {
       expect(find.text('Proxy counsel'), findsNothing);
     });
 
-    testWidgets('UpdatesScreen provides Daily News (State & Topic), Digests, My Saved, Blogs & Videos, Bare Acts for Advocate & User', (tester) async {
+    testWidgets('UpdatesScreen provides Daily News (State & Topic), Weekly / Monthly / Yearly and My Saved, with no made-up content', (tester) async {
       DemoBackend.instance.reset();
       await tester.pumpWidget(const MaterialApp(home: UpdatesScreen()));
       await tester.pumpAndSettle();
@@ -160,38 +160,22 @@ void main() {
       expect(find.text('Monthly'), findsOneWidget);
       expect(find.text('Yearly'), findsOneWidget);
       expect(find.text('My Saved'), findsOneWidget);
-      expect(find.text('Blogs & Videos'), findsOneWidget);
-      expect(find.text('Bare Acts'), findsOneWidget);
+      expect(find.textContaining('Blogs'), findsNothing);
+      expect(find.textContaining('Bare Acts'), findsNothing);
       expect(find.text('All States'), findsOneWidget);
       expect(find.text('All Topics'), findsAtLeastNWidgets(1));
 
-      await tester.tap(find.text('Weekly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Weekly news digest'), findsOneWidget);
-
-      await tester.tap(find.text('Monthly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Monthly roundup'), findsOneWidget);
-
-      await tester.tap(find.text('Yearly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Yearly review'), findsOneWidget);
-
-      await tester.tap(find.text('Blogs & Videos'));
-      await tester.pumpAndSettle();
-      expect(find.text('Blogs'), findsOneWidget);
-      expect(find.text('Videos'), findsOneWidget);
-
-      await tester.tap(find.text('Bare Acts'));
-      await tester.pumpAndSettle();
-      expect(find.text('BNS'), findsOneWidget);
+      for (final tab in ['Weekly', 'Monthly', 'Yearly']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('igest'), findsNothing);
+      }
 
       Session.instance.setRole(Role.client);
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: ClientHome(onNavigate: (_) {}))));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Legal news, digests & Bare Acts'), 300, scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Legal news, digests & Bare Acts'), findsOneWidget);
+      expect(find.text('Updates'), findsOneWidget);
+      expect(find.textContaining('Bare Acts'), findsNothing);
     });
 
     testWidgets('navBarGap stays non-negative for small bottom insets and AdvocateSosApp handles Session updates & dark mode cleanly', (tester) async {

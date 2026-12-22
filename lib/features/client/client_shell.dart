@@ -12,17 +12,20 @@ import '../profile/account_widgets.dart';
 import '../profile/edit_profile_screen.dart';
 import '../../state/session.dart';
 import '../advocate/advocate_shell.dart';
+import '../advocate/home_screen.dart' show QuickTool, ToolGrid;
 import 'client_case_screen.dart';
 import 'advocate_profile_screen.dart';
 import 'create_lead_screen.dart';
 import 'my_requests_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/consultations_screen.dart';
+import '../diary/police_admin_screen.dart';
 import '../diary/updates_screen.dart';
 import '../chat/chat_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../nearby/blocked_users_screen.dart';
 import '../nearby/find_advocates_view.dart';
+import '../shared/home_widgets.dart';
 import '../sos/contact_invites_screen.dart';
 import '../sos/sos_history_screen.dart';
 import '../sos/sos_screen.dart';
@@ -99,6 +102,14 @@ class _ClientHomeState extends State<ClientHome> with LiveRefresh {
     listenLive(const {'consultation:updated', 'chat:thread', 'notification:new', 'connect'}, (_) => _load());
   }
 
+  /// Bumped by pull to refresh, so legal updates load again too.
+  int _loads = 0;
+
+  Future<void> _reload() {
+    setState(() => _loads++);
+    return _load();
+  }
+
   Future<void> _load() async {
     try {
       final h = await ClientCaseService.instance.home();
@@ -122,190 +133,157 @@ class _ClientHomeState extends State<ClientHome> with LiveRefresh {
   Widget build(BuildContext context) {
     final h = home;
     final next = h?.nextHearing;
-    final name = Session.instance.user?.fullName ?? 'Kunal Bhosale';
+    void find() => widget.onNavigate(1);
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _reload,
         child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: Space.dock),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-            child: Row(children: [
-              const MyAvatar(size: 46, fallbackName: 'Kunal Bhosale', showVerified: false),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Welcome back', style: AppText.caption.copyWith(fontSize: 13)),
-                  const SizedBox(height: 2),
-                  Text(name, style: AppText.title.copyWith(fontSize: 18), maxLines: 1, overflow: TextOverflow.ellipsis),
-                ]),
-              ),
-              ListenableBuilder(
-                listenable: Session.instance,
-                builder: (_, _) => Row(children: [
-                  CircleIconButton(LucideIcons.messageCircle, size: 44, badge: Session.instance.counts.unreadChat > 0, onTap: () => _go(const MessagesScreen())),
-                  const SizedBox(width: 8),
-                  CircleIconButton(LucideIcons.bell, size: 44, badge: Session.instance.user == null || Session.instance.counts.notifications > 0, onTap: () => push(context, const NotificationsScreen())),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(height: Space.xl),
-          if (h == null && error != null) ErrorBlock(error: error!, onRetry: _load),
-          if (h == null && error == null) const LoadingBlock(),
-          if (next != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: Pressable(
-                onTap: () => _go(ClientCaseScreen(caseId: next.caseId)),
-                scale: 0.985,
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppColors.navy,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.28), blurRadius: 30, offset: const Offset(0, 14))],
-                  ),
-                  child: Stack(children: [
-                    Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
-                    Positioned(right: -26, bottom: -18, child: Opacity(opacity: 0.18, child: Monogram(width: 180))),
-                    SizedBox(
-                      width: double.infinity,
-                      child: Padding(
-                        padding: const EdgeInsets.all(22),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Your next hearing', style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
-                          const SizedBox(height: 12),
-                          Text(Fmt.relative(next.date), style: AppText.h2.copyWith(color: Colors.white, fontSize: 27)),
-                          const SizedBox(height: 4),
-                          Text([?next.court, ?next.courtroom].join(' · '), style: AppText.bodySm.copyWith(color: Colors.white.withValues(alpha: 0.75))),
-                          const SizedBox(height: 16),
-                          Text([next.caseTitle, ?next.purpose].join(' · '), style: AppText.label.copyWith(color: const Color(0xFFE6CD98))),
-                        ]),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: Space.dock),
+          children: [
+            HomeHeader(
+              fallbackName: 'Kunal Bhosale',
+              verified: false,
+              onProfile: () => widget.onNavigate(4),
+              actions: () => [
+                CircleIconButton(LucideIcons.messageCircle, size: 42, badge: Session.instance.counts.unreadChat > 0, onTap: () => _go(const MessagesScreen())),
+                CircleIconButton(LucideIcons.bell, size: 42, badge: Session.instance.user == null || Session.instance.counts.notifications > 0, onTap: () => push(context, const NotificationsScreen())),
+              ],
             ),
-          if (h != null && h.openRequests > 0) ...[
-            const SizedBox(height: Space.md),
+            const SizedBox(height: Space.lg),
+            HomeSearch('Search verified advocates', onTap: find),
+            const SizedBox(height: 4),
+            const SectionHeader('Quick actions', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
               child: AppCard(
-                onTap: () => _go(const ConsultationsScreen()),
-                child: Row(children: [
-                  const IconTile(LucideIcons.calendarClock, bg: AppColors.amberSoft, fg: AppColors.amber, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(h.openRequests == 1 ? '1 consultation request open' : '${h.openRequests} consultation requests open', style: AppText.titleSm)),
-                  const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+                padding: const EdgeInsets.fromLTRB(6, 18, 6, 16),
+                child: ToolGrid(tools: [
+                  QuickTool(Glyph.nearby, 'Advocates', find),
+                  QuickTool(Glyph.addEntry, 'Post request', () => postClientRequest(context)),
+                  QuickTool(Glyph.leads, 'My requests', () => _go(const MyRequestsScreen())),
+                  QuickTool(Glyph.consult, 'Consults', () => _go(const ConsultationsScreen()), badge: h?.openRequests),
+                  QuickTool(Glyph.cases, 'My cases', () => widget.onNavigate(3)),
+                  QuickTool(Glyph.documents, 'Documents', () => push(context, const ClientDocumentsScreen())),
+                  QuickTool(Glyph.police, 'Police', () => push(context, const PoliceAdminScreen())),
+                  QuickTool(Glyph.updates, 'Updates', () => push(context, const UpdatesScreen())),
                 ]),
               ),
             ),
-          ],
-          if (h != null && h.advocates.isNotEmpty) ...[
-            SectionHeader(h.advocates.length == 1 ? 'Your advocate' : 'Your advocates'),
-            for (final a in h.advocates)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-                child: AppCard(
-                  onTap: () => _go(AdvocateProfileScreen(advocateId: a.id)),
-                  child: Row(children: [
-                    Avatar(a.name, size: 48, verified: true, photoUrl: a.photoUrl),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(a.name, style: AppText.titleSm)),
-                    if (a.chatThreadId != null) CircleIconButton(LucideIcons.messageCircle, onTap: () => _go(ChatScreen(threadId: a.chatThreadId!, title: a.name))),
-                  ]),
-                ),
+            const SizedBox(height: Space.lg),
+            if (h == null)
+              error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock()
+            else if (next != null)
+              _HomeHero(
+                label: 'Your next hearing',
+                title: Fmt.relative(next.date),
+                line: [?next.court, ?next.courtroom].join(' · '),
+                note: [next.caseTitle, ?next.purpose].join(' · '),
+                onTap: () => _go(ClientCaseScreen(caseId: next.caseId)),
+              )
+            else
+              _HomeHero(
+                label: 'Need legal help?',
+                title: 'Post a request',
+                line: 'Up to 3 verified advocates nearby can accept it.',
+                note: 'Tell us what happened',
+                onTap: () => postClientRequest(context),
               ),
+            if (h != null && h.advocates.isNotEmpty) ...[
+              SectionHeader(h.advocates.length == 1 ? 'Your advocate' : 'Your advocates', action: 'Find more', onAction: find),
+              AutoCarousel(
+                count: h.advocates.length,
+                height: 138,
+                builder: (context, i) {
+                  final a = h.advocates[i];
+                  void open() => _go(AdvocateProfileScreen(advocateId: a.id));
+                  return AppCard(
+                    onTap: open,
+                    padding: const EdgeInsets.all(14),
+                    child: Column(children: [
+                      Row(children: [
+                        Avatar(a.name, size: 48, verified: true, photoUrl: a.photoUrl),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.titleSm),
+                            Text('Verified advocate', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.caption),
+                          ]),
+                        ),
+                      ]),
+                      const Spacer(),
+                      Row(children: [
+                        Expanded(child: AppButton('Profile', tone: ButtonTone.secondary, compact: true, onTap: open)),
+                        if (a.chatThreadId != null) ...[
+                          const SizedBox(width: Space.xs),
+                          Expanded(child: AppButton('Chat', compact: true, icon: LucideIcons.messageCircle, onTap: () => _go(ChatScreen(threadId: a.chatThreadId!, title: a.name)))),
+                        ],
+                      ]),
+                    ]),
+                  );
+                },
+              ),
+            ],
+            LegalUpdatesSection(key: ValueKey('updates$_loads')),
+            if (h != null && h.latestDocuments.isNotEmpty) ...[
+              SectionHeader('Shared with you', action: h.documentCount > h.latestDocuments.length ? 'All ${h.documentCount}' : 'All', onAction: () => push(context, const ClientDocumentsScreen())),
+              GroupedList(inset: 68, children: [for (final d in h.latestDocuments) ClientDocRow(d: d)]),
+            ],
           ],
-          if (h != null && h.latestDocuments.isNotEmpty) ...[
-            SectionHeader('Shared with you', action: h.documentCount > h.latestDocuments.length ? 'All ${h.documentCount}' : 'All', onAction: () => push(context, const ClientDocumentsScreen())),
-            GroupedList(inset: 68, children: [for (final d in h.latestDocuments) ClientDocRow(d: d)]),
-          ],
-          const SectionHeader('Need urgent or legal help?'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              color: AppColors.oxbloodSoft,
-              borderColor: AppColors.oxblood.withValues(alpha: 0.25),
-              onTap: () => widget.onNavigate(2),
-              child: Row(children: [
-                const IconTile(LucideIcons.siren, bg: AppColors.oxblood, fg: Colors.white, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Emergency Legal SOS', style: AppText.titleSm.copyWith(color: AppColors.oxblood)),
-                    Text('Connect instantly with the nearest verified advocate', style: AppText.caption),
-                  ]),
-                ),
-                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.oxblood),
-              ]),
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              onTap: () => postClientRequest(context),
-              child: Row(children: [
-                const IconTile(LucideIcons.filePlus2, bg: AppColors.brassSoft, fg: AppColors.brass, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Post a legal request', style: AppText.titleSm),
-                    Text('Up to 3 verified advocates nearby can accept it', style: AppText.caption),
-                  ]),
-                ),
-                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
-              ]),
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              onTap: () => widget.onNavigate(1),
-              child: Row(children: [
-                const IconTile(LucideIcons.userSearch, bg: AppColors.navySoft, fg: AppColors.navy, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Find a verified advocate', style: AppText.titleSm),
-                    Text('Every advocate is checked against the Bar Council roll', style: AppText.caption),
-                  ]),
-                ),
-                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
-              ]),
-            ),
-          ),
-          const SizedBox(height: Space.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: AppCard(
-              onTap: () => push(context, const UpdatesScreen()),
-              child: Row(children: [
-                const IconTile(LucideIcons.newspaper, bg: AppColors.greenSoft, fg: AppColors.green, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Legal news, digests & Bare Acts', style: AppText.titleSm),
-                    Text('Daily news by state, weekly/monthly/yearly digests, blogs & videos', style: AppText.caption),
-                  ]),
-                ),
-                const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
-              ]),
-            ),
-          ),
-          const LegalUpdatesSection(),
-        ],
-      ),
+        ),
       ),
     );
   }
+}
+
+/// The one navy card on the client's home: the next hearing, or where to start.
+class _HomeHero extends StatelessWidget {
+  const _HomeHero({required this.label, required this.title, required this.line, required this.note, required this.onTap});
+  final String label;
+  final String title;
+  final String line;
+  final String note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: Pressable(
+          onTap: onTap,
+          scale: 0.985,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.navy,
+              borderRadius: Radii.rLg,
+              boxShadow: [BoxShadow(color: AppColors.navyDeep.withValues(alpha: 0.22), blurRadius: 20, offset: const Offset(0, 8))],
+            ),
+            child: Stack(children: [
+              Positioned.fill(child: Image.asset('assets/images/welcome_bg.jpg', fit: BoxFit.cover)),
+              Positioned(right: -26, bottom: -18, child: Opacity(opacity: 0.18, child: Monogram(width: 150))),
+              SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(label, style: AppText.caption.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                    const SizedBox(height: 6),
+                    Text(title, style: AppText.h2.copyWith(color: Colors.white)),
+                    if (line.isNotEmpty) ...[const SizedBox(height: 3), Text(line, style: AppText.bodySm.copyWith(color: Colors.white.withValues(alpha: 0.75)))],
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: const Color(0xFFE6CD98)))),
+                      const SizedBox(width: 8),
+                      const Icon(LucideIcons.arrowRight, size: 16, color: Color(0xFFE6CD98)),
+                    ]),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Cases shared with me, my open requests and my consultations.

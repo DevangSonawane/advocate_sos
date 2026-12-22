@@ -5,8 +5,10 @@ import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/api_error.dart';
 import 'package:advocate_sos/data/api/auth_models.dart';
 import 'package:advocate_sos/data/api/auth_service.dart';
+import 'package:advocate_sos/data/api/nearby_service.dart';
 import 'package:advocate_sos/data/api/sos_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
+import 'package:advocate_sos/features/nearby/availability_card.dart';
 import 'package:advocate_sos/features/notifications/deep_link.dart';
 import 'package:advocate_sos/features/onboarding/suspended_screen.dart';
 import 'package:advocate_sos/features/onboarding/welcome_screen.dart';
@@ -14,6 +16,7 @@ import 'package:advocate_sos/features/sos/incoming_sos_screen.dart';
 import 'package:advocate_sos/features/sos/sos_active_screen.dart';
 import 'package:advocate_sos/features/sos/sos_call_screen.dart';
 import 'package:advocate_sos/features/sos/sos_widgets.dart';
+import 'package:advocate_sos/services/availability_tracker.dart';
 import 'package:advocate_sos/services/call_media.dart';
 import 'package:advocate_sos/services/realtime_service.dart';
 import 'package:advocate_sos/services/sos_runtime.dart';
@@ -219,6 +222,41 @@ void main() {
       expect(find.text('Video unavailable. Use chat, or call 112 in danger.'), findsOneWidget);
       expect(find.text('Chat'), findsOneWidget);
       await done(t);
+    });
+  });
+
+  group('Available advocate', () {
+    final t = AvailabilityTracker.instance;
+    tearDown(() {
+      t.signOut();
+      NearbyService.instance.apiOverride = null;
+    });
+
+    testWidgets('no location: Home and the switch say alerts may not come', (tester) async {
+      Session.instance.setUser(AppUser.fromJson(const {'id': 'a', 'fullName': 'Asha', 'role': 'advocate', 'advocateStatus': 'verified'}));
+      var up = false;
+      var on = true;
+      NearbyService.instance.apiOverride = await client((r) async => up ? json(200, {'available': on, 'sosRadiusKm': 10, 'locationSharing': true, 'liveLocationFreshUntil': null}) : json(500, {'error': {'code': 'INTERNAL', 'message': 'x'}}));
+      await app(tester, const Scaffold(body: Column(children: [SosReachNotice(), AvailabilityCard()])));
+      expect(t.state, isNull);
+      expect(find.text('SOS alerts may not reach you'), findsNothing);
+
+      // Couldn't load at the start: opening the app again picks it up.
+      up = true;
+      t.resume();
+      await settle(tester);
+      expect(t.available, isTrue);
+      expect(t.unreachable, isTrue);
+      expect(find.text('SOS alerts may not reach you'), findsOneWidget);
+      expect(find.text('On, but location is off: SOS alerts may not reach you'), findsOneWidget);
+
+      // Switched off by choice: nothing to warn about.
+      on = false;
+      await t.load();
+      await settle(tester);
+      expect(find.text('SOS alerts may not reach you'), findsNothing);
+      t.signOut();
+      await done(tester);
     });
   });
 

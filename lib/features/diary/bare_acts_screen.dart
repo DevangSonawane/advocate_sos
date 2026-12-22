@@ -16,10 +16,8 @@ class BareActsScreen extends StatelessWidget {
   }
 }
 
-/// Reusable Bare Acts body (used both standalone and inside Legal Updates).
 class BareActsView extends StatefulWidget {
-  const BareActsView({super.key, this.embedded = false});
-  final bool embedded;
+  const BareActsView({super.key});
   @override
   State<BareActsView> createState() => _BareActsViewState();
 }
@@ -92,10 +90,8 @@ class _BareActsViewState extends State<BareActsView> {
     final others = all.where((a) => !a.isNew).toList();
 
     final content = [
-      if (!widget.embedded) ...[
-        const PageHeading('Bare Acts', subtitle: 'Central statutes, new criminal codes & section lookup'),
-        const SizedBox(height: Space.md),
-      ],
+      const PageHeading('Bare Acts', subtitle: 'Central statutes, new criminal codes & section lookup'),
+      const SizedBox(height: Space.md),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
         child: SearchField(
@@ -172,9 +168,6 @@ class _BareActsViewState extends State<BareActsView> {
         ),
     ];
 
-    if (widget.embedded) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: content);
-    }
     return ListView(
       padding: EdgeInsets.only(bottom: pageBottom(context)),
       children: content,

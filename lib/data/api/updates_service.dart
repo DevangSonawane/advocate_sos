@@ -161,8 +161,16 @@ class UpdatesService extends ChangeNotifier {
     return (_items(j), j?['nextCursor'] as String?);
   }
 
-  /// The newest three.
-  Future<List<LegalUpdateItem>> home() async => _items(await api.get('/v1/updates/home'));
+  /// The newest three; from the main list if the home one fails or is empty.
+  Future<List<LegalUpdateItem>> home() async {
+    try {
+      final r = _items(await api.get('/v1/updates/home'));
+      if (r.isNotEmpty) return r;
+    } on ApiException catch (e) {
+      if (e.isNetwork || e.status == 401 || e.status == 403) rethrow;
+    }
+    return (await list(limit: 3)).$1;
+  }
 
   Future<LegalUpdateItem> get(String id) async {
     try {

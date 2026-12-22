@@ -1,6 +1,8 @@
 import '../../core/ui.dart';
 import '../../data/api/network_service.dart';
+import '../../services/availability_tracker.dart';
 import '../../services/live_updates.dart';
+import '../../services/sos_runtime.dart';
 import '../../state/session.dart';
 import '../chat/chat_screen.dart';
 import '../diary/diary_screen.dart';
@@ -57,7 +59,14 @@ class _AdvocateShellState extends State<AdvocateShell> {
     final v = Session.instance.verifiedAdvocate;
     if (v == _verified) return;
     _verified = v;
-    if (v) _access.check().then((_) => NetworkService.instance.sync(force: true));
+    if (v) {
+      _access.check().then((_) => NetworkService.instance.sync(force: true));
+      // And SOS alerts can come: send the location, fetch what is open.
+      if (Session.instance.user != null) {
+        AvailabilityTracker.instance.start();
+        SosRuntime.instance.catchUp();
+      }
+    }
   }
 
   static const _chat = 3;

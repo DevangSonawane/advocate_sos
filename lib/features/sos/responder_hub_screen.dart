@@ -33,7 +33,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
     super.initState();
     _load();
     _events = RealtimeService.instance.events.listen((e) {
-      if (const {'connect', 'sos:incoming', 'sos:closed', 'sos:ended'}.contains(e.name)) _load();
+      if (const {'connect', 'me:changed', 'sos:incoming', 'sos:closed', 'sos:ended'}.contains(e.name)) _load();
     });
   }
 

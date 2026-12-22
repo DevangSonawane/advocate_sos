@@ -16,12 +16,13 @@ import '../diary/updates_screen.dart';
 import '../diary/police_admin_screen.dart';
 import '../diary/bar_elected_screen.dart';
 import '../diary/bar_bench_screen.dart';
+import '../nearby/availability_card.dart';
 import '../nearby/nearby_screen.dart';
 import '../network/careers_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../premium/broadcast_screen.dart';
-import '../profile/account_widgets.dart';
 import '../profile/profile_screen.dart';
+import '../shared/home_widgets.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onNavigate});
@@ -41,8 +42,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final greeting = now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
     final onNavigate = widget.onNavigate;
 
     return SafeArea(
@@ -53,62 +52,30 @@ class _HomeScreenState extends State<HomeScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: Space.dock),
           children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-              child: Row(children: [
-                Pressable(onTap: () => push(context, const ProfileScreen()), child: const MyAvatar(size: 44, fallbackName: 'Meera Kulkarni', hue: 1)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(greeting, style: AppText.caption),
-                    const SizedBox(height: 1),
-                    ListenableBuilder(
-                      listenable: Session.instance,
-                      builder: (_, _) => Text(Session.instance.user?.fullName ?? 'Meera Kulkarni', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.title),
-                    ),
-                  ]),
+            HomeHeader(
+              fallbackName: 'Meera Kulkarni',
+              hue: 1,
+              onProfile: () => push(context, const ProfileScreen()),
+              actions: () => [
+                // Unread count (hidden at 0); the demo keeps its dot.
+                CircleIconButton(
+                  LucideIcons.bell,
+                  size: 42,
+                  badge: Session.instance.user == null || Session.instance.counts.notifications > 0,
+                  onTap: () => push(context, const NotificationsScreen()),
                 ),
-                // Bell badge: unread count (hidden at 0); the demo keeps its dot.
-                ListenableBuilder(
-                  listenable: Session.instance,
-                  builder: (_, _) => CircleIconButton(
-                    LucideIcons.bell,
-                    size: 42,
-                    badge: Session.instance.user == null || Session.instance.counts.notifications > 0,
-                    onTap: () => push(context, const NotificationsScreen()),
-                  ),
-                ),
-              ]),
+              ],
             ),
             const SizedBox(height: Space.lg),
-
-            // Search
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: Row(children: [
-                Expanded(
-                  child: Pressable(
-                    onTap: () => push(context, const CasesScreen()),
-                    scale: 0.99,
-                    child: Container(
-                      height: 50,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(999), border: Border.all(color: AppColors.line)),
-                      child: Row(children: [
-                        const Icon(LucideIcons.search, size: 18, color: AppColors.ink3),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text('Search cases or CNR', style: AppText.bodySm.copyWith(color: AppColors.ink3, fontSize: 14))),
-                        GestureDetector(
-                          onTap: () => push(context, const CnrLookupScreen()),
-                          child: const Icon(LucideIcons.scanLine, size: 18, color: AppColors.ink2),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              ]),
+            HomeSearch(
+              'Search cases or CNR',
+              onTap: () => push(context, const CasesScreen()),
+              trailing: GestureDetector(
+                onTap: () => push(context, const CnrLookupScreen()),
+                child: const Icon(LucideIcons.scanLine, size: 18, color: AppColors.ink2),
+              ),
             ),
+            const SosReachNotice(),
             const SizedBox(height: 4),
 
             // Quick actions
