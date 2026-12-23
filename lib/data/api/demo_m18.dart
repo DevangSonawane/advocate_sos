@@ -253,9 +253,16 @@ extension DemoM18 on DemoBackend {
     return {
       'id': id, 'author': _person('${x['by']}'), 'body': x['body'], 'tags': x['tags'],
       'media': [for (final f in x['media'] as List) {'fileId': f, 'url': 'https://demo.advo360/v1/files/$f/content', 'expiresAt': _in(const Duration(minutes: 5)), 'mime': 'image/jpeg'}],
+      'video': _videoOut(x),
       'likeCount': _n.likes[id]!.length, 'commentCount': _n.comments.where((c) => c['post'] == id && !_blockedUser('${c['by']}')).length, 'likedByMe': _n.likes[id]!.contains('me'), 'savedByMe': _n.saved.contains(id),
       'mine': x['by'] == 'me', 'underReview': x['underReview'] == true, 'createdAt': x['createdAt'],
     };
+  }
+
+  Map<String, dynamic>? _videoOut(Map<String, dynamic> x) {
+    if (x['video'] == null) return null;
+    Map<String, dynamic> file(Object? id, String mime) => {'fileId': id, 'url': 'https://demo.advo360/v1/files/$id/content?token=demo', 'expiresAt': _in(const Duration(minutes: 15)), 'mime': mime};
+    return {...file(x['video'], 'video/mp4'), 'durationSec': _files[x['video']]?['durationSec'], 'thumbnail': file(x['thumb'], 'image/jpeg')};
   }
 
   Map<String, dynamic> _commentOut(Map<String, dynamic> c) =>
@@ -289,7 +296,17 @@ extension DemoM18 on DemoBackend {
       final text = '${b['body'] ?? ''}'.trim();
       final media = [for (final f in (b['mediaFileIds'] as List? ?? const [])) '$f'];
       final tags = [for (final t in (b['tags'] as List? ?? const [])) '$t'.replaceFirst('#', '')];
-      if (text.isEmpty && media.isEmpty) return _invalid([('body', 'Write something or add a photo.')]);
+      final video = b['videoFileId'], thumb = b['thumbnailFileId'];
+      if (video != null) {
+        if (_videoLimit() case final http.Response full) return full;
+        if (b.containsKey('isVideo')) return _invalid([('isVideo', 'Not used with videoFileId.')]);
+        if (media.isNotEmpty) return _invalid([('mediaFileIds', 'A post has photos or a video, not both.')]);
+        if (_files[video]?['purpose'] != 'feed_video' || _n.posts.any((x) => x['video'] == video)) return _invalid([('videoFileId', 'Upload the video again.')]);
+        if (_files[thumb]?['purpose'] != 'feed_video_thumb') return _invalid([('thumbnailFileId', 'A video needs a cover.')]);
+      } else if (thumb != null) {
+        return _invalid([('videoFileId', 'A cover needs a video.')]);
+      }
+      if (text.isEmpty && media.isEmpty && video == null) return _invalid([('body', 'Write something or add a photo.')]);
       if (text.length > 3000) return _invalid([('body', 'At most 3,000 characters.')]);
       if (media.length > 4) return _invalid([('mediaFileIds', 'At most 4 photos.')]);
       if (tags.length > 10) return _invalid([('tags', 'At most 10 tags.')]);
@@ -297,8 +314,9 @@ extension DemoM18 on DemoBackend {
       if (_n.accepted != _guidelines && b['guidelinesAccepted'] != true) return _err(422, 'GUIDELINES_NOT_ACCEPTED', 'Accept the community guidelines first.');
       if (_refuse('$text ${tags.join(' ')}') case final http.Response bad) return bad;
       _n.accepted = _guidelines;
-      final x = {'id': _id('post'), 'by': 'me', 'body': text.isEmpty ? null : text, 'tags': tags, 'media': media, 'underReview': false, 'createdAt': _now()};
+      final x = {'id': _id('post'), 'by': 'me', 'body': text.isEmpty ? null : text, 'tags': tags, 'media': media, 'video': video, 'thumb': thumb, 'underReview': false, 'createdAt': _now()};
       _n.posts.add(x);
+      if (video != null) _p.videosUsed++;
       _n.likes['${x['id']}'] = {};
       return _json(201, _postOut(x));
     }

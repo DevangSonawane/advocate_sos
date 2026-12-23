@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/json.dart';
+import '../../data/api/plan_service.dart';
 import 'plans_screen.dart';
 
 /// What a plan limit counts, for "You've used 3 of 3 …".
@@ -10,6 +11,7 @@ const _counted = <String, String>{
   'storageMb': 'MB of storage',
   'jobPostsPerMonth': 'job posts this month',
   'proxyRequestsPerMonth': 'proxy requests this month',
+  videoPostsFeature: 'video posts this month',
 };
 
 const _notIncluded = <String, String>{
@@ -26,12 +28,21 @@ const _notIncluded = <String, String>{
 String planLimitText(ApiException e) {
   final feature = '${e.details?['feature']}';
   final limit = jInt(e.details?['limit']), used = jInt(e.details?['used']);
+  // Also when the plan doesn't name them at all.
+  if (feature == videoPostsFeature && (limit ?? 0) == 0) return 'Video posts aren\'t in your plan';
   if (limit == null || used == null) return e.message;
   if (limit == 0) return _notIncluded[feature] == null ? e.message : '${_notIncluded[feature]} aren\'t included in your plan'.replaceFirst('Storage aren\'t', 'Storage isn\'t');
   if (feature == 'activeCasesMax') return 'You have $used of $limit active cases';
   final what = _counted[feature];
   return what == null ? e.message : 'You\'ve used $used of $limit $what';
 }
+
+/// The same sheet before asking the server: [u] is known to be used up or
+/// not part of the plan.
+Future<void> showUsageLimit(BuildContext context, PlanUsage u, {String? planName}) => showPlanLimit(
+      context,
+      ApiException('PLAN_LIMIT_REACHED', '', status: 402, details: {'feature': u.feature, 'limit': u.limit, 'used': u.used, 'resetsAt': u.resetsAt?.toIso8601String(), if (planName != null) 'plan': {'name': planName}}),
+    );
 
 /// The upgrade sheet (guide M22 §3.1). Never shown on SOS screens.
 Future<void> showPlanLimit(BuildContext context, ApiException e) async {
@@ -47,7 +58,7 @@ Future<void> showPlanLimit(BuildContext context, ApiException e) async {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AppButton('See plans', onTap: () => Navigator.of(ctx).pop(true)),
           const SizedBox(height: Space.xs),
-          AppButton('Not now', tone: ButtonTone.ghost, onTap: () => Navigator.of(ctx).pop(false)),
+          AppButton(e.details?['feature'] == videoPostsFeature ? 'OK' : 'Not now', tone: ButtonTone.ghost, onTap: () => Navigator.of(ctx).pop(false)),
         ]),
       ),
     ),

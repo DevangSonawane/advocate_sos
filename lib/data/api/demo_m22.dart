@@ -19,6 +19,10 @@ class _DemoM22 {
 
   /// Features whose limit counts as reached.
   final reached = <String>{};
+
+  /// Video posts a month instead of the plan's: `(null,)` is unlimited.
+  (int?,)? videoLimit;
+  int videosUsed = 0;
 }
 
 final _p = _DemoM22();
@@ -35,6 +39,11 @@ extension DemoM22 on DemoBackend {
   /// Makes the action behind [feature] answer 402.
   void reachLimit(String feature) => _p.reached.add(feature);
 
+  /// `videoPostsPerMonth` of my plan and how many are used.
+  void videoPosts({required int? limit, int used = 0}) => _p
+    ..videoLimit = (limit,)
+    ..videosUsed = used;
+
   int get orderCount => _p.orders.length;
 
   /// Puts the account on a paid plan.
@@ -48,6 +57,8 @@ extension DemoM22 on DemoBackend {
       ..orders.clear()
       ..usedCoupons.clear()
       ..reached.clear()
+      ..videoLimit = null
+      ..videosUsed = 0
       ..paymentsOn = false
       ..verifyFails = false
       ..webhook = null
@@ -63,13 +74,16 @@ extension DemoM22 on DemoBackend {
   static final _plans = [
     _plan('plan-c-free', 'Free', 'Included with every client account.', 0, 'monthly', 'client', 0, {'consultationRequestsPerMonth': 3, 'openRequestsPerMonth': 2, 'storageMb': 200}),
     _plan('plan-c-basic', 'Basic', 'More requests and storage', 19900, 'monthly', 'client', 10, {'consultationRequestsPerMonth': 20, 'openRequestsPerMonth': 10, 'storageMb': null}),
-    _plan('plan-a-free', 'Free', 'Included with every advocate account.', 0, 'monthly', 'advocate', 0, {'activeCasesMax': 25, 'storageMb': 500, 'proxyRequestsPerMonth': 5, 'jobPostsPerMonth': 0}),
-    _plan('plan-a-pro', 'Professional', 'For a busy practice', 49900, 'monthly', 'advocate', 10, {'activeCasesMax': null, 'storageMb': 10240, 'proxyRequestsPerMonth': 50, 'jobPostsPerMonth': 5}),
-    _plan('plan-a-year', 'Professional yearly', 'A full year for less', 499900, 'yearly', 'advocate', 20, {'activeCasesMax': null, 'storageMb': null, 'proxyRequestsPerMonth': null, 'jobPostsPerMonth': 60}),
+    _plan('plan-a-free', 'Free', 'Included with every advocate account.', 0, 'monthly', 'advocate', 0, {'activeCasesMax': 25, 'storageMb': 500, 'proxyRequestsPerMonth': 5, 'jobPostsPerMonth': 0, 'videoPostsPerMonth': 2}),
+    _plan('plan-a-pro', 'Professional', 'For a busy practice', 49900, 'monthly', 'advocate', 10, {'activeCasesMax': null, 'storageMb': 10240, 'proxyRequestsPerMonth': 50, 'jobPostsPerMonth': 5, 'videoPostsPerMonth': 20}),
+    _plan('plan-a-year', 'Professional yearly', 'A full year for less', 499900, 'yearly', 'advocate', 20, {'activeCasesMax': null, 'storageMb': null, 'proxyRequestsPerMonth': null, 'jobPostsPerMonth': 60, 'videoPostsPerMonth': null}),
   ];
 
   List<Map<String, dynamic>> get _myPlans => [for (final p in _plans) if (p['audience'] == (Session.instance.role == Role.client ? 'client' : 'advocate')) p];
-  Map<String, dynamic> get _currentPlan => _myPlans.where((p) => p['id'] == _p.planId).firstOrNull ?? _myPlans.first;
+  Map<String, dynamic> get _currentPlan {
+    final plan = _myPlans.where((p) => p['id'] == _p.planId).firstOrNull ?? _myPlans.first;
+    return _p.videoLimit == null ? plan : {...plan, 'entitlements': {...plan['entitlements'] as Map, 'videoPostsPerMonth': _p.videoLimit!.$1}};
+  }
 
   static String get _nextMonth {
     final n = DateTime.now().toUtc();
@@ -84,19 +98,32 @@ extension DemoM22 on DemoBackend {
         : switch (p.skip(1).join('/')) {
             'consultations' => 'consultationRequestsPerMonth',
             'open-requests' => 'openRequestsPerMonth',
+            'files/uploads' when _isVideoUpload(r) => 'videoPostsPerMonth',
             'files/uploads' => 'storageMb',
             'cases' => 'activeCasesMax',
             'jobs' => 'jobPostsPerMonth',
             'proxy-requests' => 'proxyRequestsPerMonth',
             _ => null,
           };
-    if (feature == null || !_p.reached.contains(feature)) return null;
+    if (feature == 'videoPostsPerMonth') return _videoLimit();
+    return feature == null || !_p.reached.contains(feature) ? null : _limitReached(feature);
+  }
+
+  bool _isVideoUpload(http.Request r) => _body(r)['purpose'] == 'feed_video';
+
+  /// 402 when my plan has no video posts left.
+  http.Response? _videoLimit() {
+    final limit = (_currentPlan['entitlements'] as Map)['videoPostsPerMonth'] as int?;
+    return limit == null || _p.videosUsed < limit ? null : _limitReached('videoPostsPerMonth', used: _p.videosUsed);
+  }
+
+  http.Response _limitReached(String feature, {int? used}) {
     final plan = _currentPlan;
     final limit = (plan['entitlements'] as Map)[feature] ?? 3;
     return _err(402, 'PLAN_LIMIT_REACHED', 'You\'ve reached your plan\'s limit. Upgrade your plan to do more.', details: {
       'feature': feature,
       'limit': limit,
-      'used': limit,
+      'used': used ?? limit,
       'resetsAt': feature.endsWith('PerMonth') ? _nextMonth : null,
       'plan': {'id': plan['id'], 'name': plan['name']},
       'upgrade': {'plansPath': '/v1/plans'},
@@ -113,7 +140,7 @@ extension DemoM22 on DemoBackend {
         'usage': [
           for (final (i, e) in (plan['entitlements'] as Map).entries.indexed)
             if (e.key != 'creditsIncluded')
-              {'feature': e.key, 'label': _labels[e.key], 'limit': e.value, 'used': e.value == 0 ? 0 : i + 1, 'resetsAt': '${e.key}'.endsWith('PerMonth') ? _nextMonth : null},
+              {'feature': e.key, 'label': _labels[e.key], 'limit': e.value, 'used': e.key == 'videoPostsPerMonth' ? _p.videosUsed : (e.value == 0 ? 0 : i + 1), 'resetsAt': '${e.key}'.endsWith('PerMonth') ? _nextMonth : null},
         ],
       });
     }
@@ -131,6 +158,7 @@ extension DemoM22 on DemoBackend {
     'activeCasesMax': 'Active cases',
     'jobPostsPerMonth': 'Job posts a month',
     'proxyRequestsPerMonth': 'Proxy requests a month',
+    'videoPostsPerMonth': 'Video posts a month',
   };
 
   Map<String, dynamic> _quote(Map<String, dynamic> plan, String raw) {

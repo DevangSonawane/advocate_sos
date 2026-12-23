@@ -52,6 +52,9 @@ class DemoBackend {
   final _fees = <Map<String, dynamic>>[];
   final _docs = <Map<String, dynamic>>[];
   final _files = <String, Map<String, dynamic>>{};
+
+  /// The server's disk is low: new videos answer 503.
+  bool videoUploadsPaused = false;
   final _events = <Map<String, dynamic>>[];
   final _calcs = <Map<String, dynamic>>[];
   final _rules = <Map<String, dynamic>>[];
@@ -95,6 +98,7 @@ class DemoBackend {
       l.clear();
     }
     _files.clear();
+    videoUploadsPaused = false;
     _idem.clear();
     log.clear();
     _seq = 0;
@@ -741,15 +745,22 @@ class DemoBackend {
     if (p.length == 3 && p[2] == 'uploads' && r.method == 'POST') {
       final b = _body(r);
       final voice = b['purpose'] == 'note_voice' || b['purpose'] == 'chat_voice';
-      final ok = voice
+      final video = b['purpose'] == 'feed_video', cover = b['purpose'] == 'feed_video_thumb';
+      if (video && videoUploadsPaused) return _err(503, 'STORAGE_TEMPORARILY_UNAVAILABLE', 'Storage is temporarily unavailable.');
+      final ok = video
+          ? const {'video/mp4'}
+          : cover
+          ? const {'image/jpeg', 'image/png', 'image/webp'}
+          : voice
           ? const {'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}
           : const {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
       if (!ok.contains(b['mime'])) return _invalid([('mime', 'This file type isn\'t allowed.')]);
       final size = (b['sizeBytes'] as num?)?.toInt() ?? 0;
-      if (size > (voice ? 15 : 25) << 20) return _invalid([('sizeBytes', voice ? 'The limit is 15 MB.' : 'The limit is 25 MB.')]);
-      if (voice) {
+      final maxMb = video ? 50 : (cover ? 5 : (voice ? 15 : 25));
+      if (size > maxMb << 20) return _invalid([('sizeBytes', 'The limit is $maxMb MB.')]);
+      if (voice || video) {
         final d = (b['durationSec'] as num?)?.toInt();
-        if (d == null || d < 1 || d > 600) return _invalid([('durationSec', 'Recordings can be up to 10 minutes.')]);
+        if (d == null || d < 1 || d > (video ? 60 : 600)) return _invalid([('durationSec', video ? 'Videos can be up to 60 seconds.' : 'Recordings can be up to 10 minutes.')]);
       }
       if (_used + size > quota) return _err(422, 'STORAGE_QUOTA_EXCEEDED', 'Storage full. Delete some documents.', details: {'bytesUsed': _used, 'quotaBytes': quota});
       final id = _id('file');

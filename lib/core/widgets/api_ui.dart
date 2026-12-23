@@ -66,6 +66,7 @@ String apiErrorText(ApiException e) => switch (e.code) {
       'PAYMENTS_NOT_ENABLED' => 'Payments coming soon',
       'PAYMENT_SIGNATURE_INVALID' => 'We couldn\'t confirm this payment. If money was taken, it is refunded automatically.',
       'PAYMENT_PROVIDER_ERROR' => 'Payment service busy, try again.',
+      'STORAGE_TEMPORARILY_UNAVAILABLE' => 'Video uploads are paused for a while. Please try again later.',
       'STORAGE_QUOTA_EXCEEDED' => 'Storage full. Delete some documents.',
       'FILE_IN_USE' => 'This file belongs to a document. Delete the document instead.',
       'UPLOAD_MISMATCH' || 'UPLOAD_NOT_FOUND' || 'UPLOAD_NOT_COMPLETE' => 'The upload didn\'t finish. Try again.',

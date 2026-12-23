@@ -45,6 +45,9 @@ class ApiException implements Exception {
   }
 
   static ApiException network() => ApiException('NETWORK', 'No connection. Check your internet and try again.');
+
+  /// The person stopped it; nothing to tell them.
+  static ApiException cancelled() => ApiException('CANCELLED', 'Cancelled.');
   static ApiException timeout() => ApiException('TIMEOUT', 'The server took too long to answer. Try again.');
 
   @override

@@ -12,6 +12,7 @@ import '../consultations/slot_form.dart' show askReport;
 import 'network_lists.dart' show TagFeedScreen, PeopleScreen;
 import 'person_widgets.dart';
 import 'post_screen.dart';
+import 'post_video.dart';
 
 /// Photo links are short-lived: fetches the post again for fresh ones and
 /// shows it everywhere. At most every 30 s per post.
@@ -196,6 +197,7 @@ class PostCard extends StatelessWidget {
           if (long) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Read more', style: AppText.label.copyWith(color: AppColors.navy))),
         ],
         if (p.media.isNotEmpty) ...[const SizedBox(height: 12), PostPhotos(p: p)],
+        if (p.video != null) ...[const SizedBox(height: 12), PostVideoCover(p: p)],
         if (p.tags.isNotEmpty) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 6, runSpacing: 6, children: [

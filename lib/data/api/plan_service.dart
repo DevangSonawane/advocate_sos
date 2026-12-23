@@ -19,7 +19,10 @@ const planFeatureLabels = <String, String>{
   'activeCasesMax': 'Active cases',
   'jobPostsPerMonth': 'Job posts a month',
   'proxyRequestsPerMonth': 'Proxy requests a month',
+  videoPostsFeature: 'Video posts a month',
 };
+
+const videoPostsFeature = 'videoPostsPerMonth';
 
 /// Always 0: never shown.
 const _hiddenFeatures = {'creditsIncluded'};
@@ -89,6 +92,9 @@ class PlanUsage {
   /// null for limits that don't reset (storage, active cases).
   final DateTime? resetsAt;
 
+  bool get included => limit != 0;
+  bool get usedUp => limit != null && used >= limit!;
+
   factory PlanUsage.fromJson(Map<String, dynamic> j) => PlanUsage(
         feature: '${j['feature']}',
         label: jStr(j['label']) ?? planFeatureLabel('${j['feature']}'),
@@ -109,6 +115,10 @@ class MyPlan {
   /// null with [paid] = a one-time plan with no end date.
   final DateTime? validUntil;
   final List<PlanUsage> usage;
+
+  /// Video posts; a plan that doesn't name them doesn't have them.
+  PlanUsage get videoPosts =>
+      usage.where((u) => u.feature == videoPostsFeature).firstOrNull ?? PlanUsage(feature: videoPostsFeature, label: planFeatureLabel(videoPostsFeature), limit: 0, used: 0);
 
   factory MyPlan.fromJson(Map<String, dynamic> j) {
     final sub = jMap(j['subscription']);

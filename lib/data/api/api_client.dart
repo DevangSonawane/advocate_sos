@@ -130,25 +130,36 @@ class ApiClient {
   }
 
   /// Step 2 of an upload: PUT the raw bytes to the signed [url] with exactly
-  /// [headers] and **no** Authorization header. [onProgress] gets 0…1.
-  Future<void> putBytes(String url, Map<String, String> headers, List<int> bytes, {void Function(double)? onProgress}) async {
+  /// [headers] and **no** Authorization header. [onProgress] gets 0…1. Once
+  /// [cancelled] says so the sending stops with a `CANCELLED` error.
+  Future<void> putBytes(String url, Map<String, String> headers, List<int> bytes, {void Function(double)? onProgress, bool Function()? cancelled}) async {
+    bool stop() => cancelled?.call() ?? false;
+    if (stop()) throw ApiException.cancelled();
     final req = http.StreamedRequest('PUT', Uri.parse(url))..headers.addAll(headers);
     req.contentLength = bytes.length;
     final sending = _http.send(req);
-    () async {
+    // A stream, so it waits while the socket is busy: progress tracks what was
+    // really sent.
+    Stream<List<int>> chunks() async* {
       const chunk = 64 * 1024;
       for (var i = 0; i < bytes.length; i += chunk) {
+        if (stop()) throw ApiException.cancelled();
         final end = i + chunk < bytes.length ? i + chunk : bytes.length;
-        req.sink.add(bytes.sublist(i, end));
+        yield bytes.sublist(i, end);
         onProgress?.call(end / bytes.length);
-        // Let the socket drain so progress tracks what was really sent.
-        await Future<void>.delayed(Duration.zero);
       }
-      await req.sink.close();
-    }();
+    }
+
+    unawaited(req.sink.addStream(chunks()).then((_) => req.sink.close()).catchError((_) {}));
     final http.Response res;
     try {
-      res = await http.Response.fromStream(await sending.timeout(const Duration(minutes: 3)));
+      // 3 minutes, and more for a big file on a slow connection (50 KB/s).
+      try {
+        res = await http.Response.fromStream(await sending.timeout(Duration(minutes: 3, seconds: bytes.length ~/ 50000)));
+      } catch (_) {
+        if (stop()) throw ApiException.cancelled();
+        rethrow;
+      }
     } on TimeoutException {
       throw ApiException.timeout();
     } on SocketException {

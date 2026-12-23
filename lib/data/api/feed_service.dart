@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'api_client.dart';
+import 'api_error.dart';
 import 'demo_backend.dart';
+import 'file_service.dart';
 import 'json.dart';
 import 'network_service.dart';
 import 'submit_keys.dart';
@@ -10,6 +12,7 @@ const postMaxChars = 3000;
 const commentMaxChars = 1000;
 const postMaxPhotos = 4;
 const postMaxTags = 10;
+const postMaxVideoSec = 60;
 
 const postReportReasons = <String, String>{
   'spam': 'Spam',
@@ -46,6 +49,25 @@ class PostMedia {
   factory PostMedia.fromJson(Map<String, dynamic> j) => PostMedia(fileId: '${j['fileId']}', url: jStr(j['url']), expiresAt: jTime(j['expiresAt']));
 }
 
+/// The video of a post. Its link is short-lived, like a photo's.
+class PostVideo {
+  const PostVideo({required this.fileId, this.url, this.expiresAt, this.durationSec, this.thumbnail});
+  final String fileId;
+  final String? url;
+  final DateTime? expiresAt;
+  final int? durationSec;
+  final PostMedia? thumbnail;
+
+  bool get expired => expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+
+  static PostVideo? fromJson(Object? v) {
+    final j = jMap(v);
+    if (j == null) return null;
+    final t = jMap(j['thumbnail']);
+    return PostVideo(fileId: '${j['fileId']}', url: jStr(j['url']), expiresAt: jTime(j['expiresAt']), durationSec: jInt(j['durationSec']), thumbnail: t == null ? null : PostMedia.fromJson(t));
+  }
+}
+
 class FeedPost {
   const FeedPost({
     required this.id,
@@ -53,6 +75,7 @@ class FeedPost {
     this.body,
     this.tags = const [],
     this.media = const [],
+    this.video,
     this.likeCount = 0,
     this.commentCount = 0,
     this.likedByMe = false,
@@ -66,6 +89,9 @@ class FeedPost {
   final String? body;
   final List<String> tags;
   final List<PostMedia> media;
+
+  /// null for text and photo posts; [media] is empty when there is one.
+  final PostVideo? video;
   final int likeCount;
   final int commentCount;
   final bool likedByMe;
@@ -82,6 +108,7 @@ class FeedPost {
         body: body,
         tags: tags,
         media: media,
+        video: video,
         likeCount: likeCount ?? this.likeCount,
         commentCount: commentCount ?? this.commentCount,
         likedByMe: likedByMe ?? this.likedByMe,
@@ -99,6 +126,7 @@ class FeedPost {
         body: jStr(j['body']),
         tags: jStrings(j['tags']),
         media: [for (final m in jItems(j, 'media')) PostMedia.fromJson(m)],
+        video: PostVideo.fromJson(j['video']),
         likeCount: jInt(j['likeCount']) ?? 0,
         commentCount: jInt(j['commentCount']) ?? 0,
         likedByMe: j['likedByMe'] == true,
@@ -182,12 +210,30 @@ class FeedService {
     return Guidelines(version: '${j?['version']}', text: '${j?['text'] ?? ''}', acceptedVersion: jStr(j?['acceptedVersion']));
   }
 
-  /// Text and / or photos (`post_media` uploads). There is no editing.
-  Future<FeedPost> create({String? body, List<String> tags = const [], List<String> mediaFileIds = const [], bool guidelinesAccepted = false}) {
+  /// A link to [p]'s video that hasn't lapsed, for when the old one failed.
+  /// The post is asked first, so one that's gone (404) leaves every list.
+  Future<String> freshVideoUrl(FeedPost p) async {
+    try {
+      final now = await post(p.id);
+      announce(p.id, now);
+      if (now.video?.url case final String url) return url;
+    } on ApiException catch (e) {
+      if (e.status == 404) announce(p.id, null);
+      if (e.status == 404 || e.isNetwork) rethrow;
+    }
+    return FileService.instance.url(p.video!.fileId, fresh: true);
+  }
+
+  /// Text with either photos (`post_media` uploads) or one video
+  /// (`feed_video` and its `feed_video_thumb`). There is no editing.
+  Future<FeedPost> create({String? body, List<String> tags = const [], List<String> mediaFileIds = const [], String? videoFileId, String? thumbnailFileId, bool guidelinesAccepted = false}) {
+    assert(videoFileId == null || (mediaFileIds.isEmpty && thumbnailFileId != null), 'a video goes alone and needs a cover');
     final b = {
       'body': ?trimmed(body),
       if (tags.isNotEmpty) 'tags': tags,
       if (mediaFileIds.isNotEmpty) 'mediaFileIds': mediaFileIds,
+      'videoFileId': ?videoFileId,
+      'thumbnailFileId': ?thumbnailFileId,
       if (guidelinesAccepted) 'guidelinesAccepted': true,
     };
     return _keys.run('post', b, (k) async {

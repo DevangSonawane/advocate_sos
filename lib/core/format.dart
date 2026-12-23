@@ -115,6 +115,9 @@ abstract final class Fmt {
     return v > 0 ? v : null;
   }
 
+  /// 42 → `0:42`, for recordings and videos.
+  static String clock(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
   /// "45 B", "1.2 MB", "5 GB".
   static String bytes(int b) {
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];

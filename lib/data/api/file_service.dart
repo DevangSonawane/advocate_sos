@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -30,6 +31,7 @@ class LocalFile {
         'm4a' => 'audio/m4a',
         'aac' => 'audio/aac',
         'mp3' => 'audio/mpeg',
+        'mp4' => 'video/mp4',
         _ => null,
       };
 }
@@ -74,8 +76,11 @@ const uploadRules = <String, UploadRule>{
   'chat_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
   // Group photo (16c): no HEIC.
   'chat_group_photo': UploadRule({'image/jpeg', 'image/png', 'image/webp'}, 5 * _mb, 'JPEG, PNG or WebP'),
-  // Photos in a post (18b). Videos need Premium and aren't offered.
+  // Photos in a post (18b).
   'post_media': UploadRule(_images, 25 * _mb, 'JPEG, PNG, WebP or HEIC'),
+  // A video post: the video (1–60 s) and its cover. No HEIC.
+  'feed_video': UploadRule({'video/mp4'}, 50 * _mb, 'MP4'),
+  'feed_video_thumb': UploadRule({'image/jpeg', 'image/png', 'image/webp'}, 5 * _mb, 'JPEG, PNG or WebP'),
   // Careers résumé (19b).
   'resume': UploadRule({'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 10 * _mb, 'PDF or DOCX'),
   // My notes voice recording (M13 §13.d): AAC/m4a or mp3, ≤ 15 MB, ≤ 10 min.
@@ -104,11 +109,15 @@ class FileService {
 
   /// Uploads [f] and returns the completed file. [onProgress] gets 0…1 while
   /// the bytes are sent.
-  /// [durationSec] is required for audio (`note_voice`, `chat_voice`, max 600 s).
-  Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress, int? durationSec}) async {
+  /// [durationSec] is required for audio (`note_voice`, `chat_voice`, max
+  /// 600 s) and for `feed_video` (max 60 s). [cancelled] stops the upload with
+  /// a `CANCELLED` error; what was sent is deleted again.
+  Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress, int? durationSec, bool Function()? cancelled}) async {
     final problem = check(f, purpose);
     if (problem != null) throw ApiException('VALIDATION_FAILED', problem, fields: {'file': problem});
-    final hash = sha256.convert(f.bytes).toString();
+    final bytes = f.bytes;
+    // Hashing a video takes long enough to freeze the screen.
+    final hash = bytes.length > 2 * _mb ? await Isolate.run(() => sha256.convert(bytes).toString()) : sha256.convert(bytes).toString();
     final body = {'purpose': purpose, 'mime': f.mime, 'sizeBytes': f.bytes.length, 'sha256': hash, 'durationSec': ?durationSec};
 
     // A link lasts 10 minutes; if it lapses, start again once with a new key.
@@ -121,19 +130,20 @@ class FileService {
       final headers = {for (final e in (ticket['headers'] as Map).entries) '${e.key}': '${e.value}'};
       try {
         // 2. Send the bytes (safe to repeat until /complete).
-        await _retry(() => api.putBytes(url, headers, f.bytes, onProgress: onProgress), alsoOn: const {'UPLOAD_MISMATCH'});
+        await _retry(() => api.putBytes(url, headers, f.bytes, onProgress: onProgress, cancelled: cancelled), alsoOn: const {'UPLOAD_MISMATCH'});
         // 3. Confirm (safe to repeat). If the bytes never arrived, send them again.
         final done = await _retry(() async {
           try {
             return await api.post('/v1/files/$fileId/complete', auth: true);
           } on ApiException catch (e) {
             if (e.code != 'UPLOAD_NOT_FOUND') rethrow;
-            await api.putBytes(url, headers, f.bytes, onProgress: onProgress);
+            await api.putBytes(url, headers, f.bytes, onProgress: onProgress, cancelled: cancelled);
             return api.post('/v1/files/$fileId/complete', auth: true);
           }
         });
         return StoredFile.fromJson(done!);
       } on ApiException catch (e) {
+        if (e.code == 'CANCELLED') unawaited(delete(fileId).catchError((_) {}));
         if (e.code == 'LINK_INVALID' && attempt == 0) continue;
         rethrow;
       }
@@ -157,9 +167,9 @@ class FileService {
   final _urls = <String, (String, DateTime)>{};
 
   /// A short-lived download link (5 min; photos about an hour). Open it with
-  /// a plain GET and no Authorization header.
-  Future<String> url(String fileId) async {
-    final hit = _urls[fileId];
+  /// a plain GET and no Authorization header. [fresh]: the last one failed.
+  Future<String> url(String fileId, {bool fresh = false}) async {
+    final hit = fresh ? null : _urls[fileId];
     if (hit != null && DateTime.now().isBefore(hit.$2.subtract(const Duration(seconds: 30)))) return hit.$1;
     final j = (await api.get('/v1/files/$fileId/url'))!;
     final link = '${j['url']}';

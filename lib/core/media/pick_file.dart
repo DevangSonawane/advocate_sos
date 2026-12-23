@@ -77,6 +77,43 @@ Future<LocalFile?> pickFileSheet(BuildContext context, {required String title, b
   return pickLocalFile(context, source, frontCamera: frontCamera);
 }
 
+/// Records a video or picks one from the library; its path, or null if the
+/// person cancelled. The camera stops at [maxDuration]; a picked one can be
+/// longer.
+Future<String?> pickVideoSheet(BuildContext context, {required Duration maxDuration}) async {
+  final source = await showAppSheet<ImageSource>(
+    context,
+    title: 'Add a video',
+    subtitle: 'Up to ${maxDuration.inSeconds} seconds. Longer ones can be trimmed.',
+    child: Builder(
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AppButton('Record a video', icon: LucideIcons.video, onTap: () => Navigator.of(ctx).pop(ImageSource.camera)),
+          const SizedBox(height: 8),
+          AppButton('Choose from library', icon: LucideIcons.images, tone: ButtonTone.secondary, onTap: () => Navigator.of(ctx).pop(ImageSource.gallery)),
+        ]),
+      ),
+    ),
+  );
+  if (source == null) return null;
+  try {
+    return (await ImagePicker().pickVideo(source: source, maxDuration: maxDuration))?.path;
+  } on PlatformException catch (e) {
+    if (!context.mounted) return null;
+    final camera = source == ImageSource.camera;
+    final denied = e.code.contains('denied') || e.code.contains('access');
+    showToast(
+      context,
+      denied
+          ? (camera ? 'Allow camera and microphone access in Settings to record a video.' : 'Allow photo access in Settings to choose a video.')
+          : (camera ? 'The camera isn\'t available. Choose from your library instead.' : 'Couldn\'t open that video. Try another.'),
+      icon: LucideIcons.circleAlert,
+    );
+    return null;
+  }
+}
+
 /// Shows a stored file (image) by id, fetching a short-lived link first. A
 /// PDF, or anything that won't decode as an image, shows a document tile.
 class RemoteFilePreview extends StatefulWidget {

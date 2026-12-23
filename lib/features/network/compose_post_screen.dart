@@ -1,14 +1,20 @@
 import 'dart:async';
 
+import 'package:uuid/uuid.dart';
+
 import '../../core/media/pick_file.dart';
+import '../../core/media/video_tools.dart';
 import '../../core/ui.dart';
 import '../../data/api/advocate_service.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/feed_service.dart';
 import '../../data/api/file_service.dart';
+import '../../data/api/plan_service.dart';
 import '../../state/session.dart';
+import '../plans/plan_limit_sheet.dart';
 import '../plans/plans_screen.dart';
 import '../profile/account_widgets.dart';
+import 'video_edit_screen.dart';
 
 /// Shows the community guidelines; true once they are accepted.
 Future<bool> askGuidelines(BuildContext context, Guidelines g) async {
@@ -42,7 +48,33 @@ class _Photo {
   bool removed = false;
 }
 
-/// New post: text, up to four photos and ten tags. Pops with the [FeedPost].
+/// The video being added: compressed on the phone, then the video and its
+/// cover are uploaded. Trying again goes on from the step that failed.
+class _Video {
+  _Video(this.path, this.cut);
+  final String path;
+  final VideoCut cut;
+
+  /// The compression's, for stopping it.
+  final task = const Uuid().v4();
+
+  /// The compressed video, until it is uploaded.
+  LocalFile? file;
+  int? seconds;
+  String? fileId;
+  String? coverId;
+
+  String step = '';
+  double progress = 0;
+
+  /// Why it stopped, in the user's words.
+  String? problem;
+  bool removed = false;
+
+  bool get ready => fileId != null && coverId != null;
+}
+
+/// New post: text, up to four photos or one video, and ten tags. Pops with the [FeedPost].
 class ComposePostScreen extends StatefulWidget {
   const ComposePostScreen({super.key});
   @override
@@ -54,6 +86,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   final tagInput = TextEditingController();
   final tags = <String>[];
   final photos = <_Photo>[];
+  _Video? video;
   Guidelines? guidelines;
   String? error;
   String? tagError;
@@ -61,6 +94,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   bool posted = false;
 
   final svc = FeedService.instance;
+  final plans = PlanService.instance;
 
   @override
   void initState() {
@@ -68,19 +102,21 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     text.addListener(() => setState(() => error = null));
     // Asked again when posting if this fails.
     svc.guidelines().then<void>((g) => guidelines = g, onError: (_) {});
+    unawaited(plans.refreshQuietly());
   }
 
   @override
   void dispose() {
+    if (video case final v? when !posted) _drop(v);
     text.dispose();
     tagInput.dispose();
     super.dispose();
   }
 
   int get _left => postMaxChars - text.text.trim().length;
-  bool get _uploading => photos.any((p) => p.fileId == null && !p.failed);
-  bool get _dirty => text.text.trim().isNotEmpty || photos.isNotEmpty || tags.isNotEmpty;
-  bool get _ready => !busy && !_uploading && !photos.any((p) => p.failed) && _left >= 0 && (text.text.trim().isNotEmpty || photos.isNotEmpty);
+  bool get _uploading => photos.any((p) => p.fileId == null && !p.failed) || (video != null && !video!.ready && video!.problem == null);
+  bool get _dirty => text.text.trim().isNotEmpty || photos.isNotEmpty || video != null || tags.isNotEmpty;
+  bool get _ready => !busy && !_uploading && !photos.any((p) => p.failed) && video?.problem == null && _left >= 0 && (text.text.trim().isNotEmpty || photos.isNotEmpty || video != null);
 
   /// My city and court, as one-tap tags.
   List<String> get _suggested {
@@ -94,6 +130,11 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   // ---- photos ----
 
   Future<void> _addPhoto() async {
+    if (busy) return;
+    if (video != null) {
+      showToast(context, 'A post has either photos or one video. Remove the video to add photos.', icon: LucideIcons.image);
+      return;
+    }
     if (photos.length >= postMaxPhotos) {
       showToast(context, 'A post can have up to $postMaxPhotos photos.', icon: LucideIcons.image);
       return;
@@ -139,6 +180,123 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     p.removed = true;
     setState(() => photos.remove(p));
     _discard(p);
+  }
+
+  // ---- video ----
+
+  Future<void> _addVideo() async {
+    if (busy || !requireVerified(context)) return;
+    if (photos.isNotEmpty || video != null) {
+      showToast(context, video != null ? 'A post can have one video.' : 'A post has either photos or one video. Remove the photos to add a video.', icon: LucideIcons.video);
+      return;
+    }
+    try {
+      // The count may have changed since, on another phone say.
+      final plan = await plans.loadMine();
+      if (!mounted) return;
+      final u = plan.videoPosts;
+      if (!u.included) {
+        await push(context, const PlansScreen());
+        if (mounted) unawaited(plans.refreshQuietly());
+        return;
+      }
+      if (u.usedUp) {
+        await showUsageLimit(context, u, planName: plan.plan.name);
+        return;
+      }
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+      return;
+    }
+    final path = await pickVideoSheet(context, maxDuration: const Duration(seconds: postMaxVideoSec));
+    if (path == null) return;
+    final tools = VideoTools.instance;
+    VideoCut? cut;
+    try {
+      final info = await tools.probe(path);
+      if (mounted) cut = await push<VideoCut>(context, VideoEditScreen(path: path, info: info), fullscreen: true);
+    } on VideoProblem catch (e) {
+      if (mounted) showToast(context, e.message, icon: LucideIcons.circleAlert);
+    }
+    // Photos can't have been added meanwhile unless two sheets were open.
+    if (cut == null || !mounted || photos.isNotEmpty || video != null) {
+      unawaited(tools.discard(path));
+      return;
+    }
+    final v = _Video(path, cut);
+    setState(() => video = v);
+    unawaited(_send(v));
+  }
+
+  /// Compress, upload the video, upload the cover. The video goes first: its
+  /// request is where the server checks the plan, before any bytes are sent.
+  Future<void> _send(_Video v) async {
+    void show(String step, [double progress = 0]) {
+      if (mounted && !v.removed) {
+        setState(() {
+          v.step = step;
+          v.progress = progress;
+        });
+      }
+    }
+
+    setState(() => v.problem = null);
+    try {
+      if (v.fileId == null) {
+        if (v.file == null) {
+          show('Preparing video');
+          final (f, sec) = await VideoTools.instance.compress(v.path, id: v.task, start: v.cut.start, end: v.cut.end, onProgress: (x) => show('Preparing video', x));
+          if (v.removed) return;
+          v.file = f;
+          v.seconds = sec;
+        }
+        show('Uploading video');
+        v.fileId = (await FileService.instance.upload(v.file!, 'feed_video', durationSec: v.seconds, cancelled: () => v.removed, onProgress: (x) => show('Uploading video', x))).id;
+        v.file = null;
+      }
+      if (!v.removed) {
+        show('Uploading cover');
+        final cover = LocalFile(bytes: v.cut.cover, name: 'cover.jpg', mime: 'image/jpeg');
+        v.coverId = (await FileService.instance.upload(cover, 'feed_video_thumb', cancelled: () => v.removed, onProgress: (x) => show('Uploading cover', x))).id;
+      }
+      // Removed while the last request was on its way.
+      if (v.removed) _discardVideo(v);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (v.removed) return _discardVideo(v);
+      if (!mounted || e is VideoCancelled) return;
+      setState(() => v.problem = switch (e) {
+            VideoProblem() => e.message,
+            ApiException(code: 'PLAN_LIMIT_REACHED') => planLimitText(e),
+            ApiException() => e.code == 'VALIDATION_FAILED' ? (e.fields.values.firstOrNull ?? e.message) : apiErrorText(e),
+            _ => 'Something went wrong. Try again.',
+          });
+      // The tile says the rest; a plan limit also gets its sheet.
+      if (e is ApiException && e.code == 'PLAN_LIMIT_REACHED') {
+        showApiError(context, e);
+        unawaited(plans.refreshQuietly());
+      }
+    }
+  }
+
+  /// Stops what is still running and leaves nothing behind.
+  void _drop(_Video v) {
+    v.removed = true;
+    unawaited(VideoTools.instance.cancel(v.task));
+    unawaited(VideoTools.instance.discard(v.path));
+    _discardVideo(v);
+  }
+
+  void _discardVideo(_Video v) {
+    for (final id in [v.fileId, v.coverId]) {
+      if (id != null) unawaited(FileService.instance.delete(id).catchError((_) {}));
+    }
+    v.fileId = v.coverId = null;
+  }
+
+  void _removeVideo(_Video v) {
+    setState(() => video = null);
+    _drop(v);
   }
 
   // ---- tags ----
@@ -194,6 +352,10 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         p = await _create(true);
       }
       posted = true;
+      if (video case final v?) {
+        unawaited(VideoTools.instance.discard(v.path));
+        unawaited(plans.refreshQuietly());
+      }
       if (!mounted) return;
       showToast(context, p.underReview ? 'Posted. It\'s under review for now.' : 'Posted.');
       Navigator.of(context).pop(p);
@@ -210,6 +372,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         });
       } else {
         showApiError(context, e);
+        if (e.code == 'PLAN_LIMIT_REACHED') unawaited(plans.refreshQuietly());
       }
     } catch (e) {
       if (mounted) showApiError(context, e);
@@ -218,7 +381,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     }
   }
 
-  Future<FeedPost> _create(bool agreed) => svc.create(body: text.text, tags: tags, mediaFileIds: [for (final p in photos) p.fileId!], guidelinesAccepted: agreed);
+  Future<FeedPost> _create(bool agreed) => svc.create(body: text.text, tags: tags, mediaFileIds: [for (final p in photos) p.fileId!], videoFileId: video?.fileId, thumbnailFileId: video?.coverId, guidelinesAccepted: agreed);
 
   Future<void> _close() async {
     if (busy) return;
@@ -228,8 +391,35 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
       p.removed = true;
       _discard(p);
     }
+    // The video goes in dispose.
     Navigator.of(context).pop();
   }
+
+  /// Photo and video buttons. What the plan says about videos is asked each
+  /// time this screen opens.
+  Widget _attach() => ListenableBuilder(
+        listenable: plans,
+        builder: (context, _) {
+          final u = plans.mine?.videoPosts;
+          final String note;
+          if (u == null || (u.included && u.limit == null)) {
+            note = 'Up to $postMaxPhotos photos, or 1 video of up to $postMaxVideoSec seconds.';
+          } else if (!u.included) {
+            note = 'Up to $postMaxPhotos photos. Videos: available on higher plans.';
+          } else {
+            note = ['Videos: ${u.used} / ${u.limit} this month', if (u.usedUp && u.resetsAt != null) 'more from ${Fmt.dayMonth(u.resetsAt!)}'].join(' · ');
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              _Attach(icon: LucideIcons.image, label: photos.isEmpty ? 'Photo' : 'Photo (${photos.length}/$postMaxPhotos)', onTap: _addPhoto),
+              const SizedBox(width: 8),
+              _Attach(icon: LucideIcons.video, label: 'Video', locked: u != null && (!u.included || u.usedUp), onTap: _addVideo),
+            ]),
+            const SizedBox(height: 10),
+            Text(note, style: AppText.caption),
+          ]);
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -285,14 +475,11 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               ),
               const SizedBox(height: Space.sm),
             ],
-            Row(children: [
-              _Attach(icon: LucideIcons.image, label: photos.isEmpty ? 'Photo' : 'Photo (${photos.length}/$postMaxPhotos)', onTap: _addPhoto),
-              const SizedBox(width: 8),
-              // Videos need Premium: the server refuses them (PREMIUM_REQUIRED).
-              _Attach(icon: LucideIcons.video, label: 'Video', locked: true, onTap: () => push(context, const PlansScreen())),
-            ]),
-            const SizedBox(height: 10),
-            Text('Up to $postMaxPhotos photos. Video posts need Premium.', style: AppText.caption),
+            if (video case final v?) ...[
+              _VideoTile(v: v, onRemove: busy ? null : () => _removeVideo(v), onRetry: () => _send(v)),
+              const SizedBox(height: Space.sm),
+            ],
+            _attach(),
             const SizedBox(height: Space.lg),
             const Divider(),
             const SizedBox(height: Space.md),
@@ -326,7 +513,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
         bottomNavigationBar: BottomActionBar(
           child: ListenableBuilder(
             listenable: Session.instance,
-            builder: (context, _) => VerifiedGate(child: AppButton(busy ? 'Posting…' : (_uploading ? 'Uploading photos…' : 'Post'), onTap: _ready ? _post : null)),
+            builder: (context, _) => VerifiedGate(child: AppButton(busy ? 'Posting…' : (_uploading ? (video == null ? 'Uploading photos…' : '${video!.step}…') : 'Post'), onTap: _ready ? _post : null)),
           ),
         ),
       ),
@@ -359,6 +546,58 @@ class _Thumb extends StatelessWidget {
           ),
         ]),
       );
+}
+
+class _VideoTile extends StatelessWidget {
+  const _VideoTile({required this.v, required this.onRemove, required this.onRetry});
+  final _Video v;
+  final VoidCallback? onRemove;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final problem = v.problem;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: Radii.rMd, border: Border.all(color: AppColors.line)),
+      child: Row(children: [
+        ClipRRect(
+          borderRadius: Radii.rSm,
+          child: SizedBox(
+            width: 84,
+            height: 84,
+            child: Stack(fit: StackFit.expand, children: [
+              Image.memory(v.cut.cover, fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.surfaceSunk)),
+              const Center(child: VideoPlayBadge(size: 32)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Video · ${Fmt.clock(v.seconds ?? videoSeconds(v.cut.length))}', style: AppText.titleSm),
+            const SizedBox(height: 3),
+            if (problem != null) ...[
+              Text(problem, style: AppText.caption.copyWith(color: AppColors.oxblood)),
+              const SizedBox(height: 4),
+              TextLink('Try again', onTap: onRetry),
+            ] else if (v.ready)
+              Text('Ready to post', style: AppText.caption)
+            else ...[
+              Text(v.progress > 0 ? '${v.step} · ${(v.progress * 100).round()}%' : '${v.step}…', style: AppText.caption),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(value: v.progress > 0 && v.progress < 1 ? v.progress : null, minHeight: 5, color: AppColors.navy, backgroundColor: AppColors.surfaceSunk),
+              ),
+            ],
+          ]),
+        ),
+        const SizedBox(width: 8),
+        CircleIconButton(LucideIcons.x, size: 32, onTap: onRemove),
+      ]),
+    );
+  }
 }
 
 class _Attach extends StatelessWidget {

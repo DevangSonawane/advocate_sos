@@ -92,7 +92,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>So SOS alerts can reach you while the app is closed, Advo360 keeps your approximate location fresh while you are Available.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Advo360 uses the microphone so you can talk on SOS calls and record voice notes for your private notebook.</string>
+	<string>Advo360 uses the microphone so you can talk on SOS calls, record voice notes for your private notebook and record videos for your posts.</string>
 	<key>GoogleMapsApiKey</key>
 	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>LSApplicationQueriesSchemes</key>
@@ -128,8 +128,8 @@
 		<string>freecharge</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Advo360 uses the camera for SOS video calls, and to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>
+	<string>Advo360 uses the camera for SOS video calls, to take your profile photo, photos and videos for your posts, and to scan your enrolment certificate and Bar Council ID.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Advo360 lets you choose your profile photo and enrolment documents from your library.</string>
+	<string>Advo360 lets you choose your profile photo, enrolment documents, and photos and videos for your posts from your library.</string>
 </dict>
 </plist>
