@@ -98,6 +98,13 @@ abstract final class Fmt {
   /// `300050` → "₹3,000.50". Only for display; amounts stay `int` paise.
   static String rupees(int paise) => _inr.format(paise / 100);
 
+  /// `19900` → "₹199", `15920` → "₹159.20": prices, without empty decimals.
+  static String price(int paise) => paise % 100 == 0 ? _inrWhole.format(paise ~/ 100) : rupees(paise);
+  static final _inrWhole = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+
+  /// "1 Jan" in IST for a UTC instant.
+  static String dayMonth(DateTime utc) => DateFormat('d MMM').format(toIst(utc));
+
   /// "₹25,000" → `2500000`, or null when it isn't a positive amount with at
   /// most two decimals.
   static int? parsePaise(String s) {

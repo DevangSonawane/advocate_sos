@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../data/api/notification_service.dart';
 import '../state/session.dart';
 import 'availability_tracker.dart';
+import 'payment_recovery.dart';
 import 'push_service.dart';
 import 'realtime_service.dart';
 import 'sos_runtime.dart';
@@ -17,6 +18,8 @@ void startLiveUpdates(BuildContext context) {
   // Open SOS restored, alerts and calls routed (M11); Available heartbeat (M14).
   SosRuntime.instance.start();
   AvailabilityTracker.instance.start();
+  // A payment cut short when the app was closed (M22).
+  PaymentRecovery.instance.check();
 }
 
 /// App back in the foreground.
@@ -26,6 +29,7 @@ void resumeLiveUpdates() {
   NotificationService.instance.refreshCount();
   PushService.instance.syncToken();
   AvailabilityTracker.instance.resume();
+  PaymentRecovery.instance.check();
 }
 
 /// App in the background: push covers it.

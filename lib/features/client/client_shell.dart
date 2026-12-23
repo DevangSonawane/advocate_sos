@@ -25,6 +25,7 @@ import '../chat/chat_screen.dart';
 import '../onboarding/auth_flow.dart';
 import '../nearby/blocked_users_screen.dart';
 import '../nearby/find_advocates_view.dart';
+import '../plans/plan_widgets.dart';
 import '../shared/home_widgets.dart';
 import '../sos/contact_invites_screen.dart';
 import '../sos/sos_history_screen.dart';
@@ -415,6 +416,8 @@ class _ClientAccount extends StatelessWidget {
               ]),
             ),
           ),
+          const SizedBox(height: Space.sm),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: Space.gutter), child: MyPlanCard()),
           const SectionHeader('Safety'),
           GroupedList(inset: 52, children: [
             ListRow(leading: const Icon(LucideIcons.heartHandshake, size: 20, color: AppColors.ink2), title: 'Trusted contacts', onTap: () => push(context, const TrustedContactsScreen())),

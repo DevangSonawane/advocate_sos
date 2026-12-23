@@ -18,6 +18,7 @@ import 'auth_models.dart';
 import 'me_service.dart';
 import 'network_service.dart';
 import 'open_request_service.dart';
+import 'plan_service.dart';
 import 'police_service.dart';
 import 'updates_service.dart';
 import 'token_store.dart';
@@ -201,6 +202,7 @@ class AuthService {
   void _forget() {
     api.clearCache();
     CreditService.instance.clear();
+    PlanService.instance.clear();
     NetworkService.instance.clear();
     UpdatesService.instance.clear();
     PoliceService.instance.clearCache();

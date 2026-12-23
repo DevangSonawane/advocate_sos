@@ -15,6 +15,7 @@ import 'token_store.dart';
 part 'demo_m11_m14.dart';
 part 'demo_m15_m20.dart';
 part 'demo_m18.dart';
+part 'demo_m22.dart';
 
 /// The client every Module 5–8 service uses: the real API when someone is
 /// signed in, otherwise the in-memory [DemoBackend] (the signed-out demo
@@ -207,6 +208,7 @@ class DemoBackend {
     _seedM11();
     _seedM15();
     _seedM18();
+    _seedM22();
   }
 
   /// The prototype's dates are phone-local wall clock: read them as IST.
@@ -302,6 +304,9 @@ class DemoBackend {
     final mth = r.method;
     if (p.length < 2 || p[0] != 'v1') return _notFound();
 
+    // Module 22: plans and payments, and the limits on other routes.
+    final m22 = _m22Route(r, p);
+    if (m22 != null) return m22;
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
     if (p[1] == 'notifications') return _notificationsRoute(r, p, u);

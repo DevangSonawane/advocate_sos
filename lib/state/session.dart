@@ -13,6 +13,8 @@ class Session extends ChangeNotifier {
   static final instance = Session._();
 
   Role role = Role.advocate;
+
+  /// The account's `premium` flag, as the server says.
   bool premium = false;
 
   /// True when the person chose Log in (skip enrolment after OTP).
@@ -78,10 +80,5 @@ class Session extends ChangeNotifier {
     appDark = v;
     notifyListeners();
     repaintForTheme();
-  }
-
-  void setPremium(bool v) {
-    premium = v;
-    notifyListeners();
   }
 }

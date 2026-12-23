@@ -16,6 +16,7 @@ import '../profile/digital_id_screen.dart';
 import 'auth_flow.dart';
 import 'onboarding_widgets.dart';
 import 'permissions_screen.dart';
+import '../plans/plan_limit_sheet.dart';
 
 export '../../data/api/advocate_service.dart' show VStep, Verification;
 
@@ -51,7 +52,12 @@ class EnrolmentController extends ChangeNotifier {
 }
 
 /// Shows an API error: under a field when it names one, else as a toast.
+/// A plan limit (storage) opens the upgrade sheet.
 void showApiError(BuildContext context, Object e) {
+  if (e is ApiException && e.code == 'PLAN_LIMIT_REACHED') {
+    showPlanLimit(context, e);
+    return;
+  }
   final msg = e is ApiException ? e.message : 'Something went wrong. Try again.';
   showToast(context, msg, icon: LucideIcons.circleAlert);
 }

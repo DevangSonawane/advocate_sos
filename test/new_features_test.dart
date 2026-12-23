@@ -1,3 +1,4 @@
+import 'package:advocate_sos/core/ui.dart';
 import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/bar_service.dart';
 import 'package:advocate_sos/data/api/chat_service.dart';
@@ -10,7 +11,6 @@ import 'package:advocate_sos/data/api/sos_service.dart' show GeoPoint;
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
 import 'package:advocate_sos/features/advocate/home_screen.dart';
-import 'package:advocate_sos/features/cases/case_form_screen.dart';
 import 'package:advocate_sos/features/cases/cases_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
 import 'package:advocate_sos/features/cases/cnr_lookup_screen.dart';
@@ -30,10 +30,10 @@ import 'package:advocate_sos/features/network/network_screen.dart';
 import 'package:advocate_sos/main.dart' show AdvocateSosApp;
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/state/session.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/intl.dart';
 
 void main() {
   group('API-backed mock services', () {
@@ -73,11 +73,11 @@ void main() {
       expect(find.text('Legal updates'), findsOneWidget);
     });
 
-    testWidgets('DiaryScreen shows horizontal bar quick actions with Add case, Bare Acts, Case Management, Forms, PDF Annotator, My Documents', (tester) async {
+    testWidgets('DiaryScreen shows horizontal bar quick actions without Add case: Bare Acts, Case Management, Forms, PDF Annotator, My Documents', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DiaryScreen())));
       await tester.pumpAndSettle();
 
-      expect(find.text('Add case'), findsOneWidget);
+      expect(find.text('Add case'), findsNothing);
       expect(find.text('Add entry'), findsNothing);
       expect(find.text('Case Management'), findsOneWidget);
       expect(find.text('Leads'), findsOneWidget);
@@ -88,13 +88,30 @@ void main() {
       expect(find.text('My Documents'), findsOneWidget);
       expect(find.text('Roaster'), findsOneWidget);
       expect(find.text('Proxy'), findsOneWidget);
-      expect(find.text('Bar Assoc.'), findsOneWidget);
-      expect(find.text('Police Admin'), findsOneWidget);
+    });
 
-      await tester.tap(find.text('Add case'));
+    testWidgets('DiaryScreen arrows beside the calendar title switch the month', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DiaryScreen())));
       await tester.pumpAndSettle();
-      expect(find.byType(CaseFormScreen), findsOneWidget);
-      expect(find.text('New case'), findsOneWidget);
+
+      final today = Fmt.todayIst();
+      String title(int offset) => DateFormat('MMMM y').format(DateTime(today.year, today.month + offset));
+      Finder arrow(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
+
+      final heading = find.text(title(0)).last;
+      expect(tester.getCenter(arrow('Previous month')).dy, closeTo(tester.getCenter(heading).dy, 1));
+      expect(tester.getCenter(arrow('Next month')).dy, closeTo(tester.getCenter(heading).dy, 1));
+
+      await tester.tap(arrow('Next month'));
+      await tester.pumpAndSettle();
+      expect(find.text(title(1)), findsWidgets);
+      expect(find.text(title(0)), findsNothing);
+
+      await tester.tap(arrow('Previous month'));
+      await tester.pumpAndSettle();
+      await tester.tap(arrow('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text(title(-1)), findsWidgets);
     });
 
     testWidgets('BareActsScreen, FormsScreen, PdfAnnotatorScreen, CnrLookupScreen and NotesScreen Calendar & Reminders render cleanly', (tester) async {

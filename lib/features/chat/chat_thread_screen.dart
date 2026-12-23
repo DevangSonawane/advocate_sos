@@ -381,7 +381,13 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => uploading = false);
       await _send(sec == null ? ChatDraft.file(s.id, replyTo: replying?.id) : ChatDraft.voice(s.id, replyTo: replying?.id), file: f, sec: sec);
     } catch (e) {
-      if (mounted) showApiError(context, e);
+      if (!mounted) return;
+      // SOS is never part of a plan: no upgrade sheet in its chat.
+      if (t?.sos == true && e is ApiException && e.code == 'PLAN_LIMIT_REACHED') {
+        showToast(context, 'Couldn\'t send this. You can still write a message.', icon: LucideIcons.circleAlert);
+      } else {
+        showApiError(context, e);
+      }
     } finally {
       if (mounted) setState(() => uploading = false);
     }

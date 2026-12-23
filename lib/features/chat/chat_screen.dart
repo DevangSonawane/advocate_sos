@@ -258,6 +258,8 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveRefresh {
     }
   }
 
+  static bool _matches(ChatThreadInfo t, String q) => q.isEmpty || '${t.title} ${t.subtitle ?? ''} ${t.preview}'.toLowerCase().contains(q);
+
   List<Widget> _header(BuildContext context) {
     final labels = [
       for (final entry in _kinds.entries)
@@ -452,11 +454,14 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveRefresh {
           if (!client && kind == null && q.isEmpty && _incomingCount > 0) _incomingBanner(),
         ],
         builder: (context, t) {
-          if (q.isNotEmpty) {
-            final hay = '${t.title} ${t.subtitle ?? ''} ${t.preview}'.toLowerCase();
-            if (!hay.contains(q)) return const SizedBox.shrink();
-          }
-          return _ThreadRow(t: t, onTap: () => _open(t));
+          if (!_matches(t, q)) return const SizedBox.shrink();
+          final row = _ThreadRow(t: t, onTap: () => _open(t));
+          // A line between chats, not after the last one shown.
+          if (identical(t, pager.items.lastWhere((x) => _matches(x, q)))) return row;
+          return Column(children: [
+            row,
+            const SectionDivider(padding: EdgeInsets.symmetric(horizontal: Space.gutter)),
+          ]);
         },
       );
     }

@@ -12,7 +12,8 @@ class SubmitKeys {
   final _open = <String, (String, String)>{};
 
   /// Runs [send] with the key for [slot] (e.g. `accept:<id>`) and [body].
-  Future<T> run<T>(String slot, Object? body, Future<T> Function(String key) send) async {
+  /// [endsOn]: 5xx codes that are a definite answer too.
+  Future<T> run<T>(String slot, Object? body, Future<T> Function(String key) send, {Set<String> endsOn = const {}}) async {
     final sig = jsonEncode(body);
     final have = _open[slot];
     final key = have != null && have.$1 == sig ? have.$2 : const Uuid().v4();
@@ -23,7 +24,7 @@ class SubmitKeys {
       return r;
     } on ApiException catch (e) {
       final s = e.status ?? 0;
-      if (s >= 400 && s < 500 && e.code != 'IDEMPOTENCY_IN_PROGRESS') _open.remove(slot);
+      if ((s >= 400 && s < 500 && e.code != 'IDEMPOTENCY_IN_PROGRESS') || endsOn.contains(e.code)) _open.remove(slot);
       rethrow;
     }
   }

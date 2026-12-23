@@ -10,6 +10,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:advocate_sos/core/widgets/api_ui.dart';
+import 'package:advocate_sos/data/api/plan_service.dart';
+import 'package:advocate_sos/data/api/api_error.dart';
 import 'package:advocate_sos/data/api/advocate_service.dart';
 import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/auth_models.dart';
@@ -63,7 +66,7 @@ import 'package:advocate_sos/features/network/compose_post_screen.dart';
 import 'package:advocate_sos/features/network/network_lists.dart';
 import 'package:advocate_sos/features/network/post_screen.dart';
 import 'package:advocate_sos/features/network/proxy_screen.dart';
-import 'package:advocate_sos/features/onboarding/enrolment_screen.dart';
+import 'package:advocate_sos/features/onboarding/enrolment_screen.dart' hide showApiError;
 import 'package:advocate_sos/features/onboarding/otp_screen.dart';
 import 'package:advocate_sos/features/onboarding/permissions_screen.dart';
 import 'package:advocate_sos/features/onboarding/phone_screen.dart';
@@ -74,8 +77,10 @@ import 'package:advocate_sos/features/onboarding/email_auth_screen.dart';
 import 'package:advocate_sos/features/onboarding/credentials_screen.dart';
 import 'package:advocate_sos/features/profile/account_security.dart';
 import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
+import 'package:advocate_sos/features/plans/my_plan_screen.dart';
+import 'package:advocate_sos/features/plans/plan_checkout_screen.dart';
+import 'package:advocate_sos/features/plans/plans_screen.dart';
 import 'package:advocate_sos/features/premium/broadcast_screen.dart';
-import 'package:advocate_sos/features/premium/premium_screen.dart';
 import 'package:advocate_sos/features/nearby/nearby_screen.dart';
 import 'package:advocate_sos/data/api/sos_service.dart' show SosCall, SosIncident, SosService;
 import 'package:advocate_sos/features/notifications/notifications_screen.dart';
@@ -279,13 +284,6 @@ void main() {
     '16_sms_fallback': (const SmsFallbackScreen(), null),
     '17_sos_settings': (const SosSettingsScreen(), null),
     '18_diary': (const AdvocateShell(initial: 1), null),
-    '18c_add_entry_sheet': (
-      const AdvocateShell(initial: 1),
-      (t) async {
-        await t.tap(find.text('Add case'));
-        await t.pump(const Duration(milliseconds: 350));
-      }
-    ),
     '19_display_board': (const DisplayBoardScreen(), null),
     '20_bar_association': (const BarAssociationScreen(), null),
     '20b_police_admin': (const PoliceAdminScreen(), null),
@@ -319,7 +317,26 @@ void main() {
     '33_careers': (const CareersScreen(), null),
     '34_job_detail': (const JobDetailScreen(jobId: 'job-1'), null),
     '35_compose_post': (const ComposePostScreen(), null),
-    '36_premium': (const PremiumScreen(), null),
+    '36_plans': (const PlansScreen(), null),
+    '36b_my_plan': (const MyPlanScreen(), null),
+    '36c_plan_checkout': (
+      const PlanCheckoutScreen(plan: Plan(id: 'plan-a-pro', name: 'Professional', description: 'For a busy practice', pricePaise: 49900, billingPeriod: 'monthly', entitlements: {'activeCasesMax': null, 'proxyRequestsPerMonth': 50, 'jobPostsPerMonth': 0}, isFree: false)),
+      (t) async {
+        await t.enterText(find.byType(TextFormField), 'launch20');
+        await t.tap(find.text('Apply'));
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    ),
+    '36d_plan_limit': (
+      const PlansScreen(),
+      (t) async {
+        showApiError(
+          t.element(find.byType(PlansScreen)),
+          ApiException('PLAN_LIMIT_REACHED', '', status: 402, details: {'feature': 'proxyRequestsPerMonth', 'limit': 5, 'used': 5, 'resetsAt': '2027-01-01T00:00:00.000Z', 'plan': {'name': 'Free'}}),
+        );
+        await t.pump(const Duration(milliseconds: 500));
+      }
+    ),
     '37_broadcast': (const BroadcastScreen(), null),
     '38_profile': (const ProfileScreen(), null),
     '39_digital_id': (const DigitalIdScreen(demo: DigitalIdData.demo), null),
@@ -403,6 +420,8 @@ void main() {
     '47_client_advocate_profile': (const AdvocateProfileScreen(advocateId: 'adv-a1'), null),
     '48_client_case_status': (ClientCaseScreen(caseId: c.id), null),
     '49_client_messages': (const MessagesScreen(), null),
+    '49c_client_account': (const ClientShell(initial: 4), null),
+    '49d_client_plans': (const PlansScreen(), null),
     '49b_client_sos': (const ClientShell(initial: 2), null),
     '50_permissions': (
       const PermissionsScreen(),

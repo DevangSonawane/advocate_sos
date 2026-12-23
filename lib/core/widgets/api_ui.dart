@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api/api_error.dart';
+import '../../features/plans/plan_limit_sheet.dart';
 import '../../state/session.dart';
 import '../format.dart';
 import '../theme/tokens.dart';
@@ -54,6 +55,16 @@ String apiErrorText(ApiException e) => switch (e.code) {
       'NOT_FOUND' => 'Not found. It may have been deleted.',
       'CASE_DISPOSED' => 'Reopen the case first.',
       'DOCUMENT_NEEDS_CASE' => 'Link it to a case first.',
+      // ---- Plans and payments (M22) ----
+      'COUPON_INVALID' => 'This coupon code isn\'t valid.',
+      'COUPON_NOT_STARTED' => 'This coupon can\'t be used yet.',
+      'COUPON_EXPIRED' => 'This coupon has expired.',
+      'COUPON_NOT_FOR_PLAN' => 'This coupon doesn\'t apply to this plan.',
+      'COUPON_USED_UP' => 'This coupon has been fully used.',
+      'COUPON_ALREADY_USED' => 'You\'ve already used this coupon.',
+      'PAYMENTS_NOT_ENABLED' => 'Payments coming soon',
+      'PAYMENT_SIGNATURE_INVALID' => 'We couldn\'t confirm this payment. If money was taken, it is refunded automatically.',
+      'PAYMENT_PROVIDER_ERROR' => 'Payment service busy, try again.',
       'STORAGE_QUOTA_EXCEEDED' => 'Storage full. Delete some documents.',
       'FILE_IN_USE' => 'This file belongs to a document. Delete the document instead.',
       'UPLOAD_MISMATCH' || 'UPLOAD_NOT_FOUND' || 'UPLOAD_NOT_COMPLETE' => 'The upload didn\'t finish. Try again.',
@@ -72,10 +83,15 @@ String apiErrorText(ApiException e) => switch (e.code) {
 /// "40 s", "25 min", "6 h": daily limits can be hours away.
 String _wait(int s) => s < 120 ? '$s s' : (s < 7200 ? '${(s / 60).ceil()} min' : '${(s / 3600).ceil()} h');
 
-/// Shows [e] as a toast. `NOT_FOUND` also leaves the screen when [popOnNotFound].
+/// Shows [e] as a toast, or the upgrade sheet when a plan limit is reached.
+/// `NOT_FOUND` also leaves the screen when [popOnNotFound].
 void showApiError(BuildContext context, Object e, {bool popOnNotFound = false}) {
   if (e is! ApiException) {
     showToast(context, 'Something went wrong. Try again.', icon: LucideIcons.circleAlert);
+    return;
+  }
+  if (e.code == 'PLAN_LIMIT_REACHED') {
+    showPlanLimit(context, e);
     return;
   }
   showToast(context, apiErrorText(e), icon: e.isNetwork ? LucideIcons.wifiOff : LucideIcons.circleAlert);

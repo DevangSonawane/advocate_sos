@@ -20,7 +20,12 @@ class _CourtFormItem {
 
 /// Searchable court and practice forms with copyable draft templates.
 class FormsScreen extends StatefulWidget {
-  const FormsScreen({super.key});
+  const FormsScreen({super.key, this.initialQuery = ''});
+  final String initialQuery;
+
+  /// (title, court, category) of every form, for the app-wide search.
+  static List<(String, String, String)> get index => [for (final f in _forms) (f.title, f.court, f.category)];
+
   @override
   State<FormsScreen> createState() => _FormsScreenState();
 }
@@ -28,8 +33,8 @@ class FormsScreen extends StatefulWidget {
 class _FormsScreenState extends State<FormsScreen> {
   static const _categories = ['All', 'Criminal', 'Civil', 'Court & Bar'];
   int cat = 0;
-  final q = TextEditingController();
-  String query = '';
+  late final q = TextEditingController(text: widget.initialQuery);
+  late String query = widget.initialQuery;
 
   @override
   void dispose() {

@@ -366,7 +366,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       await _attach(f.id);
     } on ApiException catch (e) {
       if (!mounted) return;
-      showToast(context, e.code == 'STORAGE_QUOTA_EXCEEDED' ? 'Storage is full.' : apiErrorText(e), icon: LucideIcons.circleAlert);
+      e.code == 'STORAGE_QUOTA_EXCEEDED' ? showToast(context, 'Storage is full.', icon: LucideIcons.circleAlert) : showApiError(context, e);
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {

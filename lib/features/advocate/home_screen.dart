@@ -5,7 +5,6 @@ import '../../data/api/me_service.dart';
 import '../../data/api/open_request_service.dart';
 import '../../data/models.dart';
 import '../../state/session.dart';
-import '../cases/cases_screen.dart';
 import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../cases/credits_screen.dart' show creditText;
@@ -22,6 +21,7 @@ import '../network/careers_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../premium/broadcast_screen.dart';
 import '../profile/profile_screen.dart';
+import '../search/universal_search_screen.dart';
 import '../shared/home_widgets.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -68,8 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: Space.lg),
             HomeSearch(
-              'Search cases or CNR',
-              onTap: () => push(context, const CasesScreen()),
+              'Search anything in the app',
+              onTap: () => push(context, const UniversalSearchScreen()),
               trailing: GestureDetector(
                 onTap: () => push(context, const CnrLookupScreen()),
                 child: const Icon(LucideIcons.scanLine, size: 18, color: AppColors.ink2),
@@ -106,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
             SectionHeader('Client requests', action: 'See all', onAction: () => push(context, const ClientRequestsScreen())),
             _ClientRequestsCarousel(key: ValueKey('requests$_loads')),
 
+            const SectionDivider(),
             LegalUpdatesSection(key: ValueKey('updates$_loads')),
           ],
         ),
@@ -178,7 +179,12 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
       });
     }
     final items = h.items;
-    if (items.isEmpty) return _note(LucideIcons.inbox, 'No requests near you', 'See accepted and hidden requests', all);
+    if (items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: Text('No requests near you', style: AppText.bodySm),
+      );
+    }
 
     return AutoCarousel(
       count: items.length,

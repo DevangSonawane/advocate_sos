@@ -195,6 +195,14 @@ class Hairline extends StatelessWidget {
   Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(left: indent), child: const Divider());
 }
 
+/// Thin gray line between two sections of a page.
+class SectionDivider extends StatelessWidget {
+  const SectionDivider({super.key, this.padding = const EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, 0)});
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) => Padding(padding: padding, child: const Divider(color: AppColors.line));
+}
+
 /// Thin note box for compliance / assumption copy.
 class NoteBox extends StatelessWidget {
   const NoteBox(this.text, {super.key, this.icon = LucideIcons.info, this.tone = AppColors.ink2, this.bg = AppColors.surfaceSunk});

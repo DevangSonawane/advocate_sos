@@ -3,7 +3,6 @@ import '../../data/api/api_error.dart';
 import '../../data/api/feed_service.dart';
 import '../../data/api/network_service.dart';
 import '../../state/session.dart';
-import '../chat/chat_screen.dart';
 import '../profile/edit_profile_screen.dart';
 import 'careers_screen.dart';
 import 'compose_post_screen.dart';
@@ -37,7 +36,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
           trailing: ListenableBuilder(
             listenable: Listenable.merge([Session.instance, NetworkService.instance]),
             builder: (context, _) => Row(children: [
-              CircleIconButton(LucideIcons.messageCircle, badge: Session.instance.counts.unreadChat > 0, onTap: () => push(context, const MessagesScreen())),
+              VerifiedGate(child: CircleIconButton(LucideIcons.bookmark, onTap: () => push(context, const SavedPostsScreen()))),
               const SizedBox(width: 8),
               CircleIconButton(LucideIcons.users, badge: NetworkService.instance.incoming > 0, onTap: () => push(context, const ConnectionsScreen())),
               const SizedBox(width: 8),
@@ -104,13 +103,7 @@ class _FeedViewState extends State<FeedView> {
         between: tab == 'for_you' ? const SuggestionsRow() : null,
         header: [
           const SizedBox(height: Space.xs),
-          Row(children: [
-            Expanded(child: ChipRow(labels: feedTabs.values.toList(), selected: feedTabs.keys.toList().indexOf(tab), onSelect: (i) => setState(() => tab = feedTabs.keys.elementAt(i)))),
-            Padding(
-              padding: const EdgeInsets.only(left: 8, right: Space.gutter),
-              child: VerifiedGate(child: CircleIconButton(LucideIcons.bookmark, size: 36, onTap: () => push(context, const SavedPostsScreen()))),
-            ),
-          ]),
+          ChipRow(labels: feedTabs.values.toList(), selected: feedTabs.keys.toList().indexOf(tab), onSelect: (i) => setState(() => tab = feedTabs.keys.elementAt(i))),
           const SizedBox(height: Space.md),
         ],
         empty: switch (tab) { 'following' => 'Nothing from people you follow', 'district_court' => 'No posts from your court', _ => 'No posts yet' },

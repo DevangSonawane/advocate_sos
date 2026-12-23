@@ -1,6 +1,6 @@
 import '../../core/ui.dart';
 import '../../state/session.dart';
-import 'premium_screen.dart';
+import '../plans/plans_screen.dart';
 
 /// Bulk WhatsApp text broadcast sharing (premium).
 class BroadcastScreen extends StatefulWidget {
@@ -54,7 +54,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
                 color: AppColors.brassSoft,
                 borderColor: AppColors.brass.withValues(alpha: 0.25),
                 onTap: () async {
-                  await push(context, const PremiumScreen(), fullscreen: true);
+                  await push(context, const PlansScreen());
                   setState(() {});
                 },
                 child: Row(children: [
@@ -127,7 +127,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
         child: AppButton(
           _sending ? 'Sending bulk WhatsApp text…' : 'Send bulk WhatsApp text',
           icon: LucideIcons.send,
-          onTap: _sending ? null : (premium ? _sendBulk : () => push(context, const PremiumScreen(), fullscreen: true)),
+          onTap: _sending ? null : (premium ? _sendBulk : () => push(context, const PlansScreen())),
         ),
       ),
     );

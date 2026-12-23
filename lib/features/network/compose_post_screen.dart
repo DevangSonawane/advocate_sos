@@ -7,7 +7,7 @@ import '../../data/api/api_error.dart';
 import '../../data/api/feed_service.dart';
 import '../../data/api/file_service.dart';
 import '../../state/session.dart';
-import '../premium/premium_screen.dart';
+import '../plans/plans_screen.dart';
 import '../profile/account_widgets.dart';
 
 /// Shows the community guidelines; true once they are accepted.
@@ -200,7 +200,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.code == 'PREMIUM_REQUIRED') {
-        push(context, const PremiumScreen(), fullscreen: true);
+        push(context, const PlansScreen());
       } else if (e.status == 422 || e.status == 400) {
         // Contact details, ID numbers, language, fees: the server's words.
         final tag = e.fields.entries.where((x) => x.key.startsWith('tags')).firstOrNull?.value;
@@ -289,7 +289,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
               _Attach(icon: LucideIcons.image, label: photos.isEmpty ? 'Photo' : 'Photo (${photos.length}/$postMaxPhotos)', onTap: _addPhoto),
               const SizedBox(width: 8),
               // Videos need Premium: the server refuses them (PREMIUM_REQUIRED).
-              _Attach(icon: LucideIcons.video, label: 'Video', locked: true, onTap: () => push(context, const PremiumScreen(), fullscreen: true)),
+              _Attach(icon: LucideIcons.video, label: 'Video', locked: true, onTap: () => push(context, const PlansScreen())),
             ]),
             const SizedBox(height: 10),
             Text('Up to $postMaxPhotos photos. Video posts need Premium.', style: AppText.caption),

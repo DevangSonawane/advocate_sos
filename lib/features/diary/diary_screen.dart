@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import '../../core/ui.dart';
 import '../../data/api/diary_service.dart';
 import '../advocate/home_screen.dart' show QuickTool, ToolBarGrid;
-import '../cases/case_form_screen.dart';
 import '../cases/cases_screen.dart';
 import '../cases/document_vault_screen.dart';
 import '../cases/limitation_screen.dart';
@@ -123,13 +122,26 @@ class _DiaryScreenState extends State<DiaryScreen> {
     _load();
   }
 
-  Future<void> _open(DiaryItem i) async {
-    await openDiaryItem(context, i);
-    if (mounted) _load(force: true);
+  /// Previous (-1) or next (1) month, week or day, depending on the view.
+  void _step(int dir) {
+    setState(() {
+      switch (view) {
+        case 0:
+          month = DateTime(month.year, month.month + dir);
+          selected = month;
+        case 1:
+          selected = selected.add(Duration(days: 7 * dir));
+          month = DateTime(selected.year, selected.month);
+        default:
+          selected = selected.add(Duration(days: dir));
+          month = DateTime(selected.year, selected.month);
+      }
+    });
+    _load();
   }
 
-  Future<void> _addCase() async {
-    await push(context, const CaseFormScreen(), fullscreen: true);
+  Future<void> _open(DiaryItem i) async {
+    await openDiaryItem(context, i);
     if (mounted) _load(force: true);
   }
 
@@ -141,6 +153,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
     await push(context, page);
     if (mounted) _load(force: true);
   }
+
+  String get _period => const ['month', 'week', 'day'][view];
 
   String get _heading => switch (view) {
         0 => DateFormat('MMMM y').format(month),
@@ -177,7 +191,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
               child: ToolBarGrid(tools: [
-                QuickTool(Glyph.addEntry, 'Add case', _addCase, bg: AppColors.navySoft, fg: AppColors.navy),
                 QuickTool(Glyph.cases, 'Case Management', () => _push(const CasesScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
                 QuickTool(Glyph.leads, 'Leads', () => _push(const LeadsScreen()), badge: Session.instance.counts.newLeads, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
                 QuickTool(Glyph.acts, 'Bare Acts', () => push(context, const BareActsScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
@@ -190,6 +203,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
               ]),
             ),
+            const SectionDivider(),
             const SizedBox(height: Space.lg),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -217,10 +231,23 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 }),
               ]),
             ),
-            // The arrows need a visible period (PageHeading hides its eyebrow).
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, Space.sm),
-              child: Text(_heading, style: AppText.title),
+              child: Row(children: [
+                Expanded(child: Text(_heading, style: AppText.title)),
+                const SizedBox(width: Space.sm),
+                Semantics(
+                  button: true,
+                  label: 'Previous $_period',
+                  child: CircleIconButton(LucideIcons.chevronLeft, onTap: () => _step(-1)),
+                ),
+                const SizedBox(width: Space.sm),
+                Semantics(
+                  button: true,
+                  label: 'Next $_period',
+                  child: CircleIconButton(LucideIcons.chevronRight, onTap: () => _step(1)),
+                ),
+              ]),
             ),
             if (view == 0)
               Padding(

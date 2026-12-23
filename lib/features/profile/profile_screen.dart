@@ -9,7 +9,7 @@ import '../client/client_shell.dart';
 import '../consultations/consultations_screen.dart';
 import '../network/careers_screen.dart' show ResumeScreen;
 import '../onboarding/auth_flow.dart';
-import '../premium/premium_screen.dart';
+import '../plans/plan_widgets.dart';
 import '../nearby/availability_card.dart';
 import '../nearby/blocked_users_screen.dart';
 import '../sos/contact_invites_screen.dart';
@@ -181,29 +181,9 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
                 ),
               ),
             const SizedBox(height: Space.sm),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: AppCard(
-                color: AppColors.brassSoft,
-                borderColor: AppColors.brass.withValues(alpha: 0.25),
-                onTap: () => push(context, const PremiumScreen(), fullscreen: true),
-                child: Row(
-                  children: [
-                    const Icon(LucideIcons.crown, color: AppColors.brass, size: 20),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(Session.instance.premium ? 'Premium active' : 'Upgrade to Premium', style: AppText.titleSm),
-                          Text('Video posts, WhatsApp broadcasts, more storage', style: AppText.caption),
-                        ],
-                      ),
-                    ),
-                    const Icon(LucideIcons.chevronRight, color: AppColors.ink3, size: 18),
-                  ],
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: MyPlanCard(),
             ),
             const SectionHeader('About'),
             Padding(

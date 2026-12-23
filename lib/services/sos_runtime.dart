@@ -31,6 +31,9 @@ class SosRuntime {
 
   bool showing(String incidentId) => _opening.contains(incidentId) || _screens.any((s) => s.sosId == incidentId);
 
+  /// Any SOS screen is open: nothing about plans or payments may show then.
+  bool get sosOnScreen => _screens.isNotEmpty || _opening.isNotEmpty || showingCalls.isNotEmpty;
+
   /// Call ids with a call screen open.
   final showingCalls = <String>{};
 

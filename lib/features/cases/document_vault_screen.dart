@@ -254,6 +254,7 @@ class _UploadFormState extends State<_UploadForm> {
         fields = e.fields;
         error = e.fields.isEmpty ? apiErrorText(e) : null;
       });
+      if (e.code == 'PLAN_LIMIT_REACHED') showApiError(context, e);
     }
   }
 
@@ -290,6 +291,16 @@ class _UploadFormState extends State<_UploadForm> {
   }
 }
 
+/// Opens a document in the browser, with a fresh link each time.
+Future<void> openDocument(BuildContext context, CaseDocument d) async {
+  try {
+    final url = await CaseService.instance.documentUrl(d.fileId);
+    if (context.mounted) await openExternal(context, url);
+  } catch (e) {
+    if (context.mounted) showApiError(context, e);
+  }
+}
+
 /// One document: tap to open (fresh link each time), long actions sheet to
 /// rename, move, share or delete.
 class DocumentRow extends StatelessWidget {
@@ -297,14 +308,7 @@ class DocumentRow extends StatelessWidget {
   final CaseDocument d;
   final VoidCallback? onChanged;
 
-  Future<void> _open(BuildContext context) async {
-    try {
-      final url = await CaseService.instance.documentUrl(d.fileId);
-      if (context.mounted) await openExternal(context, url);
-    } catch (e) {
-      if (context.mounted) showApiError(context, e);
-    }
-  }
+  Future<void> _open(BuildContext context) => openDocument(context, d);
 
   Future<void> _actions(BuildContext context) async {
     final a = await showAppSheet<String>(

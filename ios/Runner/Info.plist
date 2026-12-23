@@ -101,6 +101,31 @@
 		<string>sms</string>
 		<string>whatsapp</string>
 		<string>comgooglemaps</string>
+		<!-- UPI apps Razorpay Checkout can open (M22), from Razorpay's Flutter docs. -->
+		<string>tez</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>credpay</string>
+		<string>mobikwik</string>
+		<string>in.fampay.app</string>
+		<string>bhim</string>
+		<string>amazonpay</string>
+		<string>navi</string>
+		<string>kiwi</string>
+		<string>payzapp</string>
+		<string>jupiter</string>
+		<string>omnicard</string>
+		<string>icici</string>
+		<string>popclubapp</string>
+		<string>sbiyono</string>
+		<string>myjio</string>
+		<string>slice-upi</string>
+		<string>bobupi</string>
+		<string>shriramone</string>
+		<string>indusmobile</string>
+		<string>kotakbank</string>
+		<string>snapmint</string>
+		<string>freecharge</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Advo360 uses the camera for SOS video calls, and to take your profile photo and scan your enrolment certificate and Bar Council ID.</string>

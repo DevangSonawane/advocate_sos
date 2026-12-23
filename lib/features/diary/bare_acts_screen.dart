@@ -5,26 +5,28 @@ import '../../data/models.dart';
 /// Bare Acts reference: New Criminal Laws, IPC/CrPC/IEA -> BNS/BNSS/BSA finder,
 /// and searchable Act sections.
 class BareActsScreen extends StatelessWidget {
-  const BareActsScreen({super.key});
+  const BareActsScreen({super.key, this.initialQuery = ''});
+  final String initialQuery;
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      appBar: TopBar(),
-      body: BareActsView(),
+    return Scaffold(
+      appBar: const TopBar(),
+      body: BareActsView(initialQuery: initialQuery),
     );
   }
 }
 
 class BareActsView extends StatefulWidget {
-  const BareActsView({super.key});
+  const BareActsView({super.key, this.initialQuery = ''});
+  final String initialQuery;
   @override
   State<BareActsView> createState() => _BareActsViewState();
 }
 
 class _BareActsViewState extends State<BareActsView> {
-  final q = TextEditingController();
-  String query = '';
+  late final q = TextEditingController(text: widget.initialQuery);
+  late String query = widget.initialQuery;
 
   @override
   void dispose() {

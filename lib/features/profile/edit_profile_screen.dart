@@ -347,7 +347,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => photo = null);
-      showToast(context, e.message, icon: LucideIcons.circleAlert);
+      e.code == 'PLAN_LIMIT_REACHED' ? showApiError(context, e) : showToast(context, e.message, icon: LucideIcons.circleAlert);
     } finally {
       if (mounted) setState(() => photoBusy = false);
     }
