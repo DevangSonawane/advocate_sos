@@ -153,6 +153,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     addTearDown(() => appDark = false);
+    addTearDown(SosService.instance.clear);
     tester.view.physicalSize = size * _dpr;
     tester.view.devicePixelRatio = _dpr;
     tester.view.padding = const FakeViewPadding(top: 47 * _dpr, bottom: 34 * _dpr);
@@ -265,6 +266,31 @@ void main() {
     '08_verified_id': (const VerifiedScreen(demo: DigitalIdData.demo), null),
     '09_home': (const AdvocateShell(), null),
     '10_sos': (const AdvocateShell(initial: 2), null),
+    '10b_sos_respond': (const AdvocateShell(initial: 2), (t) async {
+      await t.tap(find.textContaining('Respond').first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+    }),
+    '10c_sos_own_open': (
+      const AdvocateShell(initial: 2),
+      (t) async {
+        SosService.instance.own.value = _sos('active');
+        await t.tap(find.textContaining('Respond').first);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    ),
+    '13c_sos_incoming_advocate': (const IncomingSosScreen(incidentId: 'sos-colleague'), null),
+    '13d_sos_responding_own': (
+      const IncomingSosScreen(incidentId: 'sos-colleague'),
+      (t) async {
+        await SosService.instance.accept('sos-colleague');
+        RealtimeService.instance.handle('connect', {});
+        await t.pump(const Duration(seconds: 1));
+        await t.pump(const Duration(seconds: 1));
+        SosService.instance.own.value = _sos('active');
+      }
+    ),
     '11_sos_countdown': (SosCountdownScreen(incident: _sos('countdown')), null),
     '12_sos_active': (SosActiveScreen(incident: _sos('responding')), null),
     '12c_sos_video_unavailable': (SosActiveScreen(incident: _sos('responding', video: false)), null),

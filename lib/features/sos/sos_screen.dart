@@ -13,16 +13,22 @@ import 'sms_fallback_screen.dart';
 import 'sos_countdown_screen.dart';
 import 'sos_history_screen.dart';
 import 'sos_incident_screen.dart';
+import 'sos_map.dart';
 import 'sos_settings_screen.dart';
 import 'sos_widgets.dart';
 import 'trusted_contacts_screen.dart';
 
-/// Client SOS tab (guide M11 §11.b "Client: raise"). Hold the button → a
+/// Raising an SOS, for clients and advocates (guide M11 §11.b, 11a §a). Hold the button → a
 /// GPS point (last known is fine) → `POST /v1/sos` with a new
-/// `Idempotency-Key` and `X-Refresh-Token` → the countdown. Advocates never
-/// see this screen: they respond from the SOS tab of their shell.
+/// `Idempotency-Key` and `X-Refresh-Token` → the countdown.
 class SosScreen extends StatefulWidget {
-  const SosScreen({super.key});
+  const SosScreen({super.key, this.header, this.standalone = false});
+
+  /// Under the top buttons (the advocate's Get help / Respond switch).
+  final Widget? header;
+
+  /// Opened as its own page, with a back button.
+  final bool standalone;
   @override
   State<SosScreen> createState() => _SosScreenState();
 }
@@ -100,8 +106,6 @@ class _SosScreenState extends State<SosScreen> {
           if (id.isNotEmpty) await push(context, SosIncidentScreen(incidentId: id), fullscreen: true);
         case 'SOS_LIMIT_REACHED' || 'SOS_COOLDOWN' || 'SOS_SUSPENDED':
           await showSosBlocked(context, e);
-        case 'FORBIDDEN':
-          showToast(context, 'Only clients can raise an SOS. Advocates respond to alerts.', icon: LucideIcons.circleAlert);
         default:
           // Never leave the user stuck: offer 112 and SMS right away.
           await _failed(e);
@@ -155,7 +159,8 @@ class _SosScreenState extends State<SosScreen> {
     final pad = MediaQuery.paddingOf(context);
     final confirmed = contacts?.where((c) => c.confirmed).length;
     final blocked = settings != null && (settings!.suspended || settings!.coolingDown);
-    return LayoutBuilder(builder: (context, box) {
+    final top = pad.top + (widget.header == null ? 34 : 104);
+    final page = LayoutBuilder(builder: (context, box) {
       final mapH = box.maxHeight * 0.4;
       return Stack(children: [
         Positioned(
@@ -163,12 +168,15 @@ class _SosScreenState extends State<SosScreen> {
           left: 0,
           right: 0,
           height: mapH + 40,
-          child: LiveMap(
-            zoom: 46,
-            anchor: Offset(0.5, (pad.top + 34 + (mapH - pad.top - 34) * 0.5) / (mapH + 40)),
-            rings: const [2, 5, 10],
-            activeRing: 0,
-            sweep: true,
+          child: SosMap(
+            padding: EdgeInsets.only(top: top, bottom: 40),
+            drawn: LiveMap(
+              zoom: widget.header == null ? 46 : 35,
+              anchor: Offset(0.5, (top + (mapH - top) * 0.5) / (mapH + 40)),
+              rings: const [2, 5, 10],
+              activeRing: 0,
+              sweep: true,
+            ),
           ),
         ),
         Positioned(
@@ -185,9 +193,10 @@ class _SosScreenState extends State<SosScreen> {
           left: Space.gutter,
           right: Space.gutter,
           child: Row(children: [
+            if (widget.standalone) ...[CircleIconButton(LucideIcons.chevronLeft, size: 42, onTap: () => Navigator.of(context).maybePop()), const SizedBox(width: 8)],
             const Call112Button(compact: true),
             const Spacer(),
-            CircleIconButton(LucideIcons.history, size: 42, onTap: () => push(context, const SosHistoryScreen())),
+            CircleIconButton(LucideIcons.history, size: 42, onTap: () => push(context, const SosHistoryScreen(initialTab: 0))),
             const SizedBox(width: 8),
             CircleIconButton(LucideIcons.settings2, size: 42, onTap: () async {
               await push(context, const SosSettingsScreen());
@@ -195,6 +204,7 @@ class _SosScreenState extends State<SosScreen> {
             }),
           ]),
         ),
+        if (widget.header != null) Positioned(top: pad.top + 58, left: Space.gutter, right: Space.gutter, child: widget.header!),
         Positioned.fill(
           top: mapH,
           child: Container(
@@ -282,7 +292,7 @@ class _SosScreenState extends State<SosScreen> {
                     ),
                   ),
                   if (recent.isNotEmpty) ...[
-                    SectionHeader('Recent', action: 'History', onAction: () => push(context, const SosHistoryScreen())),
+                    SectionHeader('Recent', action: 'History', onAction: () => push(context, const SosHistoryScreen(initialTab: 0))),
                     GroupedList(children: [
                       for (final h in recent.take(2))
                         ListRow(
@@ -300,6 +310,7 @@ class _SosScreenState extends State<SosScreen> {
         ),
       ]);
     });
+    return widget.standalone ? Scaffold(body: page) : page;
   }
 }
 

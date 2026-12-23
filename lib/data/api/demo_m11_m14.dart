@@ -62,11 +62,17 @@ extension _DemoM11Routes on DemoBackend {
 
     // One open alert near the demo advocate, plus past ones for history.
     s.incoming.add({'incidentId': 'sos-near', 'category': 'A', 'distanceKm': 1.5, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 2)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 2});
+    for (final x in s.incoming) {
+      x['requesterType'] = 'client';
+    }
+    // A colleague who raised one (11a).
+    s.incoming.add({'incidentId': 'sos-colleague', 'category': 'B', 'requesterType': 'advocate', 'distanceKm': 3, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 5)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 5});
     final past = DateTime.now().toUtc().subtract(const Duration(days: 3));
     s.incidents.add(_incident('sos-past', 'SOS-2026-000311', 'resolved', 'A', past, myRole: 'requester', resolution: 'marked_safe', responders: [
       {'id': 'adv-a1', 'name': 'Adv. Rohan Deshpande', 'photoUrl': null, 'status': 'reached', 'distanceKm': 0, 'etaSec': 0, 'reachConfirmed': true, 'acceptedAt': past.add(const Duration(minutes: 1)).toIso8601String(), 'reachedAt': past.add(const Duration(minutes: 9)).toIso8601String()},
     ]));
     s.incidents.add(_incident('sos-near', 'SOS-2026-000377', 'active', 'A', DateTime.now().toUtc().subtract(const Duration(minutes: 2)), myRole: 'alerted'));
+    s.incidents.add(_incident('sos-colleague', 'SOS-2026-000379', 'active', 'B', DateTime.now().toUtc().subtract(const Duration(minutes: 5)), myRole: 'alerted', requesterType: 'advocate'));
 
     final t = DateTime.now().toUtc();
     s.leads.addAll([
@@ -100,13 +106,14 @@ extension _DemoM11Routes on DemoBackend {
         'createdAt': _now(),
       };
 
-  Map<String, dynamic> _incident(String id, String code, String status, String cat, DateTime at, {required String myRole, String? resolution, List<Map<String, dynamic>> responders = const [], String? note}) => {
+  Map<String, dynamic> _incident(String id, String code, String status, String cat, DateTime at, {required String myRole, String requesterType = 'client', String? resolution, List<Map<String, dynamic>> responders = const [], String? note}) => {
         'id': id,
         'code': code,
         'status': status,
         'category': cat,
         'band': 2,
         'myRole': myRole,
+        'requesterType': requesterType,
         'countdownEndsAt': at.add(Duration(seconds: (_m.sosSettings['countdownSec'] as int?) ?? 5)).toIso8601String(),
         'createdAt': at.toIso8601String(),
         'activatedAt': status == 'countdown' ? null : at.add(const Duration(seconds: 5)).toIso8601String(),
@@ -278,6 +285,9 @@ extension _DemoM11Routes on DemoBackend {
 
   // ───────────── SOS (M11) ─────────────
 
+  /// My own open SOS.
+  Map<String, dynamic>? get _ownSos => _m.incidents.where((x) => x['myRole'] == 'requester' && const {'countdown', 'active', 'responding'}.contains(x['status'])).firstOrNull;
+
   Map<String, dynamic>? _inc(String id) => _m.incidents.where((i) => i['id'] == id).firstOrNull;
 
   http.Response? _sosRoute(http.Request r, List<String> p, Uri u) {
@@ -287,7 +297,7 @@ extension _DemoM11Routes on DemoBackend {
     if (n == 3) {
       switch (p[2]) {
         case 'active':
-          final i = _m.incidents.where((x) => x['myRole'] == 'requester' && const {'countdown', 'active', 'responding'}.contains(x['status'])).firstOrNull;
+          final i = _ownSos;
           return i == null ? _json(204, null) : _json(200, {'incident': _tick(i)});
         case 'settings':
           if (mth == 'PUT') {
@@ -307,6 +317,7 @@ extension _DemoM11Routes on DemoBackend {
             ..._page(list, u, (i) => {'id': i['id'], 'code': i['code'], 'category': i['category'], 'status': i['status'], 'resolution': i['resolution'], 'myStatus': i['myStatus'], 'createdAt': i['createdAt']}),
           });
         case 'incoming':
+          if (_ownSos != null) return _json(200, {'items': <Object>[], 'nextCursor': null});
           return _json(200, _page(_m.incoming.where((x) => const {'active', 'responding'}.contains(x['status'])).toList(), u, (x) => x));
         case 'contacts':
           if (mth == 'POST') return _addContact(r);
@@ -414,16 +425,17 @@ extension _DemoM11Routes on DemoBackend {
         if (_client) return _err(403, 'FORBIDDEN', 'Only advocates can respond.');
         final b = _m.incoming.where((x) => x['incidentId'] == i['id']).firstOrNull;
         if (b == null) return _notFound();
+        if (_ownSos != null) return _err(409, 'SOS_OWN_ACTIVE', 'You have your own open SOS. End it before accepting another.');
         b['myStatus'] = b['myStatus'] == 'on_the_way' || b['myStatus'] == 'reached' ? b['myStatus'] : 'accepted';
         b['acceptedCount'] = 1;
         i['myRole'] = 'responder';
         i['myStatus'] = b['myStatus'];
         return _json(200, {
           'responder': {'id': 'me', 'name': 'You', 'photoUrl': null, 'status': b['myStatus'], 'distanceKm': 1.5, 'etaSec': null, 'reachConfirmed': false},
-          'requester': {'id': 'u-priya', 'name': 'Priya Joshi', 'photoUrl': null},
+          'requester': i['requesterType'] == 'advocate' ? {'id': 'adv-a1', 'name': 'Adv. Rohan Deshpande', 'photoUrl': null} : {'id': 'u-priya', 'name': 'Priya Joshi', 'photoUrl': null},
           'exactLocation': i['lastLocation'],
           'addressText': i['addressText'],
-          'note': 'Two men following me near the bus stop',
+          'note': i['requesterType'] == 'advocate' ? 'Being threatened outside the court gate' : 'Two men following me near the bus stop',
           'chatThreadId': i['chatThreadId'],
           'participants': ['u-priya', 'me'],
         });
@@ -514,14 +526,13 @@ extension _DemoM11Routes on DemoBackend {
   }
 
   http.Response _raise(http.Request r) {
-    if (!_client) return _err(403, 'FORBIDDEN', 'Only clients can raise an SOS.');
-    final open = _m.incidents.where((x) => x['myRole'] == 'requester' && const {'countdown', 'active', 'responding'}.contains(x['status'])).firstOrNull;
+    final open = _ownSos;
     if (open != null) return _err(409, 'SOS_ALREADY_ACTIVE', 'You already have an SOS open.', details: {'incident': {'id': open['id'], 'status': open['status']}});
     final b = _body(r);
     final loc = b['location'];
     if (loc is! Map || loc['lat'] is! num || loc['lng'] is! num) return _invalid([('location', 'Send your location.')]);
     final cd = (b['countdownSec'] as int?) ?? (_m.sosSettings['countdownSec'] as int);
-    final i = _incident(_id('sos'), 'SOS-2026-${(400 + _m.incidents.length).toString().padLeft(6, '0')}', 'countdown', '${b['category'] ?? _m.sosSettings['defaultCategory']}', DateTime.now().toUtc(), myRole: 'requester', note: b['note'] as String?);
+    final i = _incident(_id('sos'), 'SOS-2026-${(400 + _m.incidents.length).toString().padLeft(6, '0')}', 'countdown', '${b['category'] ?? _m.sosSettings['defaultCategory']}', DateTime.now().toUtc(), myRole: 'requester', requesterType: _client ? 'client' : 'advocate', note: b['note'] as String?);
     i['countdownEndsAt'] = DateTime.now().toUtc().add(Duration(seconds: cd)).toIso8601String();
     i['counts'] = {'notified': 0, 'seen': 0, 'accepted': 0, 'reached': 0};
     i['lastLocation'] = {'lat': loc['lat'], 'lng': loc['lng'], 'at': _now()};

@@ -41,7 +41,6 @@ class SosRuntime {
   bool _restoring = false;
 
   bool get _signedIn => Session.instance.user != null;
-  bool get isClient => Session.instance.user?.role == Role.client || (!_signedIn && Session.instance.role == Role.client);
   bool get isVerifiedAdvocate {
     final u = Session.instance.user;
     return u != null && u.role == Role.advocate && u.advocateStatus == 'verified';
@@ -50,21 +49,37 @@ class SosRuntime {
   /// The signed-in home is on screen.
   void start() {
     _sub ??= RealtimeService.instance.events.listen(_onEvent);
+    SosService.instance.own
+      ..removeListener(_onOwn)
+      ..addListener(_onOwn);
+    _hadOwn = SosService.instance.own.value != null;
     restore().whenComplete(resumeCall);
   }
 
   void stop() {
     _sub?.cancel();
     _sub = null;
+    SosService.instance.own.removeListener(_onOwn);
     _screens.clear();
     _opening.clear();
     showingCalls.clear();
   }
 
-  /// Client: `GET /v1/sos/active` → open the countdown / active screen.
+  /// My own SOS is open: no alerts until it ends (11a §c).
+  bool get ownOpen => SosService.instance.own.value != null;
+  bool _hadOwn = false;
+
+  /// My own SOS ended: alerts come again, so fetch what is open now.
+  void _onOwn() {
+    final had = _hadOwn;
+    _hadOwn = ownOpen;
+    if (had && !_hadOwn) _openAlerts();
+  }
+
+  /// `GET /v1/sos/active` → open the countdown / active screen.
   /// Called on start and after each socket reconnect.
   Future<void> restore() async {
-    if (!_signedIn || !isClient || _restoring) return;
+    if (!_signedIn || _restoring) return;
     _restoring = true;
     try {
       final inc = await SosService.instance.active();
@@ -105,17 +120,21 @@ class SosRuntime {
     } catch (_) {}
   }
 
-  /// After a reconnect: requester → active; advocate → incoming alerts.
+  /// After a reconnect: my own SOS first, then an advocate's alerts.
   Future<void> catchUp() async {
     if (!_signedIn) return;
-    if (isClient) return restore().whenComplete(resumeCall);
+    await restore();
     unawaited(resumeCall());
-    if (!isVerifiedAdvocate) return;
+    await _openAlerts();
+  }
+
+  Future<void> _openAlerts() async {
+    if (!isVerifiedAdvocate || ownOpen) return;
     try {
       final (items, _) = await SosService.instance.incoming();
       for (final a in items) {
         if (a.myStatus == 'notified' && (a.status == 'active' || a.status == 'responding')) {
-          alert(a.incidentId, category: a.category, distanceKm: a.distanceKm);
+          alert(a.incidentId, category: a.category, distanceKm: a.distanceKm, requesterType: a.requesterType);
           break;
         }
       }
@@ -128,7 +147,7 @@ class SosRuntime {
       case 'sos.incoming':
         final id = data['incidentId'];
         if (id == null) return false;
-        alert(id, category: data['category'] ?? 'A', distanceKm: double.tryParse(data['distanceKm'] ?? ''));
+        alert(id, category: data['category'] ?? 'A', distanceKm: double.tryParse(data['distanceKm'] ?? ''), requesterType: data['requesterType'] ?? 'client');
         return true;
       case 'sos.call':
         final id = data['incidentId'], call = data['callId'];
@@ -144,7 +163,9 @@ class SosRuntime {
     switch (e.name) {
       case 'sos:incoming':
         final id = d['incidentId'];
-        if (id != null) alert('$id', category: '${d['category'] ?? 'A'}', distanceKm: (d['distanceKm'] as num?)?.toDouble());
+        if (id != null) alert('$id', category: '${d['category'] ?? 'A'}', distanceKm: (d['distanceKm'] as num?)?.toDouble(), requesterType: '${d['requesterType'] ?? 'client'}');
+      case 'sos:ended':
+        SosService.instance.ownEnded('${d['incidentId']}');
       case 'sos:call:ringing':
         final id = d['incidentId'], call = d['callId'];
         if (id == null || call == null) return;
@@ -154,9 +175,10 @@ class SosRuntime {
   }
 
   /// Full-screen alert (once per incident), with a normal notification.
-  void alert(String incidentId, {String category = 'A', double? distanceKm}) {
-    if (showing(incidentId)) return;
-    PushService.instance.showSosAlert(incidentId: incidentId, category: category, distance: distanceKm == null ? null : '${distanceKm.toStringAsFixed(distanceKm == distanceKm.roundToDouble() ? 0 : 1)} km');
+  /// Never over my own open SOS, should one still be on its way.
+  void alert(String incidentId, {String category = 'A', double? distanceKm, String requesterType = 'client'}) {
+    if (ownOpen || showing(incidentId)) return;
+    PushService.instance.showSosAlert(incidentId: incidentId, category: category, requesterType: requesterType, distance: distanceKm == null ? null : '${distanceKm.toStringAsFixed(distanceKm == distanceKm.roundToDouble() ? 0 : 1)} km');
     _pushSos(incidentId, IncomingSosScreen(incidentId: incidentId));
   }
 
@@ -175,6 +197,33 @@ class SosRuntime {
     }
     showingCalls.add(call.callId);
     _push(call, fullscreen: true);
+  }
+
+  ModalRoute<dynamic>? _routeOf(String incidentId) {
+    final sos = _screens.where((s) => s.sosId == incidentId && s.mounted).lastOrNull;
+    final route = sos == null ? null : ModalRoute.of(sos.context);
+    return route != null && route.isActive ? route : null;
+  }
+
+  /// Goes back to the SOS that is open underneath. False when the caller has
+  /// to open it: it isn't there, or my own SOS lies over it. That one stays
+  /// (11a §d), so the covered screen goes and never shows twice.
+  bool reveal(String incidentId) {
+    final nav = navigatorKey.currentState, route = _routeOf(incidentId);
+    if (nav == null || route == null) return false;
+    final own = SosService.instance.own.value?.id;
+    if (own != null && own != incidentId && _routeOf(own) != null) {
+      nav.removeRoute(route);
+      return false;
+    }
+    nav.popUntil((r) => identical(r, route));
+    return true;
+  }
+
+  /// I'm off this SOS: its screen goes, wherever it is.
+  void close(String incidentId) {
+    final route = _routeOf(incidentId);
+    if (route != null) navigatorKey.currentState?.removeRoute(route);
   }
 
   void _pushSos(String incidentId, Widget page) {

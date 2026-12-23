@@ -8,6 +8,7 @@ import '../../data/api/sos_service.dart';
 import '../../services/realtime_service.dart';
 import '../../services/sos_runtime.dart';
 import 'incident_report_screen.dart';
+import 'my_responses.dart';
 import 'sos_call_screen.dart';
 import 'sos_screen.dart' show PulseDot;
 import 'sos_widgets.dart';
@@ -330,6 +331,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                       child: NoteBox('You\'re a trusted contact. You see their live location and who is helping. If you think they\'re in danger, call 112.', icon: LucideIcons.heartHandshake),
                     ),
                   ],
+                  if (mine) const MyResponses(onOwnSos: true),
                   if (mine) ...[
                     const SizedBox(height: Space.xl),
                     Padding(

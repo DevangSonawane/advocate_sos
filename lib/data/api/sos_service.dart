@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
 import 'api_client.dart';
+import 'api_error.dart';
 import 'demo_backend.dart';
+import '../../state/session.dart';
 
 Map<String, dynamic>? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
 List<Map<String, dynamic>> _items(Map<String, dynamic>? j, [String key = 'items']) => [for (final x in (j?[key] as List? ?? const [])) (x as Map).cast<String, dynamic>()];
@@ -109,6 +112,8 @@ class SosIncident {
     this.category = 'A',
     this.band,
     this.myRole = 'requester',
+    this.requesterType = 'client',
+    this.requester,
     this.countdownEndsAt,
     this.createdAt,
     this.activatedAt,
@@ -135,6 +140,12 @@ class SosIncident {
 
   /// requester, responder, contact
   final String myRole;
+
+  /// Who raised it: client, advocate.
+  final String requesterType;
+
+  /// Only when the server names them.
+  final SosPerson? requester;
 
   /// Show the countdown from this, never from a local timer.
   final DateTime? countdownEndsAt;
@@ -169,6 +180,8 @@ class SosIncident {
         category: category,
         band: band ?? this.band,
         myRole: myRole,
+        requesterType: requesterType,
+        requester: requester,
         countdownEndsAt: countdownEndsAt,
         createdAt: createdAt,
         activatedAt: activatedAt,
@@ -193,6 +206,8 @@ class SosIncident {
       category: '${j['category'] ?? 'A'}',
       band: _int(j['band']),
       myRole: '${j['myRole'] ?? 'requester'}',
+      requesterType: '${j['requesterType'] ?? 'client'}',
+      requester: SosPerson.fromJson(j['requester']),
       countdownEndsAt: _time(j['countdownEndsAt']),
       createdAt: _time(j['createdAt']),
       activatedAt: _time(j['activatedAt']),
@@ -267,6 +282,9 @@ class SosHistoryItem {
   /// For `role=responded`: declined, accepted, reached, withdrawn, …
   final String? myStatus;
   final DateTime createdAt;
+
+  /// Still open, and I accepted it.
+  bool get responding => const {'active', 'responding'}.contains(status) && const {'accepted', 'on_the_way', 'reached'}.contains(myStatus);
 
   factory SosHistoryItem.fromJson(Map<String, dynamic> j) => SosHistoryItem(
         id: '${j['id']}',
@@ -375,9 +393,12 @@ class SosReport {
 /// An alert as an alerted advocate sees it before accepting: category,
 /// rounded distance and time only (no name, no place).
 class SosBrief {
-  const SosBrief({required this.incidentId, this.category = 'A', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band});
+  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band});
   final String incidentId;
   final String category;
+
+  /// client, advocate (a colleague needs help).
+  final String requesterType;
   final double? distanceKm;
   final DateTime? raisedAt;
   final String status;
@@ -388,10 +409,24 @@ class SosBrief {
   final int? band;
 
   bool get accepted => myStatus == 'accepted' || myStatus == 'on_the_way' || myStatus == 'reached';
+  bool get fromAdvocate => requesterType == 'advocate';
+
+  SosBrief copyWith({String? status, int? acceptedCount}) => SosBrief(
+        incidentId: incidentId,
+        category: category,
+        requesterType: requesterType,
+        distanceKm: distanceKm,
+        raisedAt: raisedAt,
+        status: status ?? this.status,
+        acceptedCount: acceptedCount ?? this.acceptedCount,
+        myStatus: myStatus,
+        band: band,
+      );
 
   factory SosBrief.fromJson(Map<String, dynamic> j) => SosBrief(
         incidentId: '${j['incidentId'] ?? j['id']}',
         category: '${j['category'] ?? 'A'}',
+        requesterType: '${j['requesterType'] ?? 'client'}',
         distanceKm: _num(j['distanceKm']),
         raisedAt: _time(j['raisedAt']),
         status: '${j['status'] ?? 'active'}',
@@ -551,8 +586,8 @@ class ContactInvite {
       );
 }
 
-/// Module 11: SOS. Clients raise, verified advocates respond, anyone can be
-/// a trusted contact.
+/// Module 11: SOS. Clients and advocates (11a, verified or not) raise,
+/// verified advocates respond, anyone can be a trusted contact.
 class SosService {
   SosService._();
   static final instance = SosService._();
@@ -569,6 +604,37 @@ class SosService {
 
   // ---- Raiser ----
 
+  /// The SOS I raised that is still open, as last heard. While it is open an
+  /// advocate gets no alerts and can't accept another (11a §c).
+  final own = ValueNotifier<SosIncident?>(null);
+  int _ownSeq = 0;
+
+  void _setOwn(SosIncident? i) {
+    _ownSeq++;
+    own.value = i;
+  }
+
+  SosIncident _track(SosIncident i) {
+    if (!i.isRequester) return i;
+    if (i.open) {
+      _setOwn(i);
+    } else {
+      ownEnded(i.id);
+    }
+    return i;
+  }
+
+  /// [id] has ended. Nothing happens when it isn't mine.
+  void ownEnded(String id) {
+    if (own.value?.id == id) _setOwn(null);
+  }
+
+  /// Signed out.
+  void clear() {
+    _setOwn(null);
+    _accepted.clear();
+  }
+
   /// One press = one key: the same key is reused on retries inside this call.
   Future<SosRaised> raise({required GeoPoint location, String? category, String? addressText, String? note, int? countdownSec, String? key}) async {
     final j = (await api.raiseSos('/v1/sos', key: key ?? const Uuid().v4(), body: {
@@ -578,7 +644,7 @@ class SosService {
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       'countdownSec': ?countdownSec,
     }))!;
-    final inc = SosIncident.fromJson(j);
+    final inc = _track(SosIncident.fromJson(j));
     final p = _map(j['preview']);
     version++;
     return SosRaised(inc, advocatesInRange: _int(p?['advocatesInRange']) ?? 0, contacts: _int(p?['contacts']) ?? 0);
@@ -586,22 +652,29 @@ class SosService {
 
   /// My open SOS, or null (204) when nothing is open.
   Future<SosIncident?> active() async {
+    final seq = _ownSeq;
     final j = await api.get('/v1/sos/active');
-    if (j == null || j['incident'] == null) return null;
-    return SosIncident.fromJson(j);
+    if (j == null || j['incident'] == null) {
+      // Unless one was raised while this was on its way.
+      if (seq == _ownSeq) _setOwn(null);
+      return null;
+    }
+    return _track(SosIncident.fromJson(j));
   }
 
-  Future<SosIncident> sendNow(String id) async => SosIncident.fromJson((await api.post('/v1/sos/$id/send-now', auth: true))!);
+  Future<SosIncident> sendNow(String id) async => _track(SosIncident.fromJson((await api.post('/v1/sos/$id/send-now', auth: true))!));
 
   /// Only during the countdown; doesn't count toward the daily limit.
   Future<void> cancel(String id, {String? reason}) async {
     await api.post('/v1/sos/$id/cancel', auth: true, body: {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()});
+    ownEnded(id);
     version++;
   }
 
   /// "I'm safe".
   Future<SosIncident> resolve(String id) async {
     final i = SosIncident.fromJson((await api.post('/v1/sos/$id/resolve', auth: true, body: {'resolution': 'marked_safe'}))!);
+    ownEnded(id);
     version++;
     return i;
   }
@@ -616,7 +689,7 @@ class SosService {
   }
 
   /// Requester, accepted responder or confirmed contact; others get 404.
-  Future<SosIncident> incident(String id) async => SosIncident.fromJson((await api.get('/v1/sos/$id'))!);
+  Future<SosIncident> incident(String id) async => _track(SosIncident.fromJson((await api.get('/v1/sos/$id'))!));
 
   Future<SosReport> report(String id) async => SosReport.fromJson((await api.get('/v1/sos/$id/report'))!);
 
@@ -643,9 +716,46 @@ class SosService {
   /// Stops the repeat pushes. Call as soon as the alert shows.
   Future<void> seen(String id) async => api.post('/v1/sos/$id/seen', auth: true);
 
-  /// Accepting again returns the same answer.
+  /// What accepting showed me, for when the server can't be asked again.
+  final _accepted = <String, SosAccepted>{};
+
+  /// The SOS I accepted, opened again. Accepting again returns the same
+  /// answer, except while my own SOS is open (`SOS_OWN_ACTIVE`): then it is
+  /// put together from the incident.
+  Future<SosAccepted> reopen(String id) async {
+    try {
+      return await accept(id);
+    } on ApiException catch (e) {
+      if (e.code != 'SOS_OWN_ACTIVE') rethrow;
+      return acceptedFrom(await incident(id));
+    }
+  }
+
+  SosAccepted acceptedFrom(SosIncident i, {String myStatus = 'accepted'}) {
+    final had = _accepted[i.id];
+    final me = Session.instance.user?.id;
+    return SosAccepted(
+      responder: i.responders.where((r) => r.id == me || r.id == had?.responder.id).firstOrNull ?? had?.responder ?? SosResponder(id: me ?? '', name: '', status: myStatus),
+      requester: i.requester ?? had?.requester,
+      exactLocation: i.lastLocation ?? had?.exactLocation,
+      addressText: i.addressText ?? had?.addressText,
+      note: i.note ?? had?.note,
+      chatThreadId: i.chatThreadId ?? had?.chatThreadId,
+      participants: i.participants,
+    );
+  }
+
+  /// SOS I accepted that are still open ("My responses"). They stay mine
+  /// while my own SOS is open, when `incoming` is empty.
+  Future<List<SosHistoryItem>> openResponses() async {
+    final (items, _, _) = await history(role: 'responded');
+    return [for (final i in items) if (i.responding) i];
+  }
+
+  /// Accepting again returns the same answer. 409 `SOS_OWN_ACTIVE` while my
+  /// own SOS is open.
   Future<SosAccepted> accept(String id) async {
-    final a = SosAccepted.fromJson((await api.post('/v1/sos/$id/accept', auth: true))!);
+    final a = _accepted[id] = SosAccepted.fromJson((await api.post('/v1/sos/$id/accept', auth: true))!);
     version++;
     return a;
   }

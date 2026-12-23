@@ -55,6 +55,7 @@ String apiErrorText(ApiException e) => switch (e.code) {
       'NOT_FOUND' => 'Not found. It may have been deleted.',
       'CASE_DISPOSED' => 'Reopen the case first.',
       'DOCUMENT_NEEDS_CASE' => 'Link it to a case first.',
+      'SOS_OWN_ACTIVE' => e.message.isEmpty ? 'You have your own open SOS. End it before accepting another.' : e.message,
       // ---- Plans and payments (M22) ----
       'COUPON_INVALID' => 'This coupon code isn\'t valid.',
       'COUPON_NOT_STARTED' => 'This coupon can\'t be used yet.',

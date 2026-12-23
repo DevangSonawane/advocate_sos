@@ -110,15 +110,18 @@ class PushService {
     await android?.deleteNotificationChannel(channelId: _oldSosChannelId);
   }
 
+  /// The same titles as the server's pushes (11a §b).
+  static String sosAlertTitle(String requesterType) => requesterType == 'advocate' ? 'SOS nearby · Advocate' : 'SOS nearby';
+
   /// Shows an SOS alert while the app is open (the system doesn't show pushes
   /// in the foreground), with the normal notification sound. Fixed text:
   /// never names or places.
-  Future<void> showSosAlert({required String incidentId, String category = 'A', String? distance}) async {
+  Future<void> showSosAlert({required String incidentId, String category = 'A', String? distance, String requesterType = 'client'}) async {
     if (!_localReady) return;
     try {
       await _local.show(
         id: incidentId.hashCode & 0x7fffffff,
-        title: 'SOS nearby',
+        title: sosAlertTitle(requesterType),
         body: 'Category $category${distance == null ? '' : ' · $distance away'}',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(defaultChannel.id, defaultChannel.name, channelDescription: defaultChannel.description, importance: Importance.high, priority: Priority.high),

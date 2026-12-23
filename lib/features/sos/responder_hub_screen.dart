@@ -9,15 +9,21 @@ import '../nearby/availability_card.dart';
 import 'contact_invites_screen.dart';
 import 'incident_report_screen.dart';
 import 'incoming_sos_screen.dart';
+import 'my_responses.dart';
 import 'sos_history_screen.dart';
 import 'sos_settings_screen.dart';
 import 'sos_widgets.dart';
 
-/// The advocate's SOS tab. Advocates don't raise SOS (403): they respond.
-/// The one Available switch, open alerts (`GET /v1/sos/incoming`), recent
+/// The Respond side of the advocate's SOS tab. The one Available switch, open alerts (`GET /v1/sos/incoming`), recent
 /// responses, contact requests and emergency numbers.
 class ResponderHubScreen extends StatefulWidget {
-  const ResponderHubScreen({super.key});
+  const ResponderHubScreen({super.key, this.header, this.onAlerts});
+
+  /// The Get help / Respond switch.
+  final Widget? header;
+
+  /// How many alerts wait for an answer.
+  final ValueChanged<int>? onAlerts;
   @override
   State<ResponderHubScreen> createState() => _ResponderHubScreenState();
 }
@@ -31,6 +37,8 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
   @override
   void initState() {
     super.initState();
+    // Alerts pause while my own SOS is open, and come back after it.
+    SosService.instance.own.addListener(_load);
     _load();
     _events = RealtimeService.instance.events.listen((e) {
       if (const {'connect', 'me:changed', 'sos:incoming', 'sos:closed', 'sos:ended'}.contains(e.name)) _load();
@@ -39,6 +47,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
 
   @override
   void dispose() {
+    SosService.instance.own.removeListener(_load);
     _events?.cancel();
     super.dispose();
   }
@@ -51,13 +60,15 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
     }
     try {
       final (a, _) = await SosService.instance.incoming();
-      final (h, _, _) = await SosService.instance.history(role: 'responded', limit: 3);
+      final (h, _, _) = await SosService.instance.history(role: 'responded', limit: 10);
       if (!mounted) return;
       setState(() {
-        alerts = a;
-        recent = h;
+        // Accepted ones are under My responses.
+        alerts = [for (final x in a) if (!x.accepted) x];
+        recent = h.where((x) => !x.responding).take(3).toList();
         error = null;
       });
+      widget.onAlerts?.call(alerts!.length);
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
@@ -77,18 +88,22 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: Space.dock),
           children: [
-            PageHeading(
-              'SOS',
-              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-              trailing: Row(children: [
-                CircleIconButton(LucideIcons.history, onTap: () => push(context, const SosHistoryScreen())),
+            // Same places as on the Get help side, so nothing jumps.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.gutter, 6, Space.gutter, 0),
+              child: Row(children: [
+                const Call112Button(compact: true),
+                const Spacer(),
+                CircleIconButton(LucideIcons.history, size: 42, onTap: () => push(context, const SosHistoryScreen(initialTab: 1))),
                 const SizedBox(width: 8),
-                CircleIconButton(LucideIcons.settings2, onTap: () => push(context, const SosSettingsScreen())),
+                CircleIconButton(LucideIcons.settings2, size: 42, onTap: () => push(context, const SosSettingsScreen())),
               ]),
             ),
+            if (widget.header != null) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 10, Space.gutter, Space.xs), child: widget.header!),
+            const PageHeading('Respond', padding: EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0)),
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
-              child: Text('Respond to people in trouble near you. Clients raise SOS; you get a loud alert when you\'re available.', style: AppText.body),
+              child: Text('Help clients and fellow advocates in trouble near you. You get a loud alert when you\'re available.', style: AppText.body),
             ),
             const SizedBox(height: Space.md),
             if (t.eligible)
@@ -96,10 +111,19 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
             else
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: WarningBox('Only verified advocates can respond to SOS alerts. You\'ll get the Available switch once your enrolment is verified.'),
+                child: WarningBox('Only verified advocates can respond to SOS alerts. You\'ll get the Available switch once your enrolment is verified. You can raise your own SOS any time.'),
               ),
+            MyResponses(onChanged: _load),
             SectionHeader('Open alerts', action: 'Refresh', onAction: _load),
-            if (alerts == null)
+            if (SosService.instance.own.value != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                child: Pressable(
+                  onTap: () => openOwnSos(context),
+                  child: const NoteBox('Alerts are paused while your own SOS is open. They start again once it ends. Tap to open your SOS.', icon: LucideIcons.siren, tone: AppColors.oxblood, bg: AppColors.oxbloodSoft),
+                ),
+              )
+            else if (alerts == null)
               error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock()
             else if (alerts!.isEmpty)
               const Padding(
@@ -111,9 +135,17 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
                 for (final a in alerts!)
                   ListRow(
                     leading: IconTile(LucideIcons.siren, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
-                    title: a.accepted ? 'You\'re responding' : (a.category == 'A' ? 'Someone may be in danger' : 'Urgent legal help'),
+                    title: switch ((a.fromAdvocate, a.category)) {
+                      (true, 'A') => 'A colleague may be in danger',
+                      (true, _) => 'A colleague needs legal help',
+                      (_, 'A') => 'Someone may be in danger',
+                      _ => 'Urgent legal help',
+                    },
                     subtitle: [if (a.distanceKm != null) 'About ${sosKm(a.distanceKm)}', if (a.raisedAt != null) agoLabel(a.raisedAt), '${a.acceptedCount} accepted'].join(' · '),
-                    trailing: CategoryPill(a.category),
+                    trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      CategoryPill(a.category),
+                      if (a.fromAdvocate) ...[const SizedBox(height: 4), const AdvocateBadge()],
+                    ]),
                     onTap: () async {
                       await push(context, IncomingSosScreen(incidentId: a.incidentId), fullscreen: true);
                       _load();
@@ -121,7 +153,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
                   ),
               ]),
             if (recent.isNotEmpty) ...[
-              SectionHeader('Recent responses', action: 'All', onAction: () => push(context, const SosHistoryScreen())),
+              SectionHeader('Recent responses', action: 'All', onAction: () => push(context, const SosHistoryScreen(initialTab: 1))),
               GroupedList(children: [
                 for (final h in recent)
                   ListRow(

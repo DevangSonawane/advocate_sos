@@ -7,7 +7,7 @@ import '../../state/session.dart';
 import '../chat/chat_screen.dart';
 import '../diary/diary_screen.dart';
 import '../network/network_screen.dart';
-import '../sos/responder_hub_screen.dart';
+import '../sos/advocate_sos_tab.dart';
 import 'home_screen.dart';
 
 class AdvocateShell extends StatefulWidget {
@@ -87,7 +87,7 @@ class _AdvocateShellState extends State<AdvocateShell> {
         children: [
           HomeScreen(onNavigate: go),
           const DiaryScreen(),
-          const ResponderHubScreen(),
+          const AdvocateSosTab(),
           MessagesScreen(showBack: false, refreshTrigger: _chatRefresh),
           if (_on) const NetworkScreen(),
         ],

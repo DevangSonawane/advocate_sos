@@ -9,13 +9,15 @@ import '../../services/push_service.dart';
 import '../../services/realtime_service.dart';
 import '../../services/sos_runtime.dart';
 import 'incident_report_screen.dart';
+import 'my_responses.dart';
 import 'sos_call_screen.dart';
+import 'sos_screen.dart';
 import 'sos_widgets.dart';
 
 /// The advocate's side of an SOS (guide §11.b "Advocate: alert").
 ///
 /// **Alert:** `seen` + `brief` → category, rounded distance and time only
-/// (no name, no place). Slide to accept, or decline. `sos:closed` dismisses.
+/// (no name, no place), and whether a colleague needs help. Slide to accept, or decline. `sos:closed` dismisses.
 /// **Responding** (after accept): exact location, note, chat, call,
 /// navigation, on the way → reached (with location), withdraw, false alert.
 class IncomingSosScreen extends StatefulWidget {
@@ -38,6 +40,9 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   bool busy = false;
   bool closed = false;
 
+  /// The server said my own SOS is open.
+  bool blocked = false;
+
   /// Whether calls work now; null until known, and no call button until then.
   bool? video;
   Timer? _videoRetry;
@@ -48,7 +53,12 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   void initState() {
     super.initState();
     _events = RealtimeService.instance.events.listen(_onEvent);
+    SosService.instance.own.addListener(_onOwn);
     _load();
+  }
+
+  void _onOwn() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -58,8 +68,8 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
       if (!mounted) return;
       setState(() => brief = b);
       if (b.accepted) {
-        // Already responding (app restart): accepting again returns the same answer.
-        await _accepted(await SosService.instance.accept(id));
+        // Already responding (app restart).
+        await _accepted(await SosService.instance.reopen(id));
         return;
       }
       if (b.status != 'active' && b.status != 'responding') {
@@ -72,6 +82,9 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
       if (!mounted) return;
       _stopAlarm();
       if (e.code == 'NOT_FOUND') {
+        // While my own SOS is open there are no alerts, but what I accepted stays mine.
+        if (_ownOpen && await _fromIncident()) return;
+        if (!mounted) return;
         showToast(context, 'This SOS is no longer open.', icon: LucideIcons.circleAlert);
         _close();
       } else {
@@ -79,6 +92,20 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
       }
     } catch (e) {
       if (mounted) setState(() => error = e);
+    }
+  }
+
+  bool get _ownOpen => SosService.instance.own.value != null;
+
+  Future<bool> _fromIncident() async {
+    try {
+      final i = await SosService.instance.incident(id);
+      if (i.myRole != 'responder' || !i.open || !mounted) return false;
+      setState(() => brief ??= SosBrief(incidentId: id, category: i.category, requesterType: i.requesterType, status: i.status, acceptedCount: i.counts.accepted, myStatus: 'accepted', band: i.band));
+      await _accepted(SosService.instance.acceptedFrom(i));
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -140,7 +167,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
         final r = SosResponder.fromJson((d['responder'] as Map).cast<String, dynamic>());
         if (r.id == me?.id) setState(() => me = r);
       case 'sos:status':
-        setState(() => brief = brief == null ? null : SosBrief(incidentId: id, category: brief!.category, distanceKm: brief!.distanceKm, raisedAt: brief!.raisedAt, status: '${d['status']}', acceptedCount: (d['counts'] as Map?)?['accepted'] as int? ?? brief!.acceptedCount, myStatus: brief!.myStatus, band: brief!.band));
+        setState(() => brief = brief?.copyWith(status: '${d['status']}', acceptedCount: (d['counts'] as Map?)?['accepted'] as int?));
       case 'sos:ended':
         _ended();
     }
@@ -184,6 +211,12 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
         case 'SOS_ALREADY_ACCEPTED':
           showToast(context, e.message.isEmpty ? 'Enough advocates have already accepted this SOS. Thank you.' : e.message, icon: LucideIcons.circleCheck);
           _close();
+        case 'SOS_OWN_ACTIVE':
+          // The server's words; the slider goes away, so nothing is retried.
+          _stopAlarm();
+          showApiError(context, e);
+          setState(() => blocked = true);
+          SosService.instance.active().then<void>((_) {}, onError: (_) {});
         case 'NOT_FOUND':
           showToast(context, 'This SOS is no longer open.', icon: LucideIcons.circleAlert);
           _close();
@@ -275,6 +308,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   void dispose() {
     if (!closed) _stopLive();
     _events?.cancel();
+    SosService.instance.own.removeListener(_onOwn);
     _videoRetry?.cancel();
     super.dispose();
   }
@@ -309,13 +343,12 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
           else if (b == null)
             const Center(child: CircularProgressIndicator(color: Colors.white))
           else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-              child: Text('SOS · CATEGORY ${b.category}', style: AppText.overline.copyWith(color: Colors.white, fontSize: 10, letterSpacing: 1.2)),
-            ),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _tag('SOS · CATEGORY ${b.category}'),
+              if (b.fromAdvocate) _tag('ADVOCATE', icon: LucideIcons.scale, solid: true),
+            ]),
             const SizedBox(height: Space.md),
-            Text(open ? 'Someone near you needs help' : 'This SOS has ended', style: AppText.display.copyWith(color: Colors.white)),
+            Text(open ? (b.fromAdvocate ? 'A colleague near you needs help' : 'Someone near you needs help') : 'This SOS has ended', style: AppText.display.copyWith(color: Colors.white)),
             const SizedBox(height: Space.sm),
             Text(
               [
@@ -327,13 +360,22 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             ),
             const SizedBox(height: Space.md),
             Text(
-              b.category == 'A' ? 'A person may be in danger. ' : 'Urgent legal help is needed. ',
+              switch ((b.fromAdvocate, b.category)) {
+                (true, 'A') => 'A fellow advocate may be in danger. ',
+                (true, _) => 'A fellow advocate needs urgent legal help. ',
+                (_, 'A') => 'A person may be in danger. ',
+                _ => 'Urgent legal help is needed. ',
+              },
               style: AppText.bodyStrong.copyWith(color: Colors.white),
             ),
             Text('You\'ll see their name, exact location and note once you accept.', style: AppText.bodySm.copyWith(color: soft)),
           ],
           const Spacer(),
-          if (open) ...[
+          if (open && (blocked || _ownOpen)) ...[
+            Text('You have your own open SOS. End it before accepting another.', style: AppText.bodyStrong.copyWith(color: Colors.white)),
+            const SizedBox(height: Space.sm),
+            if (_ownOpen) AppButton('Open my SOS', tone: ButtonTone.secondary, onTap: () => openOwnSos(context)) else AppButton('Close', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).maybePop()),
+          ] else if (open) ...[
             SlideAction(label: busy ? 'Accepting…' : 'Slide to accept', color: AppColors.green, onComplete: _accept),
             const SizedBox(height: Space.sm),
             AppButton('Decline', tone: ButtonTone.secondary, onTap: busy ? null : _decline),
@@ -341,6 +383,18 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             AppButton('Close', tone: ButtonTone.secondary, onTap: () => Navigator.of(context).maybePop()),
         ]),
       ),
+    );
+  }
+
+  Widget _tag(String text, {IconData? icon, bool solid = false}) {
+    final fg = solid ? AppColors.oxbloodDeep : Colors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: solid ? Colors.white : Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[Icon(icon, size: 11, color: fg), const SizedBox(width: 5)],
+        Text(text, style: AppText.overline.copyWith(color: fg, fontSize: 10, letterSpacing: 1.2)),
+      ]),
     );
   }
 
@@ -403,6 +457,10 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
                 children: [
                   Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)))),
                   const SizedBox(height: Space.md),
+                  if (_ownOpen) ...[
+                    OwnSosBanner(onWithdraw: busy ? null : _withdraw, onOpen: () => openOwnSos(context)),
+                    const SizedBox(height: Space.md),
+                  ],
                   Row(children: [
                     Avatar(name, size: 48, photoUrl: a.requester?.photoUrl),
                     const SizedBox(width: 12),
@@ -413,7 +471,11 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
                         Text(target?.at == null ? 'Live location' : 'Location ${agoLabel(target!.at)}', style: AppText.caption),
                       ]),
                     ),
-                    if (brief != null) CategoryPill(brief!.category),
+                    if (brief != null)
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        CategoryPill(brief!.category),
+                        if (brief!.fromAdvocate) ...[const SizedBox(height: 4), const AdvocateBadge()],
+                      ]),
                   ]),
                   const SizedBox(height: Space.md),
                   ResponderSteps(step: r.step),
@@ -443,6 +505,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
                   ],
                   const SizedBox(height: Space.md),
                   GroupedList(margin: EdgeInsets.zero, children: [
+                    if (!_ownOpen) ListRow(title: 'I need help too', subtitle: 'Raise your own SOS. You stay on this one', leading: const Icon(LucideIcons.siren, size: 18, color: AppColors.oxblood), onTap: () => push(context, const SosScreen(standalone: true))),
                     if (r.status != 'reached') ListRow(title: 'I can\'t go', subtitle: 'Withdraw so others can respond', leading: const Icon(LucideIcons.undo2, size: 18, color: AppColors.ink2), onTap: busy ? null : _withdraw),
                     ListRow(title: 'Report a false alert', subtitle: 'Goes to admins for review', leading: const Icon(LucideIcons.flag, size: 18, color: AppColors.oxblood), onTap: busy ? null : _falseAlert),
                   ]),

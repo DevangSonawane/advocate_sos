@@ -9,6 +9,7 @@ import '../../data/api/sos_service.dart';
 import '../../services/realtime_service.dart';
 import '../../services/sos_runtime.dart';
 import 'sos_active_screen.dart';
+import 'sos_map.dart';
 import 'sos_widgets.dart';
 
 /// Countdown before the SOS goes out (guide §11.b "Client: raise" 2–3).
@@ -152,7 +153,16 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
         backgroundColor: AppColors.paper,
         body: Stack(children: [
           // No pins for other advocates: we never show their positions.
-          const Positioned.fill(child: LiveMap(zoom: 78, anchor: anchor, rings: [2, 5, 10], activeRing: 0, sweep: true)),
+          // Centred under the countdown, and still while it runs.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: SosMap(
+                at: inc.lastLocation,
+                padding: EdgeInsets.only(bottom: MediaQuery.sizeOf(context).height * (1 - 2 * anchor.dy)),
+                drawn: const LiveMap(zoom: 78, anchor: anchor, rings: [2, 5, 10], activeRing: 0, sweep: true),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: AnimatedBuilder(
               animation: _c,

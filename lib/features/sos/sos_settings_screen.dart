@@ -7,9 +7,10 @@ import 'contact_invites_screen.dart';
 import 'sos_history_screen.dart';
 import 'trusted_contacts_screen.dart';
 
-/// SOS settings (guide §11.d settings). Clients: countdown, default
-/// category, live location, contacts. Advocates: the one Available switch
-/// (there is no separate SOS switch). Both: emergency numbers, invites,
+/// SOS settings (guide §11.d settings). Everyone: countdown, default
+/// category, live location, contacts (advocates raise SOS too, 11a).
+/// Advocates also: the one Available switch (there is no separate SOS
+/// switch). Both: emergency numbers, invites,
 /// history. `smsFallback`, `criticalAlerts`, `notifyBarAssociation` are
 /// saved but do nothing yet, so they're marked "Coming soon".
 class SosSettingsScreen extends StatefulWidget {
@@ -34,7 +35,6 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
 
   Future<void> _load() async {
     setState(() => error = null);
-    if (!client) return;
     try {
       final r = await SosService.instance.settings();
       if (mounted) setState(() => s = r);
@@ -67,8 +67,9 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
           padding: EdgeInsets.only(bottom: pageBottom(context)),
           children: [
             const PageHeading('SOS settings'),
-            if (client) ..._clientSections(context) else ..._advocateSections(context),
-            const SectionHeader('Everyone'),
+            if (!client) ..._respondSections(context),
+            ..._raiseSections(context),
+            const SectionHeader('More'),
             GroupedList(children: [
               ListRow(title: 'Police stations', subtitle: 'Near you, with phone and directions', leading: const Icon(LucideIcons.shield, size: 18, color: AppColors.ink2), onTap: () => push(context, const PoliceAdminScreen())),
               ListRow(title: 'Contact requests', subtitle: 'People who asked you to be their trusted contact', leading: const Icon(LucideIcons.heartHandshake, size: 18, color: AppColors.ink2), onTap: () => push(context, const ContactInvitesScreen())),
@@ -80,7 +81,7 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
     );
   }
 
-  List<Widget> _advocateSections(BuildContext context) => [
+  List<Widget> _respondSections(BuildContext context) => [
         const SectionHeader('Receiving alerts'),
         const AvailabilityCard(),
         const SizedBox(height: Space.sm),
@@ -95,14 +96,9 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
             child: WarningBox('Only verified advocates can respond to SOS alerts. You\'ll get the Available switch once your enrolment is verified.'),
           ),
         ],
-        const SizedBox(height: Space.sm),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: NoteBox('Advocates respond to SOS alerts. Only clients can raise one.', icon: LucideIcons.info),
-        ),
       ];
 
-  List<Widget> _clientSections(BuildContext context) {
+  List<Widget> _raiseSections(BuildContext context) {
     final x = s;
     if (x == null) {
       return [error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock()];

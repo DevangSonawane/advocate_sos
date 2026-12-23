@@ -56,6 +56,7 @@ import '../profile/digital_id_screen.dart';
 import '../profile/edit_profile_screen.dart';
 import '../profile/profile_screen.dart';
 import '../sos/sos_history_screen.dart';
+import '../sos/sos_screen.dart';
 import '../sos/sos_settings_screen.dart';
 import '../sos/trusted_contacts_screen.dart';
 
@@ -246,6 +247,7 @@ final _pages = <(String, String, Widget Function())>[
   ('Profile', 'account settings dark mode logout', () => const ProfileScreen()),
   ('Edit profile', 'account photo primary court', () => const EditProfileScreen()),
   ('Digital ID', 'identity card', () => const DigitalIdScreen()),
+  ('Raise an SOS', 'emergency help danger', () => const SosScreen(standalone: true)),
   ('SOS settings', 'emergency', () => const SosSettingsScreen()),
   ('SOS history', 'emergency incidents', () => const SosHistoryScreen()),
   ('Trusted contacts', 'sos emergency', () => const TrustedContactsScreen()),

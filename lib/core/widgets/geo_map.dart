@@ -28,11 +28,15 @@ class GeoPin {
 ///
 /// Builds [fallback] when this build has no Maps key (and in tests).
 class GeoMap extends StatefulWidget {
-  const GeoMap({super.key, required this.center, this.pins = const [], this.radiusKm, this.padding = EdgeInsets.zero, required this.fallback});
+  const GeoMap({super.key, required this.center, this.pins = const [], this.radiusKm, this.radiusColor = AppColors.navy, this.margin = 44, this.padding = EdgeInsets.zero, required this.fallback});
 
   final GeoPoint? center;
   final List<GeoPin> pins;
   final double? radiusKm;
+  final Color radiusColor;
+
+  /// Kept free around what is framed.
+  final double margin;
 
   /// Space covered by other widgets.
   final EdgeInsets padding;
@@ -116,7 +120,7 @@ class _GeoMapState extends State<GeoMap> {
     // One spot (or two people side by side): a street view, not full zoom.
     final close = ne.latitude - sw.latitude < 0.003 && ne.longitude - sw.longitude < 0.003;
     try {
-      await m.animateCamera(close ? CameraUpdate.newLatLngZoom(_ll(widget.center!), 16) : CameraUpdate.newLatLngBounds(LatLngBounds(southwest: sw, northeast: ne), 44));
+      await m.animateCamera(close ? CameraUpdate.newLatLngZoom(_ll(widget.center!), 16) : CameraUpdate.newLatLngBounds(LatLngBounds(southwest: sw, northeast: ne), widget.margin));
     } catch (_) {
       // The map isn't laid out yet or is gone: try on the next update.
       _framed = null;
@@ -152,8 +156,8 @@ class _GeoMapState extends State<GeoMap> {
             center: _ll(c),
             radius: widget.radiusKm! * 1000,
             strokeWidth: 2,
-            strokeColor: AppColors.navy.withValues(alpha: 0.5),
-            fillColor: AppColors.navy.withValues(alpha: 0.06),
+            strokeColor: widget.radiusColor.withValues(alpha: 0.5),
+            fillColor: widget.radiusColor.withValues(alpha: 0.06),
           ),
       },
       myLocationButtonEnabled: false,

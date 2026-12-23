@@ -9,13 +9,16 @@ import 'sos_widgets.dart';
 /// `GET /v1/sos/history?role=raised|responded`, with stats. Tap → report
 /// (or the live screen if it's still open).
 class SosHistoryScreen extends StatefulWidget {
-  const SosHistoryScreen({super.key});
+  const SosHistoryScreen({super.key, this.initialTab});
+
+  /// 0 raised, 1 responded. Without it: what this role does most.
+  final int? initialTab;
   @override
   State<SosHistoryScreen> createState() => _SosHistoryScreenState();
 }
 
 class _SosHistoryScreenState extends State<SosHistoryScreen> {
-  late int tab = Session.instance.role == Role.advocate ? 1 : 0;
+  late int tab = widget.initialTab ?? (Session.instance.role == Role.advocate ? 1 : 0);
   SosHistoryStats stats = const SosHistoryStats();
   late final pager = Pager<SosHistoryItem>((c) async {
     final (items, next, s) = await SosService.instance.history(role: tab == 0 ? 'raised' : 'responded', cursor: c);

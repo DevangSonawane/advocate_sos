@@ -131,6 +131,13 @@ class CategoryPill extends StatelessWidget {
   Widget build(BuildContext context) => Pill('Cat. $category', tone: category == 'A' ? Tone.red : Tone.amber);
 }
 
+/// A colleague raised this one (`requesterType: advocate`).
+class AdvocateBadge extends StatelessWidget {
+  const AdvocateBadge({super.key});
+  @override
+  Widget build(BuildContext context) => const Pill('Advocate', tone: Tone.navy, icon: LucideIcons.scale);
+}
+
 /// Three-step progress: Accepted → On the way → Reached.
 class ResponderSteps extends StatelessWidget {
   const ResponderSteps({super.key, required this.step, this.labels = true});

@@ -22,7 +22,8 @@ class _AvailabilityCardState extends State<AvailabilityCard> {
   void initState() {
     super.initState();
     // start, not load: once Available is known, the location must be sent too.
-    if (t.eligible && t.state == null && !t.loading) t.start();
+    // Not during this build: others on screen listen to the tracker too.
+    if (t.eligible && t.state == null && !t.loading) Future.microtask(t.start);
     _access();
   }
 
