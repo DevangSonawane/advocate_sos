@@ -177,7 +177,7 @@ List<SearchSource> searchSources() {
         ]),
     SearchSource('Legal updates', LucideIcons.newspaper, (q) async => [
           for (final u in (await UpdatesService.instance.list(q: q)).$1)
-            SearchHit(u.title, subtitle: u.source, open: _to(() => ArticleScreen(updateId: u.id, initial: u))),
+            SearchHit(u.title, subtitle: u.byline, open: _to(() => ArticleScreen(updateId: u.id, initial: u))),
         ]),
     SearchSource('Network posts', LucideIcons.squarePen, (q) async => [
           for (final p in await posts())
@@ -236,7 +236,7 @@ final _pages = <(String, String, Widget Function())>[
   ('Connections', 'network people followers', () => const ConnectionsScreen()),
   ('Saved posts', 'network bookmarks', () => const SavedPostsScreen()),
   ('Careers', 'jobs internships vacancies', () => const CareersScreen()),
-  ('Legal updates', 'news judgments articles', () => const UpdatesScreen()),
+  ('Legal updates', 'news blogs judgments articles', () => const UpdatesScreen()),
   ('Saved updates', 'bookmarks news', () => const SavedUpdatesScreen()),
   ('Broadcast', 'announcement', () => const BroadcastScreen()),
   ('Credits', 'balance wallet', () => const CreditsScreen()),

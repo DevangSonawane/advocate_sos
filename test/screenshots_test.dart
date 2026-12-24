@@ -388,6 +388,13 @@ void main() {
         await t.pumpAndSettle();
       }
     ),
+    '43d_updates_blogs': (
+      const UpdatesScreen(),
+      (t) async {
+        await t.tap(find.text('Blogs'));
+        await t.pumpAndSettle();
+      }
+    ),
     '44_article': (const ArticleScreen(updateId: 'upd-1'), null),
     '44b_news_detail': (const ArticleScreen(updateId: 'news-1'), null),
     '44c_update_gone': (const ArticleScreen(updateId: 'removed'), null),

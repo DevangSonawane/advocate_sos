@@ -5,11 +5,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/media/open_file.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
+import '../../data/api/file_service.dart';
 import '../../data/api/pager.dart';
 import '../../data/api/updates_service.dart';
 
-/// Legal updates (advocates and clients): everything newest first, the past
-/// week / month / year, and what was saved. All of it from `GET /v1/updates`.
+/// Legal updates (advocates and clients) in two tabs, News and Blogs: each
+/// newest first, the past week / month / year, and what was saved from both.
+/// All of it from `GET /v1/updates`; `sourceType` picks the tab.
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key, this.initialTab = 0});
   final int initialTab;
@@ -18,13 +20,13 @@ class UpdatesScreen extends StatefulWidget {
 }
 
 class _UpdatesScreenState extends State<UpdatesScreen> {
-  static const _sections = [
-    'Daily News',
-    'Weekly',
-    'Monthly',
-    'Yearly',
-    'My Saved',
-  ];
+  List<String> get _sections => [
+        _blogs ? 'Latest' : 'Daily News',
+        'Weekly',
+        'Monthly',
+        'Yearly',
+        'My Saved',
+      ];
 
   static const _states = [
     'All States',
@@ -42,6 +44,10 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     ...updateCategories,
   };
 
+  UpdateSource source = UpdateSource.news;
+  bool get _blogs => source == UpdateSource.blogs;
+  String get _noun => _blogs ? 'blogs' : 'updates';
+
   late int section = widget.initialTab;
   final search = TextEditingController();
   Timer? _debounce;
@@ -56,9 +62,25 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   /// Newest first: past the period's start there is nothing more to fetch.
   bool get _canLoadMore => pager.hasMore && (pager.items.isEmpty || _inPeriod(pager.items.last));
 
-  late final pager = Pager<LegalUpdateItem>(
-    (c) => UpdatesService.instance.list(category: category, q: query, cursor: c),
-  );
+  late final _pagers = {
+    for (final s in UpdateSource.values) s: Pager<LegalUpdateItem>((c) => UpdatesService.instance.list(source: s, category: category, q: query, cursor: c)),
+  };
+  Pager<LegalUpdateItem> get pager => _pagers[source]!;
+
+  /// The filters each tab was last loaded with; both tabs share them.
+  final _loadedWith = <UpdateSource, (String?, String?)>{};
+
+  Future<void> _reload() {
+    _loadedWith[source] = (category, query);
+    return pager.load(reset: true);
+  }
+
+  void _pickSource(int i) {
+    if (UpdateSource.values[i] == source) return;
+    setState(() => source = UpdateSource.values[i]);
+    if (_loadedWith[source] != (category, query)) _reload();
+  }
+
   late final savedPager = Pager<SavedUpdate>(
     (c) => UpdatesService.instance.saved(cursor: c),
   );
@@ -66,7 +88,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   @override
   void initState() {
     super.initState();
-    pager.load(reset: true);
+    _reload();
     savedPager.load(reset: true);
     UpdatesService.instance.addListener(_onBookmarkChanged);
   }
@@ -74,7 +96,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   void _onBookmarkChanged() {
     if (!mounted) return;
     if (section == 4) savedPager.load(reset: true);
-    pager.items.removeWhere((u) => UpdatesService.instance.isGone(u.id));
+    for (final p in _pagers.values) {
+      p.items.removeWhere((u) => UpdatesService.instance.isGone(u.id));
+    }
     setState(() {});
   }
 
@@ -83,7 +107,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     UpdatesService.instance.removeListener(_onBookmarkChanged);
     _debounce?.cancel();
     search.dispose();
-    pager.dispose();
+    for (final p in _pagers.values) {
+      p.dispose();
+    }
     savedPager.dispose();
     super.dispose();
   }
@@ -94,7 +120,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       final n = v.trim().length < 2 ? null : v.trim();
       if (n == query) return;
       query = n;
-      pager.load(reset: true);
+      _reload();
     });
   }
 
@@ -144,7 +170,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     );
     if (picked != null && mounted) {
       setState(() => category = picked == '__all__' ? null : picked);
-      pager.load(reset: true);
+      _reload();
     }
   }
 
@@ -160,11 +186,23 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     return null;
   }
 
+  /// Only news is filtered by state.
+  bool get _byState => !_blogs && selectedState != 'All States';
+
   List<LegalUpdateItem> get _shown {
     return [
       for (final u in pager.items)
-        if (_inPeriod(u) && (selectedState == 'All States' || (_stateOf(u) ?? 'National / SC') == selectedState)) u,
+        if (_inPeriod(u) && (!_byState || (_stateOf(u) ?? 'National / SC') == selectedState)) u,
     ];
+  }
+
+  Future<void> _removeSaved(String id) async {
+    try {
+      await UpdatesService.instance.setSaved(id, false);
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    }
+    if (mounted) savedPager.load(reset: true);
   }
 
   Future<void> _toggleSave(LegalUpdateItem u) async {
@@ -195,19 +233,30 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
             if (section == 4) {
               await savedPager.load(reset: true);
             } else {
-              await pager.load(reset: true);
+              await _reload();
             }
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
-              if (section != 4 && _canLoadMore && n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 400) pager.more();
+              if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 400) {
+                if (section == 4) {
+                  savedPager.more();
+                } else if (_canLoadMore) {
+                  pager.more();
+                }
+              }
               return false;
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(bottom: pageBottom(context)),
               children: [
-                const PageHeading('Legal updates', subtitle: 'News and judgments, newest first'),
+                const PageHeading('Legal updates', subtitle: 'News and blogs, newest first'),
+                const SizedBox(height: Space.md),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+                  child: Segmented(items: const ['News', 'Blogs'], index: source.index, onChanged: _pickSource),
+                ),
                 const SizedBox(height: Space.md),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -247,50 +296,52 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        child: SearchField(hint: 'Search news, rulings or courts', controller: search, onChanged: _query),
+        child: SearchField(hint: _blogs ? 'Search blogs' : 'Search news, rulings or courts', controller: search, onChanged: _query),
       ),
-      const SizedBox(height: Space.sm),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        child: Row(children: [
-          Expanded(
-            child: _FilterPill(
-              icon: LucideIcons.mapPin,
-              label: selectedState,
-              active: selectedState != 'All States',
-              onTap: _pickState,
+      if (!_blogs) ...[
+        const SizedBox(height: Space.sm),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+          child: Row(children: [
+            Expanded(
+              child: _FilterPill(
+                icon: LucideIcons.mapPin,
+                label: selectedState,
+                active: selectedState != 'All States',
+                onTap: _pickState,
+              ),
             ),
-          ),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: _FilterPill(
-              icon: LucideIcons.tag,
-              label: topicLabel,
-              active: category != null,
-              onTap: _pickTopic,
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: _FilterPill(
+                icon: LucideIcons.tag,
+                label: topicLabel,
+                active: category != null,
+                onTap: _pickTopic,
+              ),
             ),
-          ),
-        ]),
-      ),
+          ]),
+        ),
+      ],
       const SizedBox(height: Space.sm),
       ChipRow(
         labels: _topics.values.toList(),
         selected: _topics.keys.toList().indexOf(category),
         onSelect: (i) {
           setState(() => category = _topics.keys.elementAt(i));
-          pager.load(reset: true);
+          _reload();
         },
       ),
       const SizedBox(height: Space.md),
       if (pager.error != null && pager.items.isEmpty)
-        ErrorBlock(error: pager.error!, onRetry: () => pager.load(reset: true))
+        ErrorBlock(error: pager.error!, onRetry: _reload)
       else if (pager.loading && pager.items.isEmpty)
         const LoadingBlock()
       else if (items.isEmpty)
         EmptyBlock(
-          query != null ? 'Nothing found for \'$query\'.' : (category != null ? 'No updates in $topicLabel yet.' : (_days != null ? 'No updates in the past $_days days.' : 'No updates yet.')),
+          query != null ? 'Nothing found for \'$query\'.' : (category != null ? 'No $_noun in $topicLabel yet.' : (_days != null ? 'No $_noun in the past $_days days.' : 'No $_noun yet.')),
           icon: LucideIcons.newspaper,
-          detail: selectedState != 'All States' ? 'Showing $selectedState only.' : null,
+          detail: _byState ? 'Showing $selectedState only.' : null,
         )
       else ...[
         if (featured != null)
@@ -300,57 +351,70 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
               onTap: () => push(context, ArticleScreen(updateId: featured.id, initial: featured)),
               scale: 0.985,
               child: Container(
-                padding: const EdgeInsets.all(Space.md + 2),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: AppColors.navy,
                   borderRadius: Radii.rLg,
                   boxShadow: Shadows.soft,
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
+                  if (featured.imageUrl != null) UpdateImage(featured, height: 170),
+                  Padding(
+                    padding: const EdgeInsets.all(Space.md + 2),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            [updateCategoryLabel(featured.category), ?_stateOf(featured)].join(' · ').toUpperCase(),
+                            style: AppText.overline.copyWith(color: AppColors.gold, fontSize: 10),
+                          ),
+                        ),
+                        const Spacer(),
+                        GestureDetector(
+                          onTap: () => _toggleSave(featured),
+                          child: Icon(
+                            UpdatesService.instance.isSaved(featured) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                            size: 19,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 12),
+                      Text(
+                        featured.title,
+                        style: AppText.h3.copyWith(color: Colors.white, height: 1.3),
                       ),
-                      child: Text(
-                        [updateCategoryLabel(featured.category), ?_stateOf(featured)].join(' · ').toUpperCase(),
-                        style: AppText.overline.copyWith(color: AppColors.gold, fontSize: 10),
-                      ),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () => _toggleSave(featured),
-                      child: Icon(
-                        UpdatesService.instance.isSaved(featured) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-                        size: 19,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  Text(
-                    featured.title,
-                    style: AppText.h3.copyWith(color: Colors.white, height: 1.3),
+                      if (featured.excerpt != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          featured.excerpt!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.bodySm.copyWith(color: Colors.white70),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(
+                          child: Text(
+                            _blogLine(featured),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.caption.copyWith(color: Colors.white60),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('Read story', style: AppText.label.copyWith(color: Colors.white)),
+                        const SizedBox(width: 4),
+                        const Icon(LucideIcons.arrowRight, size: 14, color: Colors.white),
+                      ]),
+                    ]),
                   ),
-                  if (featured.excerpt != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      featured.excerpt!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.bodySm.copyWith(color: Colors.white70),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    Text('${Fmt.ago(featured.publishedAt)} · ${featured.readMins} min read', style: AppText.caption.copyWith(color: Colors.white60)),
-                    const Spacer(),
-                    Text('Read story', style: AppText.label.copyWith(color: AppColors.brassSoft)),
-                    const SizedBox(width: 4),
-                    const Icon(LucideIcons.arrowRight, size: 14, color: AppColors.brassSoft),
-                  ]),
                 ]),
               ),
             ),
@@ -366,7 +430,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         if (pager.error != null) ErrorBlock(error: pager.error!, onRetry: pager.load),
       ],
       // The state filter works on what is loaded: let the user look further back.
-      if (selectedState != 'All States' && _canLoadMore && !pager.loading && pager.error == null)
+      if (_byState && _canLoadMore && !pager.loading && pager.error == null)
         Padding(
           padding: const EdgeInsets.all(Space.gutter),
           child: AppButton('Load older updates', tone: ButtonTone.secondary, onTap: pager.more),
@@ -376,31 +440,39 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
 
   Widget _editorialCard(LegalUpdateItem u) => AppCard(
       onTap: () => push(context, ArticleScreen(updateId: u.id, initial: u)),
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.zero,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Pill(updateCategoryLabel(u.category), tone: Tone.brass),
-          if (_stateOf(u) case final st?) ...[const SizedBox(width: 6), Pill(st, tone: Tone.navy)],
-          const Spacer(),
-          GestureDetector(
-            onTap: () => _toggleSave(u),
-            child: Icon(
-              UpdatesService.instance.isSaved(u) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
-              size: 18,
-              color: UpdatesService.instance.isSaved(u) ? AppColors.navy : AppColors.ink3,
-            ),
+        if (u.imageUrl != null)
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
+            child: UpdateImage(u, height: 150),
           ),
-        ]),
-        const SizedBox(height: 10),
-        Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
-        if (u.excerpt != null) ...[
-          const SizedBox(height: 6),
-          Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ],
-        const SizedBox(height: 8),
-        Text(
-          [if (u.source.isNotEmpty) u.source, Fmt.ago(u.publishedAt), '${u.readMins} min'].join(' · '),
-          style: AppText.caption,
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Pill(updateCategoryLabel(u.category), tone: Tone.brass),
+              if (_stateOf(u) case final st?) ...[const SizedBox(width: 6), Pill(st, tone: Tone.navy)],
+              const Spacer(),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _toggleSave(u),
+                child: Icon(
+                  UpdatesService.instance.isSaved(u) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                  size: 18,
+                  color: UpdatesService.instance.isSaved(u) ? AppColors.navy : AppColors.ink3,
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3)),
+            if (u.excerpt != null) ...[
+              const SizedBox(height: 6),
+              Text(u.excerpt!, style: AppText.bodySm, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ],
+            const SizedBox(height: 8),
+            Text(_blogLine(u), style: AppText.caption),
+          ]),
         ),
       ]),
     );
@@ -446,20 +518,22 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                     CircleIconButton(
                       LucideIcons.bookmarkX,
                       size: 36,
-                      onTap: () async {
-                        await UpdatesService.instance.setSaved(s.id, false);
-                        if (mounted) savedPager.load(reset: true);
-                      },
+                      onTap: () => _removeSaved(s.id),
                     ),
                   ]),
                 ),
               ),
+            if (savedPager.loading) const LoadingBlock(),
+            if (savedPager.error != null) ErrorBlock(error: savedPager.error!, onRetry: savedPager.load),
           ]);
         },
       ),
     ];
   }
 }
+
+/// "Adv. R. Sharma · 2 d ago · 3 min".
+String _blogLine(LegalUpdateItem u) => [if (u.byline.isNotEmpty) u.byline, Fmt.ago(u.publishedAt), '${u.readMins} min'].join(' · ');
 
 class _FilterPill extends StatelessWidget {
   const _FilterPill({required this.icon, required this.label, required this.active, required this.onTap});
@@ -517,7 +591,7 @@ class NewsCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
-            child: NewsImage(u.imageUrl, height: u.imageUrl == null ? 84 : 150),
+            child: UpdateImage(u, height: u.imageUrl == null ? 84 : 150),
           ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -565,27 +639,88 @@ class Attribution extends StatelessWidget {
   Widget build(BuildContext context) => Text(text, style: AppText.caption.copyWith(fontSize: 10, color: AppColors.ink3));
 }
 
-/// The publisher's picture, or a placeholder when there is none (images are
-/// switched off, or the publisher removed it).
-class NewsImage extends StatelessWidget {
-  const NewsImage(this.url, {super.key, required this.height});
-  final String? url;
+/// The picture of an update, or a placeholder when there is none. A blog's
+/// cover is a signed link that expires: it is cached by file, and an expired
+/// or refused link is replaced once with a fresh one.
+class UpdateImage extends StatefulWidget {
+  const UpdateImage(this.u, {super.key, required this.height});
+  final LegalUpdateItem u;
   final double height;
+  @override
+  State<UpdateImage> createState() => _UpdateImageState();
+}
 
+class _UpdateImageState extends State<UpdateImage> {
   static const _none = ColoredBox(color: AppColors.navySoft, child: Center(child: Icon(LucideIcons.newspaper, size: 26, color: AppColors.navy)));
+
+  late String? url;
+  bool renewed = false;
+  bool renewing = false;
+
+  CoverImage? get cover => widget.u.cover;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  void _start() {
+    url = widget.u.imageUrl;
+    renewed = renewing = false;
+    if (cover?.expired ?? false) _renew();
+  }
+
+  /// A newer link to the same cover doesn't matter: the one shown works.
+  @override
+  void didUpdateWidget(UpdateImage old) {
+    super.didUpdateWidget(old);
+    final a = old.u, b = widget.u;
+    if (a.cover?.fileId != b.cover?.fileId || (b.cover == null && a.imageUrl != b.imageUrl)) _start();
+  }
+
+  Future<void> _renew() async {
+    final id = cover?.fileId;
+    if (id == null || renewed) return;
+    renewed = renewing = true;
+    String? next;
+    try {
+      next = await FileService.instance.url(id, fresh: true);
+    } catch (_) {
+      // The placeholder stays; the next reload brings a new link.
+    }
+    if (!mounted || cover?.fileId != id) return;
+    setState(() {
+      url = next;
+      renewing = false;
+    });
+  }
+
+  Widget _failed() {
+    if (cover != null && !renewed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _renew();
+      });
+    }
+    return _none;
+  }
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: height,
+        height: widget.height,
         width: double.infinity,
-        child: url == null
+        child: renewing
+            ? const ColoredBox(color: AppColors.surfaceSunk)
+            : url == null
             ? _none
             : CachedNetworkImage(
+                key: ValueKey(url),
                 imageUrl: url!,
+                cacheKey: cover == null ? null : 'cover-${cover!.fileId}',
                 fit: BoxFit.cover,
                 fadeInDuration: const Duration(milliseconds: 150),
                 placeholder: (_, _) => const ColoredBox(color: AppColors.surfaceSunk),
-                errorWidget: (_, _, _) => _none,
+                errorWidget: (_, _, _) => _failed(),
               ),
       );
 }
@@ -615,7 +750,7 @@ class _UpdateSlide extends StatelessWidget {
               ),
               if (u.imageUrl != null) ...[
                 const SizedBox(width: 12),
-                ClipRRect(borderRadius: Radii.rMd, child: SizedBox(width: 72, child: NewsImage(u.imageUrl, height: 72))),
+                ClipRRect(borderRadius: Radii.rMd, child: SizedBox(width: 72, child: UpdateImage(u, height: 72))),
               ],
             ]),
           ),
@@ -780,6 +915,8 @@ class _ArticleScreenState extends State<ArticleScreen> {
   @override
   Widget build(BuildContext context) {
     final x = u;
+    // Blogs: one optional link; the detail sends it under both names.
+    final link = x == null || x.isNews ? null : x.sourceUrl ?? x.originalUrl;
     return Scaffold(
       appBar: TopBar(actions: [
         if (x != null && !gone) ListenableBuilder(listenable: UpdatesService.instance, builder: (context, _) => CircleIconButton(UpdatesService.instance.isSaved(x) ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, onTap: _save)),
@@ -793,10 +930,10 @@ class _ArticleScreenState extends State<ArticleScreen> {
               children: [
                 Text(updateCategoryLabel(x.category).toUpperCase(), style: AppText.overline.copyWith(color: AppColors.brass)),
                 const SizedBox(height: 12),
-                if (x.isNews) ...[ClipRRect(borderRadius: Radii.rLg, child: NewsImage(x.imageUrl, height: 180)), const SizedBox(height: Space.md)],
+                if (x.isNews || x.imageUrl != null) ...[ClipRRect(borderRadius: Radii.rLg, child: UpdateImage(x, height: 180)), const SizedBox(height: Space.md)],
                 Text(x.title, style: AppText.serifTitle.copyWith(fontSize: 30)),
                 const SizedBox(height: Space.md),
-                Text(x.isNews ? newsLine(x) : [if (x.source.isNotEmpty) x.source, ?x.court, Fmt.date(Fmt.ymd(Fmt.toIst(x.publishedAt))), '${x.readMins} min read'].join(' · '), style: AppText.caption),
+                Text(x.isNews ? newsLine(x) : [?x.author, if (x.source.isNotEmpty) x.source, ?x.court, Fmt.date(Fmt.ymd(Fmt.toIst(x.publishedAt))), '${x.readMins} min read'].join(' · '), style: AppText.caption),
                 const SizedBox(height: Space.lg),
                 const Divider(),
                 const SizedBox(height: Space.lg),
@@ -813,9 +950,9 @@ class _ArticleScreenState extends State<ArticleScreen> {
                   const LoadingBlock()
                 else if (x.excerpt != null)
                   Text(x.excerpt!, style: AppText.body.copyWith(color: AppColors.ink)),
-                if (x.fileId != null || (x.sourceUrl != null && !x.isNews)) const SizedBox(height: Space.md),
+                if (x.fileId != null || link != null) const SizedBox(height: Space.md),
                 if (x.fileId != null) _Link(icon: LucideIcons.fileText, title: 'Open the PDF', sub: x.fileBytes > 0 ? Fmt.bytes(x.fileBytes) : null, onTap: () => openStoredFile(context, x.fileId!)),
-                if (x.sourceUrl != null && !x.isNews) _Link(icon: LucideIcons.externalLink, title: 'Read the source', sub: Uri.tryParse(x.sourceUrl!)?.host, onTap: () => openExternal(context, x.sourceUrl!)),
+                if (link != null) _Link(icon: LucideIcons.externalLink, title: 'Read the source', sub: Uri.tryParse(link)?.host, onTap: () => openExternal(context, link)),
               ],
             ),
     );

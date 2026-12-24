@@ -20,7 +20,32 @@ const updateCategories = <String, String>{
 
 String updateCategoryLabel(String? c) => updateCategories[c] ?? 'Legal news';
 
-/// A published legal update: our own editorial, or imported news that links
+/// The two tabs of the News section (guide 20d): the `sourceType` filter.
+enum UpdateSource {
+  news('news'),
+  blogs('editorial');
+
+  const UpdateSource(this.api);
+  final String api;
+}
+
+/// A blog's cover. [url] is a signed link that expires: keep [fileId], never
+/// the link.
+class CoverImage {
+  const CoverImage({required this.fileId, this.url, this.expiresAt});
+  final String fileId;
+  final String? url;
+  final DateTime? expiresAt;
+
+  bool get expired => url == null || (expiresAt != null && !DateTime.now().isBefore(expiresAt!));
+
+  static CoverImage? fromJson(Object? v) {
+    final j = jMap(v), id = jStr(j?['fileId']);
+    return id == null ? null : CoverImage(fileId: id, url: _web(j?['url']), expiresAt: jTime(j?['expiresAt']));
+  }
+}
+
+/// A published legal update: a blog by our admins, or imported news that links
 /// out to its publisher. The detail adds the body, source link and PDF.
 class LegalUpdateItem {
   const LegalUpdateItem({
@@ -41,6 +66,8 @@ class LegalUpdateItem {
     this.isNews = false,
     this.originalUrl,
     this.imageUrl,
+    this.cover,
+    this.author,
     this.attribution,
   });
   final String id;
@@ -56,9 +83,21 @@ class LegalUpdateItem {
   /// `sourceType: news`: there is no body to show.
   final bool isNews;
 
-  /// News: the article on the publisher's site (http / https only).
+  /// News: the article on the publisher's site. Blogs: an optional extra link.
+  /// http / https only.
   final String? originalUrl;
+
+  /// The card picture: the publisher's for news, the cover's link for blogs.
   final String? imageUrl;
+
+  /// Blogs only.
+  final CoverImage? cover;
+
+  /// Blogs only: the admin who wrote it.
+  final String? author;
+
+  /// Who to name on a card: the blog's author, else the publisher.
+  String get byline => author ?? source;
 
   /// Must be shown with the news (data licence).
   final String? attribution;
@@ -88,11 +127,13 @@ class LegalUpdateItem {
         isNews: isNews,
         originalUrl: originalUrl,
         imageUrl: imageUrl,
+        cover: cover,
+        author: author,
         attribution: attribution,
       );
 
   factory LegalUpdateItem.fromJson(Map<String, dynamic> j) {
-    final f = jMap(j['file']);
+    final f = jMap(j['file']), cover = CoverImage.fromJson(j['coverImage']);
     return LegalUpdateItem(
       id: '${j['id']}',
       title: '${j['title'] ?? ''}',
@@ -104,19 +145,21 @@ class LegalUpdateItem {
       publishedAt: jTime(j['publishedAt']) ?? DateTime.now(),
       bookmarked: j['bookmarked'] == true,
       bodyMd: jStr(j['bodyMd']),
-      sourceUrl: jStr(j['sourceUrl']),
+      sourceUrl: _web(j['sourceUrl']),
       fileId: jStr(f?['id']),
       fileBytes: jInt(f?['sizeBytes']) ?? 0,
       updatedAt: jTime(j['updatedAt']),
       isNews: j['sourceType'] == 'news',
       originalUrl: _web(j['originalUrl']),
-      imageUrl: _web(j['imageUrl']),
+      imageUrl: _web(j['imageUrl']) ?? cover?.url,
+      cover: cover,
+      author: jStr(jMap(j['author'])?['name']),
       attribution: jStr(j['attribution']),
     );
   }
 }
 
-/// Links from outside publishers: anything but a web address is dropped.
+/// Links from the server: anything but a web address is dropped.
 String? _web(Object? v) {
   final s = jStr(v), u = s == null ? null : Uri.tryParse(s);
   return u != null && (u.scheme == 'https' || u.scheme == 'http') && u.host.isNotEmpty ? s : null;
@@ -155,9 +198,10 @@ class UpdatesService extends ChangeNotifier {
     return u;
   }
 
-  Future<(List<LegalUpdateItem>, String?)> list({String? category, String? q, String? cursor, int limit = 20}) async {
+  /// Newest first. Without a [source]: news and blogs mixed.
+  Future<(List<LegalUpdateItem>, String?)> list({UpdateSource? source, String? category, String? q, String? cursor, int limit = 20}) async {
     final text = searchText(q);
-    final j = await api.get('/v1/updates', query: {'category': category, 'q': text != null && text.length > 80 ? text.substring(0, 80) : text, 'cursor': cursor, 'limit': '$limit'});
+    final j = await api.get('/v1/updates', query: {'sourceType': source?.api, 'category': category, 'q': text != null && text.length > 80 ? text.substring(0, 80) : text, 'cursor': cursor, 'limit': '$limit'});
     return (_items(j), j?['nextCursor'] as String?);
   }
 

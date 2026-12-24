@@ -167,7 +167,7 @@ void main() {
       expect(find.text('Proxy counsel'), findsNothing);
     });
 
-    testWidgets('UpdatesScreen provides Daily News (State & Topic), Weekly / Monthly / Yearly and My Saved, with no made-up content', (tester) async {
+    testWidgets('UpdatesScreen provides News and Blogs tabs, Daily News (State & Topic), Weekly / Monthly / Yearly and My Saved, with no made-up content', (tester) async {
       DemoBackend.instance.reset();
       await tester.pumpWidget(const MaterialApp(home: UpdatesScreen()));
       await tester.pumpAndSettle();
@@ -177,7 +177,8 @@ void main() {
       expect(find.text('Monthly'), findsOneWidget);
       expect(find.text('Yearly'), findsOneWidget);
       expect(find.text('My Saved'), findsOneWidget);
-      expect(find.textContaining('Blogs'), findsNothing);
+      expect(find.text('News'), findsOneWidget);
+      expect(find.text('Blogs'), findsOneWidget);
       expect(find.textContaining('Bare Acts'), findsNothing);
       expect(find.text('All States'), findsOneWidget);
       expect(find.text('All Topics'), findsAtLeastNWidgets(1));
