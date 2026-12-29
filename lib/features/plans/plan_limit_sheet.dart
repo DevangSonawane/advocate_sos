@@ -12,6 +12,12 @@ const _counted = <String, String>{
   'jobPostsPerMonth': 'job posts this month',
   'proxyRequestsPerMonth': 'proxy requests this month',
   videoPostsFeature: 'video posts this month',
+  'courtRefreshesPerMonth': 'court data refreshes this month',
+  'courtOrderDownloadsPerMonth': 'court order downloads this month',
+  'courtCaseSearchesPerMonth': 'court case searches this month',
+  'actSectionLookupsPerMonth': 'act section lookups this month',
+  'orderAiSummariesPerMonth': 'AI order summaries this month',
+  'firPdfDownloadsPerMonth': 'FIR copies this month',
 };
 
 const _notIncluded = <String, String>{
@@ -21,6 +27,13 @@ const _notIncluded = <String, String>{
   'activeCasesMax': 'Active cases',
   'jobPostsPerMonth': 'Job posts',
   'proxyRequestsPerMonth': 'Proxy requests',
+  'linkedCourtCasesMax': 'Cases linked to court data',
+  'courtRefreshesPerMonth': 'Court data refreshes',
+  'courtOrderDownloadsPerMonth': 'Court order downloads',
+  'courtCaseSearchesPerMonth': 'Court case searches',
+  'actSectionLookupsPerMonth': 'Act section lookups',
+  'orderAiSummariesPerMonth': 'AI order summaries',
+  'firPdfDownloadsPerMonth': 'FIR copies',
 };
 
 /// One line about a 402 `PLAN_LIMIT_REACHED`; the server's words for a limit
@@ -33,6 +46,7 @@ String planLimitText(ApiException e) {
   if (limit == null || used == null) return e.message;
   if (limit == 0) return _notIncluded[feature] == null ? e.message : '${_notIncluded[feature]} aren\'t included in your plan'.replaceFirst('Storage aren\'t', 'Storage isn\'t');
   if (feature == 'activeCasesMax') return 'You have $used of $limit active cases';
+  if (feature == 'linkedCourtCasesMax') return 'You have $used of $limit cases linked to court data';
   final what = _counted[feature];
   return what == null ? e.message : 'You\'ve used $used of $limit $what';
 }

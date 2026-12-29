@@ -28,6 +28,8 @@ import '../client/advocate_profile_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/consultations_screen.dart';
 import '../courts/court_detail_screen.dart';
+import '../courtdata/acts_screens.dart';
+import '../courtdata/today_in_court.dart';
 import '../courts/courts_screen.dart';
 import '../courts/holidays_screen.dart';
 import '../diary/bar_association_screen.dart';
@@ -168,7 +170,7 @@ List<SearchSource> searchSources() {
         ]),
     SearchSource('Courts', LucideIcons.landmark, (q) async => [
           for (final c in (await CourtService.instance.courts(q: q)).$1)
-            SearchHit(c.name, subtitle: _join([c.kindLabel, c.place]), open: _to(() => CourtDetailScreen(courtId: c.id, initialName: c.name))),
+            SearchHit(c.name, subtitle: _join([c.kindLabel, c.place]), open: _to(() => CourtDetailScreen(courtId: c.id, initialName: c.name, hasJudgeData: c.hasJudgeData))),
         ]),
     SearchSource('Proxy requests', LucideIcons.handshake, (q) async => [
           for (final p in await proxies())
@@ -212,7 +214,10 @@ List<SearchSource> searchSources() {
 final _pages = <(String, String, Widget Function())>[
   ('Diary', 'calendar hearings reminders appointments schedule', () => const DiaryScreen(standalone: true)),
   ('Case Management', 'cases matters add case', () => const CasesScreen()),
-  ('CNR lookup', 'search case fir party ecourts scan', () => const CnrLookupScreen()),
+  ('CNR lookup', 'search add case from court ecourts link', () => const CnrLookupScreen()),
+  ('Find my cases', 'search court records advocate party ecourts', () => const CnrLookupScreen(initialTab: 1)),
+  ('My cases in court', 'today cause list listed court room item', () => const TodayInCourtScreen()),
+  ('India Code', 'bare acts sections search old new law ipc bns equivalents', () => const IndiaCodeScreen()),
   ('Client requests', 'nearby clients', () => const ClientRequestsScreen()),
   ('Leads', 'enquiries clients', () => const LeadsScreen()),
   ('Consultations', 'consults appointments video', () => const ConsultationsScreen()),

@@ -1,6 +1,8 @@
 import '../../core/ui.dart';
+import '../../data/api/court_data_service.dart' show actsSourceLabel;
 import '../../data/mock.dart';
 import '../../data/models.dart';
+import '../courtdata/acts_screens.dart';
 
 /// Bare Acts reference: New Criminal Laws, IPC/CrPC/IEA -> BNS/BNSS/BSA finder,
 /// and searchable Act sections.
@@ -100,6 +102,27 @@ class _BareActsViewState extends State<BareActsView> {
           hint: 'Search Acts, BNS, BNSS, CPC, NI Act…',
           controller: q,
           onChanged: (v) => setState(() => query = v),
+        ),
+      ),
+      const SizedBox(height: Space.sm),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+        child: VerifiedGate(
+          child: AppCard(
+            onTap: () => push(context, IndiaCodeScreen(initialQuery: query.trim())),
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              const IconTile(LucideIcons.search, bg: AppColors.navySoft, fg: AppColors.navy),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Search all acts and sections', style: AppText.titleSm),
+                  Text(actsSourceLabel, style: AppText.caption),
+                ]),
+              ),
+              const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+            ]),
+          ),
         ),
       ),
       if (newLaws.isNotEmpty) ...[

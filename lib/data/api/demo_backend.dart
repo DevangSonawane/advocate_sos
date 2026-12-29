@@ -14,6 +14,7 @@ import 'token_store.dart';
 
 part 'demo_m11_m14.dart';
 part 'demo_m15_m20.dart';
+part 'demo_m17.dart';
 part 'demo_m18.dart';
 part 'demo_m22.dart';
 
@@ -211,6 +212,7 @@ class DemoBackend {
     }
     _seedM11();
     _seedM15();
+    _seedM17();
     _seedM18();
     _seedM22();
   }
@@ -314,6 +316,9 @@ class DemoBackend {
     // Files: upload ticket, PUT bytes, complete, url.
     if (p[1] == 'files') return _filesRoute(r, p);
     if (p[1] == 'notifications') return _notificationsRoute(r, p, u);
+    // Module 17: court data.
+    final m17 = _m17Route(r, p, u);
+    if (m17 != null) return m17;
     // Module 18 (proxy counsel, feed, connections).
     final m18 = _m18Route(r, p, u);
     if (m18 != null) return m18;
@@ -380,7 +385,7 @@ class DemoBackend {
         if (hc != null && c['id'] != hc && c['highCourtId'] != hc) return false;
         return true;
       }).toList();
-      return _cached(_page(list, u, _courtOut), 300);
+      return _cached(_page(list, u, (c) => {..._courtOut(c), 'hasJudgeData': c['id'] == primaryCourtId}), 300);
     }
     final c = _court(p[2]);
     if (c == null) return _notFound('Court not found.');
@@ -726,7 +731,7 @@ class DemoBackend {
           ('amountPaise', b['amountPaise'] is double ? 'Expected integer, received float' : 'Enter an amount.'),
       ];
 
-  Map<String, dynamic> _hearingOut(Map<String, dynamic> h) => Map.of(h);
+  Map<String, dynamic> _hearingOut(Map<String, dynamic> h) => {'source': 'manual', ...h};
   Map<String, dynamic> _noteOut(Map<String, dynamic> n) => Map.of(n)..remove('caseId');
   Map<String, dynamic> _feeOut(Map<String, dynamic> f) => Map.of(f)..remove('caseId');
 
@@ -1278,6 +1283,10 @@ extension on DemoBackend {
     ('hearing.reminder', 'Hearing reminders', 'reminders', true),
     ('diary.reminder', 'Diary reminders', 'reminders', true),
     ('limitation.reminder', 'Limitation deadlines', 'reminders', true),
+    ('court.case_updated', 'Court updates', 'work', true),
+    ('court.listed_today', 'Cases listed today', 'work', true),
+    ('court.order_ai_ready', 'AI order summaries', 'work', true),
+    ('court.fir_ready', 'FIR copies', 'work', true),
     ('chat.message', 'Chat messages', 'social', true),
     ('proxy.nearby', 'Proxy requests near you', 'work', true),
     ('proxy.accepted', 'Proxy request accepted', 'work', true),

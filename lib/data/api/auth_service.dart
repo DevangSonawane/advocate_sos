@@ -15,6 +15,7 @@ import 'api_client.dart';
 import 'api_config.dart';
 import 'api_error.dart';
 import 'auth_models.dart';
+import 'court_data_service.dart';
 import 'me_service.dart';
 import 'network_service.dart';
 import 'open_request_service.dart';
@@ -204,6 +205,7 @@ class AuthService {
     api.clearCache();
     CreditService.instance.clear();
     PlanService.instance.clear();
+    CourtDataService.instance.clear();
     SosService.instance.clear();
     NetworkService.instance.clear();
     UpdatesService.instance.clear();

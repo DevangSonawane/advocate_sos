@@ -73,7 +73,7 @@ class NotificationPref {
   NotificationPref withPush(bool v) => NotificationPref(type: type, label: label, group: group, push: v, editable: editable);
 
   factory NotificationPref.fromJson(Map<String, dynamic> j) =>
-      NotificationPref(type: '${j['type']}', label: '${j['label'] ?? j['type']}', group: '${j['group'] ?? 'account'}', push: j['push'] != false, editable: j['editable'] == true);
+      NotificationPref(type: '${j['type']}', label: _ownLabels[j['type']] ?? '${j['label'] ?? j['type']}', group: '${j['group'] ?? 'account'}', push: j['push'] != false, editable: j['editable'] == true);
 
   static String groupLabel(String g) => switch (g) {
     'reminders' => 'Reminders',
@@ -82,6 +82,7 @@ class NotificationPref {
     'work' => 'Work',
     'social' => 'Messages and network',
     'billing' => 'Billing',
+    'court' => 'Court data',
     _ => g,
   };
 }
@@ -158,7 +159,17 @@ const liveNotificationTypes = {
   'network.connection_request',
   'network.connection_accepted',
   'post.removed',
+  // Court data (17)
+  'court.listed_today',
+  'court.order_ai_ready',
+  'court.fir_ready',
 };
+
+/// Every court-data push is live, the 17-1 court updates included.
+bool isLiveNotificationType(String type) => liveNotificationTypes.contains(type) || type.startsWith('court.');
+
+/// Labels the app words itself (guide M17); the server's for the rest.
+const _ownLabels = {'court.listed_today': 'Cases listed today', 'court.order_ai_ready': 'AI order summaries', 'court.fir_ready': 'FIR copies'};
 
 /// Types that only exist with the Network tab.
 bool isNetworkType(String type) => type.startsWith('network.') || type.startsWith('post.');

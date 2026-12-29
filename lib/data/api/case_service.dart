@@ -161,7 +161,7 @@ class CaseInfo {
 }
 
 class HearingItem {
-  const HearingItem({required this.id, required this.caseId, required this.date, this.purpose, this.courtroom, this.itemNo, this.outcome});
+  const HearingItem({required this.id, required this.caseId, required this.date, this.purpose, this.courtroom, this.itemNo, this.outcome, this.fromCourt = false});
   final String id;
   final String caseId;
   final String date;
@@ -169,6 +169,9 @@ class HearingItem {
   final String? courtroom;
   final int? itemNo;
   final String? outcome;
+
+  /// Made from the next court date (`source: court`), not typed by me.
+  final bool fromCourt;
 
   bool get held => outcome != null;
 
@@ -180,6 +183,7 @@ class HearingItem {
         courtroom: j['courtroom'] as String?,
         itemNo: (j['itemNo'] as num?)?.toInt(),
         outcome: j['outcome'] as String?,
+        fromCourt: j['source'] == 'court',
       );
 }
 

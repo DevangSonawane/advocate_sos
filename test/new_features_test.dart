@@ -132,15 +132,11 @@ void main() {
 
       await tester.pumpWidget(const MaterialApp(home: CnrLookupScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('CNR'), findsAtLeastNWidgets(1));
-      expect(find.text('FIR No.'), findsAtLeastNWidgets(1));
+      expect(find.text('CNR number'), findsOneWidget);
+      await tester.tap(find.text('Find my cases'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advocate name'), findsOneWidget);
       expect(find.text('Party name'), findsOneWidget);
-      await tester.tap(find.text('FIR No.').first);
-      await tester.pumpAndSettle();
-      expect(find.text('FIR number'), findsOneWidget);
-      await tester.tap(find.text('Party name'));
-      await tester.pumpAndSettle();
-      expect(find.text('Patwardhan v. Patwardhan'), findsAtLeastNWidgets(1));
 
       await tester.pumpWidget(const MaterialApp(home: NotesScreen()));
       await tester.pumpAndSettle();

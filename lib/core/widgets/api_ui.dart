@@ -78,7 +78,26 @@ String apiErrorText(ApiException e) => switch (e.code) {
           _ => 'They declined recently. You can ask again later.',
         },
       'INTERNAL' => e.requestId == null ? 'Something went wrong.' : 'Something went wrong. Ref ${e.requestId}',
-      'VALIDATION_FAILED' => e.fields.isEmpty ? e.message : 'Check the highlighted fields.',
+      // ---- Court data (M17) ----
+      'COURT_DATA_NOT_ENABLED' => 'Court data is not available right now.',
+      'COURT_DATA_BUDGET_REACHED' => switch (DateTime.tryParse('${e.details?['resetsAt']}')) {
+          final DateTime at => 'Live court data is paused for today. It is back ${Fmt.when(at)}. Saved data still shows.',
+          _ => 'Live court data is paused for today. Saved data still shows.',
+        },
+      'COURT_DATA_BUSY' => 'The court service is busy. Please try again in a minute.',
+      'COURT_DATA_PROVIDER_ERROR' => 'Could not reach the court service. Try again later.',
+      'CNR_NOT_FOUND' => 'No case found for this CNR.',
+      'COURT_MATCH_NEEDED' => 'Choose the court this case is in.',
+      'CASE_CNR_EXISTS' => 'This case is already in your list.',
+      'COURT_LINK_EXISTS' => 'This case is already linked, or it has a different CNR.',
+      'COURT_ORDER_PREPARING' => 'The certified copy is being prepared. Try again in ${_wait(e.retryAfter ?? 60)}.',
+      'COURT_ORDER_UNAVAILABLE' => 'The court hasn\'t published a copy yet.',
+      'FIR_NOT_IN_CASE' => 'The court record of this case has no FIR.',
+      'FIR_UNAVAILABLE' => 'The police portal has no copy of this FIR.',
+      'AMBIGUOUS_STATION' => 'More than one police station matches. Choose the right one.',
+      'UNKNOWN_STATION' => 'This police station wasn\'t found. Choose or enter the right one.',
+      'FIR_DAILY_LIMIT' => 'No more FIR copies can be fetched today. Try again tomorrow.',
+      'VALIDATION_FAILED' || 'VALIDATION_ERROR' => e.fields.isEmpty ? e.message : 'Check the highlighted fields.',
       _ => e.message,
     };
 
@@ -132,11 +151,13 @@ class ErrorBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = error;
-    final text = e is ApiException ? apiErrorText(e) : 'Something went wrong.';
+    final limit = e is ApiException && e.code == 'PLAN_LIMIT_REACHED' ? e : null;
+    final text = limit != null ? planLimitText(limit) : (e is ApiException ? apiErrorText(e) : 'Something went wrong.');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.gutter, vertical: Space.md),
       child: Column(children: [
         NoteBox(text, icon: e is ApiException && e.isNetwork ? LucideIcons.wifiOff : LucideIcons.circleAlert, tone: AppColors.oxblood, bg: AppColors.oxbloodSoft),
+        if (limit != null) ...[const SizedBox(height: Space.sm), AppButton('Upgrade plan', onTap: () => showPlanLimit(context, limit))],
         if (onRetry != null) ...[const SizedBox(height: Space.sm), AppButton('Try again', tone: ButtonTone.secondary, icon: LucideIcons.rotateCw, onTap: onRetry)],
       ]),
     );

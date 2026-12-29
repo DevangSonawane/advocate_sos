@@ -2,13 +2,17 @@ import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
 import '../../data/api/court_service.dart';
+import '../courtdata/judges_screens.dart';
 
 /// Court detail (`GET /v1/courts/{id}`): official links in three groups, and
 /// the court's holidays for a year (`GET /v1/courts/{id}/holidays?year=`).
 class CourtDetailScreen extends StatefulWidget {
-  const CourtDetailScreen({super.key, required this.courtId, this.initialName});
+  const CourtDetailScreen({super.key, required this.courtId, this.initialName, this.hasJudgeData});
   final String courtId;
   final String? initialName;
+
+  /// From the courts list; null when opened from elsewhere.
+  final bool? hasJudgeData;
   @override
   State<CourtDetailScreen> createState() => _CourtDetailScreenState();
 }
@@ -83,6 +87,7 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
           child: AppButton('Open in maps', icon: LucideIcons.map, tone: ButtonTone.secondary, onTap: () => openExternal(context, 'https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}')),
         ),
       ],
+      CourtExtras(courtId: c.id, courtName: c.name, hasJudgeData: widget.hasJudgeData),
       if (l.court != null && l.court!.links.isNotEmpty) ..._group('This court', l.court!),
       if (l.highCourt != null) ..._group('High Court · ${l.highCourt!.name}', l.highCourt!),
       if (l.supremeCourt != null) ..._group('Supreme Court', l.supremeCourt!),

@@ -141,6 +141,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   switch (type.split('.').first) {
     case 'consultation':
       return (LucideIcons.calendarCheck, AppColors.navy, AppColors.navySoft);
+    case 'court':
+      return (LucideIcons.landmark, AppColors.navy, AppColors.navySoft);
     case 'case':
       return (LucideIcons.briefcase, AppColors.navy, AppColors.navySoft);
     case 'chat':

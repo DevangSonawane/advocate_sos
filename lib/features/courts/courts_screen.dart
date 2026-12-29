@@ -179,7 +179,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
               leading: const IconTile(LucideIcons.landmark),
               title: c.name,
               subtitle: [c.kindLabel, if (c.place.isNotEmpty) c.place, if (c.highCourt != null) c.highCourt!.name].join(' · '),
-              onTap: () => push(context, CourtDetailScreen(courtId: c.id, initialName: c.name)),
+              onTap: () => push(context, CourtDetailScreen(courtId: c.id, initialName: c.name, hasJudgeData: c.hasJudgeData)),
             );
           },
         ),

@@ -10,6 +10,7 @@ import '../../data/api/limitation_service.dart';
 import '../../data/api/pager.dart';
 import '../../data/api/proxy_service.dart';
 import '../chat/chat_screen.dart';
+import '../courtdata/court_tab.dart';
 import '../courts/court_detail_screen.dart';
 import '../network/proxy_detail_screen.dart';
 import '../network/proxy_form_screen.dart';
@@ -20,7 +21,7 @@ import 'limitation_screen.dart';
 import 'saved_calculations_screen.dart';
 
 /// Case detail (`GET /v1/cases/{id}`) with tabs Overview, Hearings, Notes,
-/// Fees, Documents and Limitation.
+/// Fees, Documents, Limitation and From court.
 class CaseDetailScreen extends StatefulWidget {
   const CaseDetailScreen({super.key, required this.caseId, this.initial, this.initialTab = 0});
   final String caseId;
@@ -28,12 +29,15 @@ class CaseDetailScreen extends StatefulWidget {
   /// The list item, so the header shows at once.
   final CaseInfo? initial;
   final int initialTab;
+
+  /// [initialTab] of "From court" (M17).
+  static const courtTab = 6;
   @override
   State<CaseDetailScreen> createState() => _CaseDetailScreenState();
 }
 
 class _CaseDetailScreenState extends State<CaseDetailScreen> {
-  static const tabs = ['Overview', 'Hearings', 'Notes', 'Fees', 'Documents', 'Limitation'];
+  static const tabs = ['Overview', 'Hearings', 'Notes', 'Fees', 'Documents', 'Limitation', 'From court'];
   late int tab = widget.initialTab;
   CaseDetail? d;
   Object? error;
@@ -167,11 +171,12 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
               UnderlineTabs(items: tabs, index: tab, onChanged: (i) => setState(() => tab = i)),
               const SizedBox(height: Space.md),
               switch (tab) {
-                0 => d == null ? (error != null ? ErrorBlock(error: error!, onRetry: _reload) : const LoadingBlock()) : _Overview(d: d!, onChanged: _reload),
+                0 => d == null ? (error != null ? ErrorBlock(error: error!, onRetry: _reload) : const LoadingBlock()) : _Overview(d: d!, onChanged: _reload, onCourt: () => setState(() => tab = CaseDetailScreen.courtTab)),
                 1 => _HearingsTab(key: ValueKey('h$rev'), caseId: id, title: c.title, courtName: c.court?.name, disposed: c.disposed, onChanged: _reload, onReopen: _reopen),
                 2 => _NotesTab(key: ValueKey('n$rev'), caseId: id),
                 3 => _FeesTab(key: ValueKey('f$rev'), caseId: id, onChanged: _reload),
                 4 => CaseDocumentsTab(key: ValueKey('d$rev'), caseId: id, onChanged: _reload),
+                CaseDetailScreen.courtTab => CourtTab(key: ValueKey('c$rev'), caseInfo: c, onChanged: _reload),
                 _ => _CalcsTab(key: ValueKey('l$rev'), caseInfo: c),
               },
             ],
@@ -293,8 +298,11 @@ Widget _pad(Widget w) => Padding(padding: const EdgeInsets.symmetric(horizontal:
 // ───────────────────────────── Overview ─────────────────────────────
 
 class _Overview extends StatefulWidget {
-  const _Overview({required this.d, required this.onChanged});
+  const _Overview({required this.d, required this.onChanged, required this.onCourt});
   final CaseDetail d;
+
+  /// Shows the "From court" tab.
+  final VoidCallback onCourt;
   final Future<void> Function() onChanged;
   @override
   State<_Overview> createState() => _OverviewState();
@@ -394,6 +402,10 @@ class _OverviewState extends State<_Overview> {
           Text('${Fmt.rupees(d.fees.received)} of ${Fmt.rupees(d.fees.total)}', style: AppText.caption),
         ]),
       )),
+      const SizedBox(height: Space.sm),
+      GroupedList(children: [
+        ListRow(leading: const IconTile(LucideIcons.landmark, bg: AppColors.navySoft, fg: AppColors.navy), title: 'From court', subtitle: 'Next date, orders, judges and sections by CNR', onTap: widget.onCourt),
+      ]),
       if (d.notes.isNotEmpty) ...[
         const SectionHeader('Latest note'),
         _pad(AppCard(child: Text(d.notes.first.body, maxLines: 4, overflow: TextOverflow.ellipsis, style: AppText.body.copyWith(color: AppColors.ink)))),
@@ -758,6 +770,7 @@ class _HearingRow extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(Fmt.dateLong(h.date), style: AppText.label)),
+            if (h.fromCourt) ...[const Pill('From court', tone: Tone.navy, icon: LucideIcons.landmark), const SizedBox(width: 6)],
             if (status == 'done') const Pill('Done', tone: Tone.green) else hearingStatusPill(status),
           ]),
           const SizedBox(height: 4),

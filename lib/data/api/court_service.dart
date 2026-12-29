@@ -48,7 +48,7 @@ class CourtRef {
 /// The `Court` item used everywhere a court appears (list, case, profile,
 /// diary). `district`, `city` and `highCourt` may be null: hide them.
 class Court {
-  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.taluka, this.highCourt});
+  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.taluka, this.highCourt, this.hasJudgeData});
   final String id;
   final String name;
   final String? kind;
@@ -57,6 +57,9 @@ class Court {
   final String? city;
   final String? taluka;
   final CourtRef? highCourt;
+
+  /// Courtroom judges are listed (M17). Only in `GET /v1/courts`; null elsewhere.
+  final bool? hasJudgeData;
 
   String get kindLabel => courtKindLabel(kind);
   String get place => [?(city ?? taluka ?? district), ?state].join(', ');
@@ -70,6 +73,7 @@ class Court {
         city: _str(j['city']),
         taluka: _str(j['taluka']),
         highCourt: CourtRef.fromJson(j['highCourt']),
+        hasJudgeData: j['hasJudgeData'] as bool?,
       );
 }
 

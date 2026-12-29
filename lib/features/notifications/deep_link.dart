@@ -12,6 +12,7 @@ import '../client/client_case_screen.dart';
 import '../client/my_requests_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/consultations_screen.dart';
+import '../courtdata/court_order_screen.dart';
 import '../diary/bar_association_screen.dart';
 import '../diary/diary_screen.dart';
 import '../diary/leads_screen.dart';
@@ -79,6 +80,9 @@ String deepLinkForPush(Map<String, String> data) {
     'network.likes' || 'network.comments' || 'post.removed' => 'advo360://network/activity',
     'network.follow' => 'advo360://network/followers',
     'network.connection_request' || 'network.connection_accepted' => 'advo360://connections',
+    // ---- Court data (M17) ----
+    'court.order_ai_ready' when data['orderId'] != null => 'advo360://court-orders/${data['orderId']}',
+    final String t when t.startsWith('court.') && data['caseId'] != null => 'advo360://cases/${data['caseId']}',
     'updates.new' => data['updateId'] == null ? 'advo360://updates' : 'advo360://updates/${data['updateId']}',
     'note.reminder' when data['noteId'] != null => 'advo360://notes/${data['noteId']}',
     _ => 'advo360://notifications',
@@ -123,6 +127,9 @@ Widget? pageForDeepLink(String? link) {
     case 'cases' when id != null:
       // A client opens the shared view of the case.
       return _client ? ClientCaseScreen(caseId: id) : CaseDetailScreen(caseId: id);
+    // ---- Court data (M17): advocates only ----
+    case 'court-orders' when id != null && !_client:
+      return CourtOrderScreen(orderId: id);
     case 'diary':
       final date = id != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(id) ? id : null;
       return DiaryScreen(standalone: true, initialDate: date, highlightId: uri.queryParameters['event']);

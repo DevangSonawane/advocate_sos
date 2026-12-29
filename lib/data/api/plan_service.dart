@@ -20,6 +20,14 @@ const planFeatureLabels = <String, String>{
   'jobPostsPerMonth': 'Job posts a month',
   'proxyRequestsPerMonth': 'Proxy requests a month',
   videoPostsFeature: 'Video posts a month',
+  // Court data (M17)
+  'linkedCourtCasesMax': 'Cases linked to court data',
+  'courtRefreshesPerMonth': 'Court data refreshes a month',
+  'courtOrderDownloadsPerMonth': 'Court order downloads a month',
+  'courtCaseSearchesPerMonth': 'Court case searches a month',
+  'actSectionLookupsPerMonth': 'Act section lookups a month',
+  'orderAiSummariesPerMonth': 'AI order summaries a month',
+  'firPdfDownloadsPerMonth': 'FIR copies a month',
 };
 
 const videoPostsFeature = 'videoPostsPerMonth';

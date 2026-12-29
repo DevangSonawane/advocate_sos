@@ -162,8 +162,8 @@ class _CasesScreenState extends State<CasesScreen> {
                   child: Row(children: [
                     Expanded(
                       child: AppButton(
-                        'CNR / FIR / Party',
-                        icon: LucideIcons.search,
+                        'Add from court',
+                        icon: LucideIcons.landmark,
                         compact: true,
                         tone: ButtonTone.secondary,
                         onTap: () => _open(const CnrLookupScreen()),

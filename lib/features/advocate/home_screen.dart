@@ -9,6 +9,7 @@ import '../cases/client_requests_screen.dart';
 import '../cases/cnr_lookup_screen.dart';
 import '../cases/credits_screen.dart' show creditText;
 import '../consultations/consultations_screen.dart';
+import '../courtdata/today_in_court.dart';
 import '../courts/courts_screen.dart';
 import '../diary/leads_screen.dart' show matterLabel;
 import '../diary/updates_screen.dart';
@@ -101,6 +102,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+
+            // My linked cases in today's cause list
+            TodayInCourtSection(key: ValueKey('court$_loads')),
 
             // Client requests auto-swiping horizontal carousel
             SectionHeader('Client requests', action: 'See all', onAction: () => push(context, const ClientRequestsScreen())),
