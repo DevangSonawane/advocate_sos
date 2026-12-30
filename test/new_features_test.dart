@@ -5,7 +5,6 @@ import 'package:advocate_sos/data/api/consultation_service.dart';
 import 'package:advocate_sos/data/api/demo_backend.dart';
 import 'package:advocate_sos/data/api/open_request_service.dart';
 import 'package:advocate_sos/data/api/police_service.dart';
-import 'package:advocate_sos/data/api/roster_service.dart';
 import 'package:advocate_sos/data/api/sos_service.dart' show GeoPoint;
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
@@ -20,14 +19,12 @@ import 'package:advocate_sos/features/client/client_shell.dart';
 import 'package:advocate_sos/features/diary/bar_association_screen.dart';
 import 'package:advocate_sos/features/diary/bare_acts_screen.dart';
 import 'package:advocate_sos/features/diary/diary_screen.dart';
-import 'package:advocate_sos/features/diary/display_board_screen.dart';
 import 'package:advocate_sos/features/diary/forms_screen.dart';
 import 'package:advocate_sos/features/diary/notes_screen.dart';
 import 'package:advocate_sos/features/diary/police_admin_screen.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
 import 'package:advocate_sos/features/network/network_screen.dart';
 import 'package:advocate_sos/main.dart' show AdvocateSosApp;
-import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/state/session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -36,11 +33,6 @@ import 'package:intl/intl.dart';
 
 void main() {
   group('API-backed mock services', () {
-    test('RosterService returns court roaster entries', () async {
-      final r = await RosterService.instance.fetch();
-      expect(r.items, isNotEmpty);
-    });
-
     test('PoliceService returns nearby police stations sorted by distance', () async {
       final list = await PoliceService.instance.nearby(const GeoPoint(18.52, 73.85));
       expect(list, isNotEmpty);
@@ -50,7 +42,7 @@ void main() {
   });
 
   group('Updated screens smoke tests', () {
-    testWidgets('HomeScreen removes Bare Acts, Proxy, Enrolment banner, Hearing card and shows Roaster & Legal updates', (tester) async {
+    testWidgets('HomeScreen removes Bare Acts, Proxy, Enrolment banner, Hearing card, Roaster, Broadcast and shows Legal updates', (tester) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeScreen(onNavigate: (_) {}))));
       await tester.pumpAndSettle();
 
@@ -58,7 +50,10 @@ void main() {
       expect(find.text('Proxy'), findsNothing);
       expect(find.text('Appearances nearby'), findsNothing);
       expect(find.text('No hearings coming up. Add a case or a hearing date to see it here.'), findsNothing);
-      expect(find.text('Roaster'), findsOneWidget);
+      expect(find.text('Roaster'), findsNothing);
+      expect(find.text('Broadcast'), findsNothing);
+
+      await tester.scrollUntilVisible(find.text('Client requests'), 300, scrollable: find.byType(Scrollable).first);
       expect(find.text('Client requests'), findsOneWidget);
 
       await tester.scrollUntilVisible(find.text('Legal updates'), 300, scrollable: find.byType(Scrollable).first);
@@ -79,7 +74,7 @@ void main() {
       expect(find.text('Forms'), findsOneWidget);
       expect(find.text('PDF Annotator'), findsOneWidget);
       expect(find.text('My Documents'), findsOneWidget);
-      expect(find.text('Roaster'), findsOneWidget);
+      expect(find.text('Roaster'), findsNothing);
       expect(find.text('Proxy'), findsOneWidget);
       expect(find.text('Bar association'), findsOneWidget);
     });
@@ -214,15 +209,11 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('ClientRequestsScreen, DisplayBoardScreen (Roaster), BarAssociationScreen, PoliceAdminScreen, BroadcastScreen render cleanly', (tester) async {
+    testWidgets('ClientRequestsScreen, BarAssociationScreen, PoliceAdminScreen render cleanly', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: ClientRequestsScreen()));
       await tester.pumpAndSettle();
       expect(find.text('Client requests'), findsOneWidget);
       expect(find.text('Hidden'), findsOneWidget);
-
-      await tester.pumpWidget(const MaterialApp(home: DisplayBoardScreen()));
-      await tester.pumpAndSettle();
-      expect(find.text('Roaster'), findsOneWidget);
 
       await tester.pumpWidget(const MaterialApp(home: BarAssociationScreen()));
       await tester.pumpAndSettle();
@@ -231,10 +222,6 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: PoliceAdminScreen()));
       await tester.pumpAndSettle();
       expect(find.text('Police stations'), findsOneWidget);
-
-      await tester.pumpWidget(const MaterialApp(home: BroadcastScreen()));
-      await tester.pumpAndSettle();
-      expect(find.text('Bulk WhatsApp Broadcast'), findsOneWidget);
     });
 
     testWidgets('AdvocateShell replaces Case diary tab with Chat tab and CasesScreen works standalone', (tester) async {

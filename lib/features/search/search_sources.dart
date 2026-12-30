@@ -36,7 +36,6 @@ import '../diary/bar_association_screen.dart';
 import '../diary/bare_acts_screen.dart';
 import '../diary/diary_screen.dart';
 import '../diary/diary_widgets.dart' show openDiaryItem;
-import '../diary/display_board_screen.dart';
 import '../diary/forms_screen.dart';
 import '../diary/leads_screen.dart';
 import '../diary/notes_screen.dart';
@@ -51,7 +50,6 @@ import '../notifications/notification_settings_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../plans/my_plan_screen.dart';
 import '../plans/plans_screen.dart';
-import '../premium/broadcast_screen.dart';
 import '../profile/digital_id_screen.dart';
 import '../profile/edit_profile_screen.dart';
 import '../profile/profile_screen.dart';
@@ -222,7 +220,6 @@ final _pages = <(String, String, Widget Function())>[
   ('Forms', 'templates drafts vakalatnama', () => const FormsScreen()),
   ('Limitation', 'calculator last date period', () => const LimitationScreen()),
   ('Saved calculations', 'limitation', () => const SavedCalculationsScreen()),
-  ('Roaster', 'roster display board bench', () => const DisplayBoardScreen()),
   ('Courts', 'directory', () => const CourtsScreen()),
   ('Live Streams', 'court watch live video hearing vc youtube webcast display board case status', () => const LiveStreamsScreen()),
   ('Court holidays', 'calendar vacation', () => const HolidaysScreen()),
@@ -235,7 +232,6 @@ final _pages = <(String, String, Widget Function())>[
   ('Careers', 'jobs internships vacancies', () => const CareersScreen()),
   ('Legal updates', 'news blogs judgments articles', () => const UpdatesScreen()),
   ('Saved updates', 'bookmarks news', () => const SavedUpdatesScreen()),
-  ('Broadcast', 'announcement', () => const BroadcastScreen()),
   ('Credits', 'balance wallet', () => const CreditsScreen()),
   ('Plans', 'buy upgrade subscription price coupon', () => const PlansScreen()),
   ('My plan', 'subscription limits usage', () => const MyPlanScreen()),

@@ -11,7 +11,6 @@ import '../network/proxy_screen.dart';
 import 'bar_association_screen.dart';
 import 'bare_acts_screen.dart';
 import 'diary_widgets.dart';
-import 'display_board_screen.dart';
 import 'forms_screen.dart';
 import 'leads_screen.dart';
 import 'notes_screen.dart';
@@ -200,7 +199,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 QuickTool(Glyph.pdf, 'PDF Annotator', () => push(context, const PdfAnnotatorScreen()), bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
                 QuickTool(Glyph.documents, 'My Documents', () => push(context, const DocumentVaultScreen(title: 'My documents')), bg: AppColors.greenSoft, fg: AppColors.green),
                 QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
-                QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen()), bg: AppColors.amberSoft, fg: AppColors.amber),
                 QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
                 QuickTool(Glyph.barDirectory, 'Bar association', () => push(context, const BarAssociationScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
               ]),

@@ -62,7 +62,6 @@ import 'package:advocate_sos/features/client/advocate_profile_screen.dart';
 import 'package:advocate_sos/features/client/client_shell.dart';
 import 'package:advocate_sos/features/client/create_lead_screen.dart';
 import 'package:advocate_sos/features/diary/bar_association_screen.dart';
-import 'package:advocate_sos/features/diary/display_board_screen.dart';
 import 'package:advocate_sos/features/diary/leads_screen.dart';
 import 'package:advocate_sos/features/diary/notes_screen.dart';
 import 'package:advocate_sos/features/diary/police_admin_screen.dart';
@@ -86,7 +85,6 @@ import 'package:advocate_sos/features/onboarding/forgot_password_screen.dart';
 import 'package:advocate_sos/features/plans/my_plan_screen.dart';
 import 'package:advocate_sos/features/plans/plan_checkout_screen.dart';
 import 'package:advocate_sos/features/plans/plans_screen.dart';
-import 'package:advocate_sos/features/premium/broadcast_screen.dart';
 import 'package:advocate_sos/features/nearby/nearby_screen.dart';
 import 'package:advocate_sos/data/api/sos_service.dart' show SosCall, SosIncident, SosService;
 import 'package:advocate_sos/features/notifications/notifications_screen.dart';
@@ -317,7 +315,6 @@ void main() {
     '16_sms_fallback': (const SmsFallbackScreen(), null),
     '17_sos_settings': (const SosSettingsScreen(), null),
     '18_diary': (const AdvocateShell(initial: 1), null),
-    '19_display_board': (const DisplayBoardScreen(), null),
     '20_bar_association': (const BarAssociationScreen(), null),
     '20b_police_admin': (const PoliceAdminScreen(), null),
     '21_cases': (const CasesScreen(), null),
@@ -376,7 +373,6 @@ void main() {
         await t.pump(const Duration(milliseconds: 500));
       }
     ),
-    '37_broadcast': (const BroadcastScreen(), null),
     '38_profile': (const ProfileScreen(), null),
     '39_digital_id': (const DigitalIdScreen(demo: DigitalIdData.demo), null),
     '38e_edit_profile': (const EditProfileScreen(), null),

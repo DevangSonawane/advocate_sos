@@ -10,7 +10,6 @@ enum Glyph {
   leads(_leads),
   notes(_notes),
   limitation(_limitation),
-  board(_board),
   courts(_courts),
   live(_live),
   barDirectory(_bar),
@@ -19,7 +18,6 @@ enum Glyph {
   proxy(_proxy),
   nearby(_nearby),
   updates(_updates),
-  broadcast(_broadcast),
   careers(_careers),
   police(_police),
   consult(_consult),
@@ -85,13 +83,6 @@ const _limitation = '''
 <path d="M7.5 3v2.8c0 2 1.5 3.6 3.3 5L12 12l1.2-1.2c1.8-1.4 3.3-3 3.3-5V3M7.5 21v-2.8c0-2 1.5-3.6 3.3-5L12 12l1.2 1.2c1.8 1.4 3.3 3 3.3 5V21"/>
 <path d="M12 12.6v2.4" stroke-width="1.2" stroke-dasharray="0.1 1.6"/>''';
 
-const _board = '''
-<rect x="2.5" y="4" width="19" height="13" rx="3" $_tint/>
-<rect x="2.5" y="4" width="19" height="13" rx="3"/>
-<path d="M9 21h6M12 17v4M6.5 10h5M6.5 13.2h8"/>
-<circle cx="17" cy="8.8" r="1.5" $_dot/>
-<circle cx="17" cy="8.8" r="3" stroke-width="1" stroke-opacity=".4"/>''';
-
 const _courts = '''
 <path d="M12 3l8.5 4.5h-17z" $_tint/>
 <path d="M3.5 7.5L12 3l8.5 4.5zM4.5 10h15M6.2 10v7M10 10v7M14 10v7M17.8 10v7M4.5 17.2h15M3 20.5h18"/>
@@ -140,12 +131,6 @@ const _updates = '''
 <path d="M16.4 17.7V6.6A2.6 2.6 0 0 0 13.8 4H5.6A2.6 2.6 0 0 0 3 6.6v10.8A2.6 2.6 0 0 0 5.6 20h13.1a2.3 2.3 0 0 0 2.3-2.3V9.6A1.6 1.6 0 0 0 19.4 8h-3M18.7 20a2.3 2.3 0 0 1-2.3-2.3"/>
 <rect x="6" y="7.4" width="4.2" height="3.6" rx=".8" fill="currentColor" fill-opacity=".38" stroke="none"/>
 <path d="M12.6 8h1.2M12.6 10.6h1.2M6 14h7.8M6 16.8h5"/>''';
-
-const _broadcast = '''
-<path d="M4 10.2v3.6A1.5 1.5 0 0 0 5.5 15.3H7.4l6.6 4V4.7L7.4 8.7H5.5A1.5 1.5 0 0 0 4 10.2z" $_tint/>
-<path d="M4 10.2v3.6A1.5 1.5 0 0 0 5.5 15.3H7.4l6.6 4V4.7L7.4 8.7H5.5A1.5 1.5 0 0 0 4 10.2zM7.4 8.7v6.6M7.6 15.4l1.1 4"/>
-<path d="M17.4 9.4a3.6 3.6 0 0 1 0 5.2"/>
-<path d="M19.8 7a7 7 0 0 1 0 10" stroke-opacity=".45"/>''';
 
 const _careers = '''
 <rect x="3" y="7" width="18" height="13" rx="3" $_tint/>

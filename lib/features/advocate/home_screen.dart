@@ -20,7 +20,6 @@ import '../nearby/availability_card.dart';
 import '../nearby/nearby_screen.dart';
 import '../network/careers_screen.dart';
 import '../notifications/notifications_screen.dart';
-import '../premium/broadcast_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/universal_search_screen.dart';
 import '../shared/home_widgets.dart';
@@ -95,7 +94,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     QuickTool(Glyph.cnr, 'CNR', () => push(context, const CnrLookupScreen())),
                     QuickTool(Glyph.nearby, 'Nearby', () => push(context, const NearbyScreen())),
                     QuickTool(Glyph.updates, 'Updates', () => push(context, const UpdatesScreen())),
-                    QuickTool(Glyph.broadcast, 'Broadcast', () => push(context, const BroadcastScreen())),
                     QuickTool(Glyph.careers, 'Careers', () => push(context, const CareersScreen())),
                   ],
                 ),
