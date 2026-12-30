@@ -65,6 +65,8 @@ dependencies:
   video_player: ^2.14.1
   pro_video_editor: ^2.65.0
   flutter_markdown_plus: ^1.1.0
+  pdfium_flutter: ^0.4.3
+  ffi: ^2.1.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

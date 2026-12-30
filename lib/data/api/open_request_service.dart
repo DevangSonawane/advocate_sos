@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../services/availability_tracker.dart';
 import 'api_client.dart';
 import 'api_error.dart';
 import 'demo_backend.dart';
@@ -12,6 +13,16 @@ const requestUrgencies = <String, String>{'today': 'Today', 'this_week': 'This w
 const requestOpenFor = <String, String>{'today': '24 hours', 'this_week': '3 days', 'flexible': '7 days'};
 const requestReportReasons = <String, String>{'fake': 'Not a real request', 'spam': 'Spam', 'offensive': 'Offensive', 'other': 'Something else'};
 const requestCloseReasons = <String, String>{'found_advocate': 'I found an advocate', 'not_needed': 'I don\'t need one any more', 'other': 'Another reason'};
+
+/// When an advocate's list of nearby requests may have changed.
+const nearbyRequestEvents = {'connect', 'open_request:updated', 'open_request:nearby', AvailabilityTracker.placeChanged};
+
+/// The server announces new requests only by push, and not to everyone (none
+/// at night, few a day): the lists also ask by themselves.
+const nearbyRequestsEvery = Duration(minutes: 1);
+
+/// The radius when none is chosen.
+const nearbyRequestsKm = 10;
 
 String requestStatusLabel(String s) => switch (s) {
       'open' => 'Open',

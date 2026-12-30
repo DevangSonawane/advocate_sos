@@ -12,7 +12,7 @@ import '../../data/api/nearby_service.dart';
 import '../../data/api/note_service.dart';
 import '../../data/api/proxy_service.dart';
 import '../../data/api/updates_service.dart';
-import '../../data/mock.dart';
+import '../../data/bare_acts.dart';
 import '../cases/case_detail_screen.dart';
 import '../cases/cases_screen.dart';
 import '../cases/client_requests_screen.dart';
@@ -188,7 +188,7 @@ List<SearchSource> searchSources() {
             SearchHit(j.title, subtitle: _join([j.orgName, j.city]), open: _to(() => JobDetailScreen(jobId: j.id, initial: j))),
         ]),
     SearchSource('Bare Acts', LucideIcons.bookOpen, (q) async => [
-          for (final a in Mock.bareActs)
+          for (final a in bareActs)
             if (searchMatches(q, [a.name, a.short, a.replaces, '${a.year}']))
               SearchHit(a.name, subtitle: _join([a.short, '${a.year}']), open: _to(() => BareActsScreen(initialQuery: a.short))),
         ]),

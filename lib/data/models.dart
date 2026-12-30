@@ -238,13 +238,3 @@ class LegalUpdate {
   final String excerpt;
   final String source;
 }
-
-class BareAct {
-  const BareAct(this.name, this.year, this.short, this.sections, {this.isNew = false, this.replaces});
-  final String name;
-  final int year;
-  final String short;
-  final int sections;
-  final bool isNew;
-  final String? replaces;
-}

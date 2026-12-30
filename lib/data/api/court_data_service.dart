@@ -889,8 +889,8 @@ class CourtDataService extends ChangeNotifier {
       });
 
   /// The act when the name is clear, else the ones to choose from.
-  Future<(ActRef?, List<ActRef>)> resolveAct(String name, {String? state}) => _ask(() async {
-        final j = await api.get('/v1/acts/resolve', query: {'name': name.trim(), 'state': trimmed(state)?.toUpperCase()});
+  Future<(ActRef?, List<ActRef>)> resolveAct(String name, {String? state, int? year}) => _ask(() async {
+        final j = await api.get('/v1/acts/resolve', query: {'name': name.trim(), 'state': trimmed(state)?.toUpperCase(), 'year': year?.toString()});
         return (ActRef.fromJson(j?['match']), [for (final c in jItems(j, 'candidates')) ActRef.fromJson(c)!]);
       });
 

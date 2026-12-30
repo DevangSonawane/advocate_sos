@@ -44,6 +44,30 @@ class Pager<T> extends ChangeNotifier {
     }
   }
 
+  /// Reads the first page again without clearing the list or showing an
+  /// error: for refreshes the person didn't ask for. Further down the list,
+  /// only new items are added on top, so nothing they are reading goes away.
+  Future<void> refresh(Object Function(T) id) async {
+    if (!loaded) return load(reset: true);
+    if (loading) return;
+    final seq = _seq;
+    try {
+      final (page, next) = await fetch(null);
+      if (seq != _seq) return;
+      error = null;
+      if (items.length <= page.length || cursor == null) {
+        items
+          ..clear()
+          ..addAll(page);
+        cursor = next;
+      } else {
+        final have = {for (final i in items) id(i)};
+        items.insertAll(0, page.where((i) => !have.contains(id(i))));
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
   void more() {
     if (hasMore && !loading && error == null) load();
   }

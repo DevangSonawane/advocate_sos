@@ -89,9 +89,22 @@ mixin LiveRefresh<W extends StatefulWidget> on State<W> {
     });
   }
 
+  Timer? _poll;
+
+  /// For lists the server sends no event for: asks again every [every] while
+  /// this screen is the one on show.
+  void pollLive(Duration every, VoidCallback onTime) {
+    _poll?.cancel();
+    _poll = Timer.periodic(every, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (mounted && (state == null || state == AppLifecycleState.resumed) && (ModalRoute.of(context)?.isCurrent ?? true)) onTime();
+    });
+  }
+
   @override
   void dispose() {
     _live?.cancel();
+    _poll?.cancel();
     super.dispose();
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -9,6 +10,7 @@ import '../mock.dart';
 import '../models.dart' as m;
 import 'api_client.dart';
 import 'auth_service.dart';
+import 'demo_pdf.dart';
 import 'court_service.dart' show courtKinds, courtLiveTypes;
 import 'token_store.dart';
 
@@ -836,7 +838,12 @@ class DemoBackend {
     if (p.length == 4 && p[3] == 'content' && r.method == 'PUT') {
       if (r.bodyBytes.length != f['sizeBytes']) return _err(422, 'UPLOAD_MISMATCH', 'The file didn\'t arrive whole. Try again.');
       f['got'] = true;
+      f['bytes'] = r.bodyBytes;
       return http.Response('', 200);
+    }
+    if (p.length == 4 && p[3] == 'content' && r.method == 'GET') {
+      final bytes = f['bytes'] as Uint8List? ?? (f['mime'] == 'application/pdf' ? demoBailApplication : null);
+      return bytes == null ? _notFound() : http.Response.bytes(bytes, 200, headers: {'content-type': '${f['mime']}'});
     }
     if (p.length == 4 && p[3] == 'complete' && r.method == 'POST') {
       if (f['got'] != true && f['uploadStatus'] != 'uploaded') return _err(409, 'UPLOAD_NOT_FOUND', 'The file hasn\'t been uploaded yet.');

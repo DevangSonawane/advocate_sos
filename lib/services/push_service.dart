@@ -15,6 +15,7 @@ import '../data/api/notification_service.dart';
 import '../features/notifications/deep_link.dart';
 import '../state/nav.dart';
 import '../state/session.dart';
+import 'realtime_service.dart';
 import 'sos_runtime.dart';
 
 /// Pushes that arrive while the app is in the background or closed are shown
@@ -245,6 +246,8 @@ class PushService {
     // Already reading that chat: no banner.
     if (type == 'chat.message' && data['threadId'] != null && data['threadId'] == ChatService.instance.openThreadId) return;
     if (type.startsWith('credits.')) CreditService.instance.refreshQuietly();
+    // There is no socket event for it: open lists reload on this.
+    if (type == 'open_request.nearby') RealtimeService.instance.handle('open_request:nearby', data);
     showBanner(id: data['notificationId'], title: m.notification?.title ?? 'Advo360', body: m.notification?.body, deepLink: deepLinkForPush(data));
   }
 

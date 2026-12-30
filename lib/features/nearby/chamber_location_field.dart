@@ -1,5 +1,6 @@
 import '../../core/ui.dart';
 import '../../data/api/nearby_service.dart';
+import '../../services/availability_tracker.dart';
 import '../../services/location_service.dart';
 import '../../services/places_service.dart';
 import 'place_search_screen.dart';
@@ -41,6 +42,7 @@ class _ChamberLocationFieldState extends State<ChamberLocationField> {
       final r = await NearbyService.instance.setChamberLocation(l);
       if (!mounted) return;
       setState(() => loc = r);
+      AvailabilityTracker.announcePlace();
       showToast(context, r == null ? 'Chamber location removed.' : 'Chamber location saved.');
     } catch (e) {
       if (mounted) showApiError(context, e);

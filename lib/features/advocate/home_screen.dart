@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../core/ui.dart';
+import '../../data/api/api_error.dart';
 import '../../data/api/me_service.dart';
 import '../../data/api/open_request_service.dart';
 import '../../data/models.dart';
@@ -126,13 +127,14 @@ class _ClientRequestsCarousel extends StatefulWidget {
 /// `GET /v1/open-requests/home`: the newest few near my chamber.
 class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with LiveRefresh {
   OpenRequestHome? home;
-  bool failed = false;
+  Object? error;
 
   @override
   void initState() {
     super.initState();
     _load();
-    listenLive(const {'connect', 'open_request:updated'}, (_) => _load());
+    listenLive(nearbyRequestEvents, (_) => _load());
+    pollLive(nearbyRequestsEvery, _load);
   }
 
   Future<void> _load() async {
@@ -141,11 +143,11 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
       if (mounted) {
         setState(() {
           home = h;
-          failed = false;
+          error = null;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => failed = home == null);
+    } catch (e) {
+      if (mounted) setState(() => error = e);
     }
   }
 
@@ -173,7 +175,16 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
     void all() => push(context, const ClientRequestsScreen()).then((_) {
           if (mounted) _load();
         });
-    if (h == null) return failed ? _note(LucideIcons.inbox, 'Client requests', 'Available once your enrolment is verified', all) : const LoadingBlock();
+    if (h == null) {
+      return switch (error) {
+        null => const LoadingBlock(),
+        ApiException(code: 'ADVOCATE_NOT_VERIFIED' || 'FORBIDDEN') => _note(LucideIcons.badgeCheck, 'Client requests', 'Available once your enrolment is verified', all),
+        final e => _note(LucideIcons.rotateCw, 'Couldn\'t load client requests', '${e is ApiException ? apiErrorText(e) : 'Something went wrong.'} Tap to try again.', () {
+            setState(() => error = null);
+            _load();
+          }),
+      };
+    }
     if (h.locationNeeded) {
       return _note(LucideIcons.mapPin, 'Set your chamber location', 'To see requests from clients nearby', () async {
         await askChamberLocation(context);
@@ -182,10 +193,7 @@ class _ClientRequestsCarouselState extends State<_ClientRequestsCarousel> with L
     }
     final items = h.items;
     if (items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-        child: Text('No requests near you', style: AppText.bodySm),
-      );
+      return _note(LucideIcons.inbox, 'No requests within $nearbyRequestsKm km', 'Look further, or check the location used', all);
     }
 
     return AutoCarousel(

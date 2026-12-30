@@ -25,6 +25,7 @@ import 'package:advocate_sos/features/courtdata/judges_screens.dart';
 import 'package:advocate_sos/features/courtdata/today_in_court.dart';
 import 'package:advocate_sos/features/courts/court_detail_screen.dart';
 import 'package:advocate_sos/features/diary/bar_association_screen.dart';
+import 'package:advocate_sos/features/diary/bare_acts_screen.dart';
 import 'package:advocate_sos/features/notifications/deep_link.dart';
 import 'package:advocate_sos/features/plans/plan_limit_sheet.dart';
 import 'package:advocate_sos/state/session.dart';
@@ -426,6 +427,49 @@ void main() {
     });
   });
 
+  group('Bare Acts', () {
+    testWidgets('a card opens the act, and its sections come from India Code', (t) async {
+      await open(t, const BareActsScreen());
+      await tap(t, 'Bharatiya Nyaya Sanhita, 2023');
+      expect(find.byType(ActScreen), findsOneWidget);
+      expect(demo.log.where((l) => l.contains('/acts/')), isEmpty);
+      await tap(t, 'Cheating');
+      expect(find.textContaining('Sample text of this section'), findsOneWidget);
+      expect(demo.log.where((l) => l.contains('/acts/section')), hasLength(1));
+      await close(t);
+    });
+
+    testWidgets('an act India Code doesn\'t know is said plainly, never made up', (t) async {
+      await open(t, const BareActsScreen());
+      await tap(t, 'Consumer Protection Act, 2019');
+      await t.enterText(find.byType(TextFormField), '35');
+      await tap(t, 'Open');
+      expect(find.textContaining('couldn\'t be found in India Code'), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('the search box searches every act, not only the cards', (t) async {
+      await open(t, const BareActsScreen());
+      await t.enterText(find.byType(TextField).first, 'cheating');
+      await settle(t);
+      expect(find.text('Limitation Act, 1963'), findsNothing);
+      await tap(t, 'Search “cheating” in all acts');
+      expect(find.text('Results (2)'), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('the finder opens the new section', (t) async {
+      await open(t, const BareActsScreen());
+      await tap(t, 'Old → new section finder');
+      await t.enterText(find.byType(TextField).last, '420');
+      await settle(t);
+      await tap(t, 'BNS s.318(4)');
+      expect(find.byType(ActSectionScreen), findsOneWidget);
+      expect(find.text('BNS · Section 318'), findsOneWidget);
+      await close(t);
+    });
+  });
+
   group('17-9 FIR', () {
     const fir = FirDetails(caseNumber: '142', policeStation: 'Shivajinagar', year: '2025');
 
@@ -535,6 +579,7 @@ void main() {
       CourtJudgesScreen(courtId: 'ct-pune', courtName: 'District and Sessions Court, Pune'),
       CaseProvisionsScreen(caseId: 'c1'),
       IndiaCodeScreen(initialTab: 2),
+      BareActsScreen(),
       FirScreen(caseId: 'c1', fir: FirDetails(caseNumber: '142', policeStation: 'Shivajinagar', year: '2025')),
     ]) {
       await open(t, s, width: 320);

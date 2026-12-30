@@ -4,6 +4,7 @@ import '../../data/api/case_service.dart' show caseTypes;
 import '../../data/api/consultation_service.dart' show preferredModeLabel;
 import '../../data/api/open_request_service.dart';
 import '../../data/api/pager.dart';
+import '../../services/availability_tracker.dart';
 import '../chat/chat_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/slot_form.dart' show askReport;
@@ -113,7 +114,8 @@ class _ClientRequestsViewState extends State<ClientRequestsView> with LiveRefres
     super.initState();
     pager.load(reset: true);
     CreditService.instance.refreshQuietly();
-    listenLive(const {'connect', 'open_request:updated'}, (_) => pager.load(reset: true));
+    listenLive(nearbyRequestEvents, (_) => _again());
+    pollLive(nearbyRequestsEvery, () => tab == 0 ? _again() : null);
   }
 
   @override
@@ -121,6 +123,8 @@ class _ClientRequestsViewState extends State<ClientRequestsView> with LiveRefres
     pager.dispose();
     super.dispose();
   }
+
+  Future<void> _again() => pager.refresh((r) => r.id);
 
   void _drop(OpenRequest r) => pager.replaceWhere((x) => x.id == r.id, (_) => null);
 
@@ -174,7 +178,7 @@ class _ClientRequestsViewState extends State<ClientRequestsView> with LiveRefres
             pager: pager,
             empty: ask ? 'Where is your chamber?' : switch (tab) { 1 => 'Nothing accepted yet', 2 => 'Nothing hidden', _ => filter.active ? 'No requests match' : 'No requests near you' },
             emptyIcon: ask ? LucideIcons.mapPin : LucideIcons.inbox,
-            emptyDetail: ask ? 'Set it to see requests from clients nearby.' : (tab == 0 ? 'New requests from clients near you appear here.' : null),
+            emptyDetail: ask ? 'Set it to see requests from clients nearby.' : (tab == 0 ? 'New ones appear here by themselves. Clients you already chat with, and requests three advocates took, aren\'t listed.' : null),
             header: [
               if (!widget.embedded) ...[const PageHeading('Client requests'), const SizedBox(height: Space.md)],
               Padding(
@@ -193,9 +197,18 @@ class _ClientRequestsViewState extends State<ClientRequestsView> with LiveRefres
                   if (tab == 0) ...[const SizedBox(width: 8), CircleIconButton(LucideIcons.slidersHorizontal, badge: filter.active, onTap: _filters)],
                 ]),
               ),
+              if (tab == 0 && pager.loaded && !ask) _MatchedTo(km: filter.radiusKm ?? nearbyRequestsKm),
               const SizedBox(height: Space.md),
             ],
             footer: [
+              if (tab == 0 && !ask && pager.loaded && pager.items.isEmpty && (filter.radiusKm ?? nearbyRequestsKm) < 25)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+                  child: AppButton('Look within 25 km', tone: ButtonTone.secondary, icon: LucideIcons.radar, onTap: () {
+                    setState(() => filter = RequestFilter(matterTypes: filter.matterTypes, radiusKm: 25, urgency: filter.urgency, postedWithin: filter.postedWithin, sort: filter.sort));
+                    pager.load(reset: true);
+                  }),
+                ),
               if (ask)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -214,6 +227,29 @@ class _ClientRequestsViewState extends State<ClientRequestsView> with LiveRefres
               },
               onHide: tab == 2 ? () => _unhide(r) : () => _hide(r),
             ),
+          );
+        },
+      );
+}
+
+/// Where the list is looking: the live location when it is fresh, else the
+/// chamber. Tapping sets the chamber.
+class _MatchedTo extends StatelessWidget {
+  const _MatchedTo({required this.km});
+  final int km;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: AvailabilityTracker.instance,
+        builder: (context, _) {
+          final live = AvailabilityTracker.instance.live;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+            child: Row(children: [
+              Icon(live ? LucideIcons.locateFixed : LucideIcons.mapPin, size: 14, color: AppColors.ink3),
+              const SizedBox(width: 6),
+              Expanded(child: Text('Within $km km of ${live ? 'your live location' : 'your chamber'}', style: AppText.caption)),
+              if (!live) TextLink('Change', onTap: () => askChamberLocation(context)),
+            ]),
           );
         },
       );

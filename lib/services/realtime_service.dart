@@ -165,8 +165,8 @@ class RealtimeService {
   }
 
   /// Passes an event on to the open screens. A chat message I'm not looking
-  /// at also moves the Chats badge.
-  @visibleForTesting
+  /// at also moves the Chats badge. Pushes and the app's own changes come
+  /// this way too.
   void handle(String name, Map<String, dynamic> data) {
     if (name == 'chat:message' && data['kind'] != 'system' && data['senderId'] != ChatService.instance.myId && data['threadId'] != ChatService.instance.openThreadId) {
       Session.instance.setUnreadChat(Session.instance.counts.unreadChat + 1);

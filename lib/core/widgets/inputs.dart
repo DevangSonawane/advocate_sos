@@ -131,9 +131,10 @@ class SelectField extends StatelessWidget {
 }
 
 class SearchField extends StatelessWidget {
-  const SearchField({super.key, this.hint = 'Search', this.trailing, this.controller, this.onChanged, this.autofocus = false});
+  const SearchField({super.key, this.hint = 'Search', this.trailing, this.controller, this.onChanged, this.onSubmitted, this.autofocus = false});
   final String hint;
   final Widget? trailing;
+  final ValueChanged<String>? onSubmitted;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final bool autofocus;
@@ -149,6 +150,7 @@ class SearchField extends StatelessWidget {
             child: TextField(
               controller: controller,
               onChanged: onChanged,
+              onSubmitted: onSubmitted,
               autofocus: autofocus,
               textInputAction: TextInputAction.search,
               style: AppText.body.copyWith(color: AppColors.ink),

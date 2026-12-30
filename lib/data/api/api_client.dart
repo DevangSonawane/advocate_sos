@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -127,6 +128,18 @@ class ApiClient {
       }
       rethrow;
     }
+  }
+
+  /// A stored file's bytes from its short-lived link: a plain GET.
+  Future<Uint8List> getBytes(String url) async {
+    final http.Response r;
+    try {
+      r = await _http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+    } catch (_) {
+      throw ApiException.network();
+    }
+    if (r.statusCode != 200) throw ApiException('LINK_INVALID', 'This file couldn\'t be downloaded. Try again.', status: r.statusCode);
+    return r.bodyBytes;
   }
 
   /// Step 2 of an upload: PUT the raw bytes to the signed [url] with exactly

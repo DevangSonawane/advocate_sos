@@ -27,6 +27,7 @@ import 'package:advocate_sos/features/sos/sos_call_screen.dart';
 import 'package:advocate_sos/services/call_media.dart';
 import 'package:advocate_sos/services/realtime_service.dart';
 import 'fake_call_media.dart';
+import 'real_pdf.dart';
 
 import 'package:advocate_sos/data/api/chat_service.dart' show ChatThreadInfo;
 import 'package:advocate_sos/features/cases/credits_screen.dart';
@@ -35,7 +36,11 @@ import 'package:advocate_sos/features/client/my_requests_screen.dart';
 import 'package:advocate_sos/features/consultations/consultation_screen.dart';
 import 'package:advocate_sos/features/consultations/consultations_screen.dart';
 import 'package:advocate_sos/features/courts/court_requests_screen.dart';
+import 'package:advocate_sos/data/bare_acts.dart';
+import 'package:advocate_sos/data/api/demo_pdf.dart';
 import 'package:advocate_sos/data/mock.dart';
+import 'package:advocate_sos/features/courtdata/acts_screens.dart';
+import 'package:advocate_sos/features/diary/bare_acts_screen.dart';
 import 'package:advocate_sos/features/advocate/advocate_shell.dart';
 import 'package:advocate_sos/features/cases/case_form_screen.dart';
 import 'package:advocate_sos/features/cases/recently_deleted_screen.dart';
@@ -133,6 +138,7 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  PdfViewerScreen.opener = RealPdf.open;
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
@@ -318,7 +324,12 @@ void main() {
     '22_case_detail': (CaseDetailScreen(caseId: c.id), null),
     '23_case_fees': (CaseDetailScreen(caseId: c.id, initialTab: 3), null),
     '24_case_documents': (CaseDetailScreen(caseId: c.id, initialTab: 4), null),
-    '25_pdf_annotate': (PdfViewerScreen(doc: c.docs.first), null),
+    '25_pdf_annotate': (PdfViewerScreen(name: c.docs.first.name, load: () async => demoBailApplication), _pdfMarks),
+    '25b_pdf_list': (const PdfAnnotatorScreen(), null),
+    '56_bare_acts': (const BareActsScreen(), null),
+    '56b_act': (ActScreen(act: bareActs.first), null),
+    '56c_act_section': (ActSectionScreen.of(bareActs.first, '318'), null),
+    '56d_india_code': (const IndiaCodeScreen(initialQuery: 'cheating'), null),
     '26_limitation': (const LimitationScreen(), null),
     '27_cnr_lookup': (const CnrLookupScreen(), null),
     '28_vault': (const DocumentVaultScreen(), null),
@@ -680,3 +691,22 @@ SosIncident _sos(String status, {bool video = true}) => SosIncident.fromJson({
       'addressText': 'Near FC Road bus stop, Shivajinagar',
       'videoAvailable': video,
     });
+
+Future<void> _pdfMarks(WidgetTester t) async {
+  await settleReal(t);
+  Offset at(double x, double y) => t.getRect(find.byKey(const ValueKey(0))).topLeft + Offset(x * 366, y * 366 * 842 / 595);
+  await t.tap(find.text('Highlight'));
+  await t.pump();
+  await t.dragFrom(at(.14, .36), const Offset(230, 9));
+  await t.tap(find.text('Underline'));
+  await t.pump();
+  await t.dragFrom(at(.14, .28), const Offset(200, 0));
+  await t.tap(find.text('Draw'));
+  await t.pump();
+  final g = await t.startGesture(at(.2, .6));
+  for (var i = 0; i < 20; i++) {
+    await g.moveBy(Offset(8, i.isEven ? 9 : -9));
+  }
+  await g.up();
+  await t.pump(const Duration(milliseconds: 300));
+}

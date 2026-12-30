@@ -6,6 +6,7 @@ import '../data/api/api_error.dart';
 import '../data/api/nearby_service.dart';
 import '../state/session.dart';
 import 'location_service.dart';
+import 'realtime_service.dart';
 
 /// The verified advocate's one "Available" switch (Nearby **and** SOS) and
 /// the live location heartbeat (guide M14 §14.b): send at once when turned
@@ -24,6 +25,14 @@ class AvailabilityTracker extends ChangeNotifier {
 
   /// The last answer said the advocate isn't verified (403): hide the switch.
   bool locked = false;
+
+  /// The app's own event: client requests are matched to another place now
+  /// (a live point was sent, sharing changed or the chamber moved).
+  static const placeChanged = 'place:changed';
+  static void announcePlace() => RealtimeService.instance.handle(placeChanged, const {});
+
+  /// Client requests are matched to the live location, not the chamber.
+  bool get live => state?.fresh ?? false;
 
   Timer? _timer;
   StreamSubscription<dynamic>? _bg;
@@ -118,6 +127,7 @@ class AvailabilityTracker extends ChangeNotifier {
     try {
       state = await NearbyService.instance.setAvailability(locationSharing: v);
       if (v && available) await _beat(force: true);
+      if (!v) announcePlace();
     } finally {
       saving = false;
       notifyListeners();
@@ -198,6 +208,7 @@ class AvailabilityTracker extends ChangeNotifier {
         state = Availability(available: s.available, sosRadiusKm: s.sosRadiusKm, locationSharing: fresh != null || s.locationSharing, liveLocationFreshUntil: fresh);
         notifyListeners();
       }
+      if (fresh != null) announcePlace();
     } on ApiException catch (e) {
       // 12 per minute: slow the timer down.
       if (e.code == 'RATE_LIMITED') {

@@ -6,6 +6,7 @@ import '../../data/api/api_error.dart';
 import '../../data/api/case_service.dart';
 import '../../data/api/file_service.dart';
 import '../../data/api/pager.dart';
+import 'pdf_viewer_screen.dart';
 
 /// Document vault (`GET /v1/documents?folder=&access=`): folder tiles with
 /// counts, storage used, and every document.
@@ -204,25 +205,31 @@ class _CaseDocumentsTabState extends State<CaseDocumentsTab> {
 Future<CaseDocument?> uploadDocument(BuildContext context, {String? caseId}) async {
   final f = await pickFileSheet(context, title: 'Upload document', allowDocuments: true);
   if (f == null || !context.mounted) return null;
+  return uploadDocumentFile(context, f, caseId: caseId);
+}
+
+/// The same for a file we already have (an annotated PDF).
+Future<CaseDocument?> uploadDocumentFile(BuildContext context, LocalFile f, {String? caseId, String title = 'Upload document', String folder = 'Pleadings'}) async {
   final problem = FileService.check(f, 'document');
   if (problem != null) {
     showToast(context, problem, icon: LucideIcons.circleAlert);
     return null;
   }
-  return showAppSheet<CaseDocument>(context, title: 'Upload document', child: _UploadForm(file: f, caseId: caseId));
+  return showAppSheet<CaseDocument>(context, title: title, child: _UploadForm(file: f, caseId: caseId, folder: folder));
 }
 
 class _UploadForm extends StatefulWidget {
-  const _UploadForm({required this.file, this.caseId});
+  const _UploadForm({required this.file, this.caseId, required this.folder});
   final LocalFile file;
   final String? caseId;
+  final String folder;
   @override
   State<_UploadForm> createState() => _UploadFormState();
 }
 
 class _UploadFormState extends State<_UploadForm> {
   late final name = TextEditingController(text: widget.file.name.replaceAll(RegExp(r'\.[A-Za-z0-9]+$'), ''));
-  String folder = 'Pleadings';
+  late String folder = widget.folder;
   String access = 'private';
   double? progress;
   String? error;
@@ -320,6 +327,7 @@ class DocumentRow extends StatelessWidget {
         child: Builder(
           builder: (ctx) => GroupedList(inset: 56, children: [
             ListRow(leading: const Icon(LucideIcons.externalLink, size: 18, color: AppColors.navy), title: 'Open', onTap: () => Navigator.of(ctx).pop('open')),
+            if (d.kind == 'pdf') ListRow(leading: const Icon(LucideIcons.highlighter, size: 18, color: AppColors.navy), title: 'Annotate', onTap: () => Navigator.of(ctx).pop('annotate')),
             ListRow(leading: const Icon(LucideIcons.pencil, size: 18, color: AppColors.ink2), title: 'Rename, move or share', onTap: () => Navigator.of(ctx).pop('edit')),
             if (d.caseId != null) ListRow(leading: const Icon(LucideIcons.unlink, size: 18, color: AppColors.ink2), title: 'Detach from case', onTap: () => Navigator.of(ctx).pop('detach')),
             ListRow(leading: const Icon(LucideIcons.trash2, size: 18, color: AppColors.oxblood), title: 'Delete', onTap: () => Navigator.of(ctx).pop('delete')),
@@ -332,6 +340,8 @@ class DocumentRow extends StatelessWidget {
       switch (a) {
         case 'open':
           await _open(context);
+        case 'annotate':
+          if (await push<bool>(context, PdfViewerScreen.document(d)) == true) onChanged?.call();
         case 'edit':
           if (await showAppSheet<CaseDocument>(context, title: 'Edit document', child: _EditDoc(d: d)) != null) onChanged?.call();
         case 'detach':

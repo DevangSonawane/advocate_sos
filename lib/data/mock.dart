@@ -377,17 +377,6 @@ abstract final class Mock {
     ),
   ];
 
-  static const bareActs = [
-    BareAct('Bharatiya Nyaya Sanhita', 2023, 'BNS', 358, isNew: true, replaces: 'IPC, 1860'),
-    BareAct('Bharatiya Nagarik Suraksha Sanhita', 2023, 'BNSS', 531, isNew: true, replaces: 'CrPC, 1973'),
-    BareAct('Bharatiya Sakshya Adhiniyam', 2023, 'BSA', 170, isNew: true, replaces: 'Evidence Act, 1872'),
-    BareAct('Code of Civil Procedure', 1908, 'CPC', 158),
-    BareAct('Negotiable Instruments Act', 1881, 'NI Act', 147),
-    BareAct('Consumer Protection Act', 2019, 'CPA', 107),
-    BareAct('Limitation Act', 1963, 'LA', 32),
-    BareAct('Hindu Marriage Act', 1955, 'HMA', 30),
-  ];
-
   static const forms = [
     ('Vakalatnama', 'District Court, Pune', 'PDF · 1 page'),
     ('Bail bond (Form 45)', 'BNSS', 'PDF · 2 pages'),

@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/court_data_service.dart';
+import '../../data/bare_acts.dart';
 import 'court_widgets.dart';
 
 /// Acts and sections a linked case is under, with the section text (17-7).
@@ -110,27 +111,125 @@ class _FoldingState extends State<_Folding> {
 }
 
 class ActSectionScreen extends StatelessWidget {
-  const ActSectionScreen({super.key, required this.actKey, required this.number, this.unit});
-  final String actKey;
+  const ActSectionScreen({super.key, required String this.actKey, required this.number, this.unit}) : act = null;
+
+  /// A section of an act we know only by name: India Code is asked for its key.
+  const ActSectionScreen.of(BareAct this.act, this.number, {super.key, this.unit}) : actKey = null;
+
+  final String? actKey;
+  final BareAct? act;
   final String number;
   final String? unit;
   @override
-  Widget build(BuildContext context) => CourtPage<ActSection?>(
-        title: '${actUnitLabel(unit)} $number',
+  Widget build(BuildContext context) => CourtPage<ActSection>(
+        title: '${act == null ? '' : '${act!.short} · '}${actUnitLabel(unit)} $number',
         load: () async {
+          final key = actKey ?? (await indiaCodeAct(act!)).key!;
           try {
-            return await CourtDataService.instance.section(actKey, number, unit: unit);
+            return await CourtDataService.instance.section(key, number, unit: unit);
           } on ApiException catch (e) {
             if (e.code == 'NOT_FOUND') throw ApiException('NOT_IN_INDIA_CODE', 'This section isn\'t in India Code. Check the act and the number.', status: 404);
             rethrow;
           }
         },
-        builder: (_, s) => [if (s != null) SectionView(section: s)],
+        builder: (_, s) => [SectionView(section: s)],
       );
 }
 
+final _known = <String, ActRef>{};
+
+/// [a] in India Code. Remembered while the app is open: lookups are counted.
+Future<ActRef> indiaCodeAct(BareAct a) async {
+  if (_known[a.short] case final r?) return r;
+  final (match, others) = await CourtDataService.instance.resolveAct(a.name, year: a.year);
+  // Never a guess: the clear match or the same name, of the same year.
+  bool fits(ActRef r) => r.key != null && (r.year == null || r.year == a.year);
+  final r = match != null && fits(match) ? match : others.where((r) => fits(r) && (r.title ?? '').toLowerCase().contains(a.name.toLowerCase())).firstOrNull;
+  if (r == null) throw ApiException('NOT_IN_INDIA_CODE', 'This act couldn\'t be found in India Code. Try the search.', status: 404);
+  return _known[a.short] = r;
+}
+
+/// One act: open any section by its number, or one that is often used.
+class ActScreen extends StatefulWidget {
+  const ActScreen({super.key, required this.act});
+  final BareAct act;
+  @override
+  State<ActScreen> createState() => _ActScreenState();
+}
+
+class _ActScreenState extends State<ActScreen> {
+  final number = TextEditingController();
+  String unit = 's';
+  String? error;
+  bool busy = false;
+
+  @override
+  void dispose() {
+    number.dispose();
+    super.dispose();
+  }
+
+  void _open() {
+    final n = number.text.trim();
+    final ok = _number.hasMatch(n);
+    setState(() => error = ok ? null : 'Enter the number, e.g. 5 or 13B.');
+    if (!ok) return;
+    FocusScope.of(context).unfocus();
+    push(context, ActSectionScreen.of(widget.act, n, unit: unit));
+  }
+
+  Future<void> _whole() async {
+    setState(() => busy = true);
+    try {
+      final r = await indiaCodeAct(widget.act);
+      if (!mounted) return;
+      r.url == null ? showToast(context, 'India Code has no link for this act.', icon: LucideIcons.circleAlert) : await openExternal(context, r.url!);
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.act;
+    return Scaffold(
+      appBar: const TopBar(),
+      body: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
+        PageHeading(a.title),
+        const SizedBox(height: 4),
+        courtPad(Text(a.replaces == null ? a.short : '${a.short} · replaces ${a.replaces}', style: AppText.caption)),
+        const SizedBox(height: Space.md),
+        CourtDataGate(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            courtPad(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final u in ['s', if (a.short == 'CPC') ...['o', 'r'], 'sch']) ChoiceChipX(actUnitLabel(u), selected: unit == u, onTap: () => setState(() => unit = u))]),
+              const SizedBox(height: Space.md),
+              AppField(label: '${actUnitLabel(unit)} number', controller: number, hint: a.often.first.$1, error: error, textInputAction: TextInputAction.go, onSubmitted: (_) => _open()),
+              const SizedBox(height: Space.md),
+              AppButton('Open', icon: LucideIcons.bookOpen, onTap: _open),
+              const SizedBox(height: Space.sm),
+              const SourceLabel(actsSourceLabel, icon: LucideIcons.bookOpen),
+              const SizedBox(height: Space.xs),
+              TextLink(busy ? 'Opening…' : 'Whole act on India Code', icon: LucideIcons.externalLink, onTap: busy ? () {} : _whole),
+            ])),
+            const SectionHeader('Often opened'),
+            GroupedList(children: [
+              for (final (n, about) in a.often) ListRow(title: 'Section $n', subtitle: about, onTap: () => push(context, ActSectionScreen.of(a, n))),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+final _number = RegExp(r'^[A-Za-z0-9._-]{1,40}$');
+
 /// India Code: search the bare acts, open a section by its number, or find
-/// its old ↔ new equivalent. Asks only on a tap: lookups are counted.
+/// its old ↔ new equivalent. Asks only on a tap (or for the words already
+/// typed on the screen before): lookups are counted.
 class IndiaCodeScreen extends StatefulWidget {
   const IndiaCodeScreen({super.key, this.initialTab = 0, this.initialQuery = ''});
 
@@ -154,6 +253,15 @@ class _IndiaCodeScreenState extends State<IndiaCodeScreen> {
 
   /// The act that was asked about and its equivalents.
   (String, List<ActEquivalent>)? equivalents;
+
+  /// The state field is asked for: most searches are for central acts.
+  bool byState = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (tab == 0 && q.text.trim().length > 1 && courtDataAllowed) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _search() : null);
+  }
 
   @override
   void dispose() {
@@ -197,7 +305,7 @@ class _IndiaCodeScreenState extends State<IndiaCodeScreen> {
 
   void _resolve() => _run({
         if (act.text.trim().length < 2) 'act': 'Enter the act, e.g. IPC.',
-        if (!RegExp(r'^[A-Za-z0-9._-]{1,40}$').hasMatch(number.text.trim())) 'number': 'Enter the number, e.g. 420 or 498A.',
+        if (!_number.hasMatch(number.text.trim())) 'number': 'Enter the number, e.g. 420 or 498A.',
         ..._stateError,
       }, () async {
         final (match, others) = await CourtDataService.instance.resolveAct(act.text, state: _state);
@@ -250,7 +358,10 @@ class _IndiaCodeScreenState extends State<IndiaCodeScreen> {
                 AppField(label: 'Number', controller: number, hint: '420', error: errors['number']),
               ],
               const SizedBox(height: Space.md),
-              AppField(label: 'State (for state acts)', controller: state, hint: 'MH', error: errors['state']),
+              if (byState)
+                AppField(label: 'State code', controller: state, hint: 'MH', error: errors['state'])
+              else
+                TextLink('State acts', icon: LucideIcons.mapPin, onTap: () => setState(() => byState = true)),
               const SizedBox(height: Space.md),
               AppButton(busy ? 'Looking…' : const ['Search', 'Open section', 'Find equivalent'][tab], icon: LucideIcons.search, onTap: busy ? null : (tab == 0 ? _search : _resolve)),
               const SizedBox(height: Space.sm),

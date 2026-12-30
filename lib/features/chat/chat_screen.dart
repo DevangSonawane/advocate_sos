@@ -70,17 +70,16 @@ class _MessagesScreenState extends State<MessagesScreen> with LiveRefresh {
       'chat:read',
       'chat:group',
       'consultation:updated',
-      'open_request:updated',
-      'connect',
+      ...nearbyRequestEvents,
     }, (e) {
       // I was removed, or the group is gone: every call on it is 404 now.
       if (e.name == 'chat:group' && e.data['removed'] == true) {
         pager.replaceWhere((t) => t.id == e.data['threadId'], (_) => null);
       }
-      if (e.name == 'consultation:updated' || e.name == 'open_request:updated' || e.name == 'connect') {
+      if (e.name == 'consultation:updated' || nearbyRequestEvents.contains(e.name)) {
         if (!client) _loadIncoming();
       }
-      if (e.name != 'consultation:updated' && e.name != 'open_request:updated') {
+      if (e.name == 'connect' || (e.name != 'consultation:updated' && !nearbyRequestEvents.contains(e.name))) {
         _quiet();
       }
     });
