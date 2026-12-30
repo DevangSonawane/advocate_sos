@@ -12,6 +12,7 @@ import '../../data/api/proxy_service.dart';
 import '../chat/chat_screen.dart';
 import '../courtdata/court_tab.dart';
 import '../courts/court_detail_screen.dart';
+import '../courts/live_links.dart';
 import '../network/proxy_detail_screen.dart';
 import '../network/proxy_form_screen.dart';
 import 'case_form_screen.dart';
@@ -198,7 +199,10 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
             const SizedBox(height: 14),
             Text(c.title, style: AppText.h1.copyWith(fontSize: 28)),
             const SizedBox(height: 8),
-            Text([?c.caseNo, ?c.court?.name].join(' · '), style: AppText.body),
+            Row(children: [
+              Flexible(child: Text([?c.caseNo, ?c.court?.name].join(' · '), style: AppText.body)),
+              if (c.court != null && c.court!.isLive) ...[const SizedBox(width: 4), LiveButton(c.court!)],
+            ]),
             if (c.cnr != null) ...[
               const SizedBox(height: 14),
               Pressable(

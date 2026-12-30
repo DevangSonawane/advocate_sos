@@ -4,6 +4,7 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/court_service.dart';
 import 'court_requests_screen.dart';
+import 'live_links.dart';
 
 /// "No court" picked in a picker that allows clearing.
 const noCourt = Court(id: '', name: 'No court');
@@ -30,6 +31,7 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
   String? cursor;
   bool loading = false;
   bool more = true;
+  bool liveOnly = false;
   ApiException? error;
   Timer? _debounce;
   int _seq = 0;
@@ -79,7 +81,7 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
       }
     });
     try {
-      final (page, next) = await CourtService.instance.courts(q: q.text, kinds: widget.kinds, cursor: reset ? null : cursor);
+      final (page, next) = await CourtService.instance.courts(q: q.text, kinds: widget.kinds, liveOnly: liveOnly, cursor: reset ? null : cursor);
       if (!mounted || seq != _seq) return;
       setState(() {
         items.addAll(page);
@@ -101,6 +103,16 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, Space.sm),
           child: AppField(label: 'Search', controller: q, hint: 'Court, city, district or state', helper: q.text.trim().length == 1 ? 'Type at least 2 letters.' : null, onChanged: _onQuery, prefix: const Icon(LucideIcons.search, size: 18, color: AppColors.ink3)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xs),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ChoiceChipX('Live only', icon: LucideIcons.tv, selected: liveOnly, onTap: () {
+              liveOnly = !liveOnly;
+              _load(reset: true);
+            }),
+          ),
         ),
         Expanded(
           child: ListView.separated(
@@ -126,7 +138,7 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: Space.lg),
                   child: Column(children: [
-                    if (items.isEmpty) ...[Text(q.text.isEmpty ? 'No courts yet.' : 'No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm), const SizedBox(height: Space.md)],
+                    if (items.isEmpty) ...[Text(q.text.isEmpty ? (liveOnly ? 'No courts with live links.' : 'No courts yet.') : 'No courts match "${q.text}".', textAlign: TextAlign.center, style: AppText.bodySm), const SizedBox(height: Space.md)],
                     AppButton('Court not listed?', compact: true, expand: false, tone: ButtonTone.secondary, onTap: _notListed),
                     const SizedBox(height: Space.sm),
                     TextLink('My court requests', onTap: _mine),
@@ -138,7 +150,10 @@ class _CourtPickerScreenState extends State<CourtPickerScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(c.name, style: AppText.titleSm),
                 subtitle: Text([c.kindLabel, if (c.place.isNotEmpty) c.place].join(' · '), style: AppText.caption),
-                trailing: c.id == widget.selectedId ? const Icon(LucideIcons.check, color: AppColors.green, size: 18) : null,
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (c.isLive) LiveButton(c),
+                  if (c.id == widget.selectedId) const Padding(padding: EdgeInsets.only(left: 8), child: Icon(LucideIcons.check, color: AppColors.green, size: 18)),
+                ]),
                 onTap: () => Navigator.of(context).pop(c),
               );
             },

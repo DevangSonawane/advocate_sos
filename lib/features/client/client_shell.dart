@@ -19,6 +19,7 @@ import 'create_lead_screen.dart';
 import 'my_requests_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/consultations_screen.dart';
+import '../courts/live_streams_screen.dart';
 import '../diary/police_admin_screen.dart';
 import '../diary/updates_screen.dart';
 import '../chat/chat_screen.dart';
@@ -169,6 +170,7 @@ class _ClientHomeState extends State<ClientHome> with LiveRefresh {
                   QuickTool(Glyph.documents, 'Documents', () => push(context, const ClientDocumentsScreen())),
                   QuickTool(Glyph.police, 'Police', () => push(context, const PoliceAdminScreen())),
                   QuickTool(Glyph.updates, 'Updates', () => push(context, const UpdatesScreen())),
+                  QuickTool(Glyph.live, 'Live Streams', () => push(context, const LiveStreamsScreen())),
                 ]),
               ),
             ),

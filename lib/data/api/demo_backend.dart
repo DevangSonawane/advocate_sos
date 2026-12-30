@@ -9,7 +9,7 @@ import '../mock.dart';
 import '../models.dart' as m;
 import 'api_client.dart';
 import 'auth_service.dart';
-import 'court_service.dart' show courtKinds;
+import 'court_service.dart' show courtKinds, courtLiveTypes;
 import 'token_store.dart';
 
 part 'demo_m11_m14.dart';
@@ -105,7 +105,7 @@ class DemoBackend {
     _seq = 0;
     _seedNotifications();
 
-    Map<String, dynamic> court(String id, String name, String kind, String? district, String state, String? city, {String? hc, Map<String, String?> links = const {}}) => {
+    Map<String, dynamic> court(String id, String name, String kind, String? district, String state, String? city, {String? hc, Map<String, String?> links = const {}, Map<String, List<(String, String)>> live = const {}}) => {
           'id': id,
           'name': name,
           'kind': kind,
@@ -114,11 +114,28 @@ class DemoBackend {
           'city': city,
           'highCourtId': hc,
           'links': links,
+          'live': {
+            for (final t in courtLiveTypes.keys)
+              t: [
+                for (final (title, url) in live[t] ?? const <(String, String)>[])
+                  {
+                    'title': title, 'url': url, 'type': t, 'platform': url.contains('youtube.com') ? 'youtube' : 'website',
+                    'note': t == 'vc_link'
+                        ? 'Joining a hearing by video needs the court\'s permission (follow the court\'s VC rules).'
+                        : (url.contains('youtube.com') ? null : 'Opens the court\'s own page. Some courts ask for your mobile number (OTP) there: that is the court\'s login, not Advo360\'s.'),
+                  },
+              ],
+          },
         };
     _courts.addAll([
-      court('ct-sci', 'Supreme Court of India', 'supreme_court', 'New Delhi', 'Delhi', 'New Delhi', links: {'website': 'https://www.sci.gov.in/'}),
-      court('ct-bhc', 'Bombay High Court', 'high_court', 'Mumbai City', 'Maharashtra', 'Mumbai', links: {'website': 'https://bombayhighcourt.gov.in/bhc/'}),
-      court(primaryCourtId, 'District and Sessions Court, Pune', 'district_court', 'Pune', 'Maharashtra', 'Pune', hc: 'ct-bhc', links: {'website': 'https://pune.dcourts.gov.in/', 'ecourts': 'https://pune.dcourts.gov.in/'}),
+      court('ct-sci', 'Supreme Court of India', 'supreme_court', 'New Delhi', 'Delhi', 'New Delhi', links: {'website': 'https://www.sci.gov.in/'}, live: {'live_stream': [('Supreme Court webcast (NIC)', 'https://webcast.gov.in/scindia')]}),
+      court('ct-bhc', 'Bombay High Court', 'high_court', 'Mumbai City', 'Maharashtra', 'Mumbai', links: {'website': 'https://bombayhighcourt.gov.in/bhc/'}, live: {'live_stream': [('Live Streaming', 'https://hcbombay.vconsol.com/live-courts/')]}),
+      court('ct-dhc', 'High Court of Delhi', 'high_court', 'New Delhi', 'Delhi', 'New Delhi', links: {'website': 'https://delhihighcourt.nic.in/'}, live: {
+        'live_stream': [('Delhi High Court on YouTube', 'https://www.youtube.com/@delhihighcourt-official4624')],
+        'vc_link': [('VC links (in the daily cause list)', 'https://delhihighcourt.nic.in/')],
+        'display_board': [('Physical display board', 'https://delhihighcourt.nic.in/app/physical-display-board')],
+      }),
+      court(primaryCourtId, 'District and Sessions Court, Pune', 'district_court', 'Pune', 'Maharashtra', 'Pune', hc: 'ct-bhc', links: {'website': 'https://pune.dcourts.gov.in/', 'ecourts': 'https://pune.dcourts.gov.in/'}, live: {'display_board': [('Court display board', 'https://pune.dcourts.gov.in/')]}),
       court('ct-civil', 'Civil Judge Senior Division, Pune', 'district_court', 'Pune', 'Maharashtra', 'Pune', hc: 'ct-bhc'),
       court('ct-jmfc', 'JMFC Court, Pune', 'magistrate_court', 'Pune', 'Maharashtra', 'Pune', hc: 'ct-bhc'),
       court('ct-family', 'Family Court, Pune', 'family_court', 'Pune', 'Maharashtra', 'Pune', hc: 'ct-bhc'),
@@ -333,6 +350,8 @@ class DemoBackend {
     switch (p[1]) {
       case 'courts':
         return _courtsRoute(mth, p, u);
+      case 'live-streams':
+        return _liveStreamsRoute(mth, p, q);
       case 'holidays':
         return _holidaysRange(q);
       case 'cases':
@@ -363,7 +382,40 @@ class DemoBackend {
       'state': c['state'],
       'city': c['city'],
       'highCourt': hc == null ? null : {'id': hc['id'], 'name': hc['name']},
+      ..._liveOut(c),
     };
+  }
+
+  Map<String, dynamic> _liveOut(Map<String, dynamic> c) => {'hasLiveStream': (c['live'] as Map).values.any((l) => (l as List).isNotEmpty), 'liveStreams': c['live']};
+
+  /// Any signed-in user; Supreme Court, High Courts A→Z, then the others.
+  http.Response _liveStreamsRoute(String mth, List<String> p, Map<String, String> q) {
+    if (mth != 'GET' || p.length != 2) return _notFound();
+    final type = q['type'], text = q['q']?.toLowerCase();
+    final bad = [
+      for (final k in q.keys)
+        if (!const {'q', 'type', 'state'}.contains(k)) (k, 'Unknown field.'),
+      if (type != null && !courtLiveTypes.containsKey(type)) ('type', 'Unknown type.'),
+      if (text != null && text.length < 2) ('q', 'Type at least 2 characters.'),
+    ];
+    if (bad.isNotEmpty) return _invalid(bad);
+    int rank(Map<String, dynamic> c) => switch (c['kind']) { 'supreme_court' => 0, 'high_court' => 1, _ => 2 };
+    final list = [
+      for (final r in [0, 1, 2])
+        for (final c in _courts)
+          if (rank(c) == r && (text == null || '${c['name']}'.toLowerCase().contains(text)) && (q['state'] == null || '${c['state']}'.toLowerCase() == q['state']!.toLowerCase())) c,
+    ];
+    return _json(200, {
+      'items': [
+        for (final c in list)
+          if ({for (final t in courtLiveTypes.keys) t: type == null || type == t ? (c['live'] as Map)[t] as List : const []} case final links when links.values.any((l) => l.isNotEmpty))
+            {
+              'court': {'id': c['id'], 'name': c['name'], 'state': c['state'], 'type': c['kind']},
+              'links': links,
+            },
+      ],
+      'nextCursor': null,
+    });
   }
 
   http.Response _cached(Object body, int maxAge) =>
@@ -383,6 +435,7 @@ class DemoBackend {
         if (q['district'] != null && '${c['district']}'.toLowerCase() != q['district']!.toLowerCase()) return false;
         if (kinds.isNotEmpty && !kinds.contains(c['kind'])) return false;
         if (hc != null && c['id'] != hc && c['highCourtId'] != hc) return false;
+        if (q['hasLiveStream'] == 'true' && _liveOut(c)['hasLiveStream'] != true) return false;
         return true;
       }).toList();
       return _cached(_page(list, u, (c) => {..._courtOut(c), 'hasJudgeData': c['id'] == primaryCourtId}), 300);

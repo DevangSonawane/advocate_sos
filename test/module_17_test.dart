@@ -24,6 +24,7 @@ import 'package:advocate_sos/features/courtdata/fir_screen.dart';
 import 'package:advocate_sos/features/courtdata/judges_screens.dart';
 import 'package:advocate_sos/features/courtdata/today_in_court.dart';
 import 'package:advocate_sos/features/courts/court_detail_screen.dart';
+import 'package:advocate_sos/features/diary/bar_association_screen.dart';
 import 'package:advocate_sos/features/notifications/deep_link.dart';
 import 'package:advocate_sos/features/plans/plan_limit_sheet.dart';
 import 'package:advocate_sos/state/session.dart';
@@ -299,7 +300,7 @@ void main() {
     });
   });
 
-  group('17-3 today, 17-4 streams, 17-6 judges', () {
+  group('17-3 today, 17-6 judges', () {
     testWidgets('home section and the week, up to 7 days ahead', (t) async {
       await open(t, const Scaffold(body: SingleChildScrollView(child: TodayInCourtSection())));
       expect(find.text('Today in court'), findsOneWidget);
@@ -311,13 +312,11 @@ void main() {
       await close(t);
     });
 
-    testWidgets('a court page shows streams and judges only where there are some', (t) async {
+    testWidgets('a court page shows judges only where there are some', (t) async {
       await open(t, const CourtDetailScreen(courtId: 'ct-sci'));
-      expect(find.text('Official live stream'), findsOneWidget);
       expect(find.text('Judges'), findsNothing);
       await close(t);
       await open(t, const CourtDetailScreen(courtId: DemoBackend.primaryCourtId));
-      expect(find.text('Official live stream'), findsNothing);
       await tap(t, 'Judges');
       expect(find.byType(CourtJudgesScreen), findsOneWidget);
       expect(find.text(judgeNotListed), findsOneWidget);
@@ -328,6 +327,21 @@ void main() {
       await close(t);
       final (list, _) = await CourtService.instance.courts();
       expect({for (final c in list) if (c.hasJudgeData == true) c.id}, {DemoBackend.primaryCourtId});
+    });
+
+    testWidgets('Bar association lists the courts with judges and opens them', (t) async {
+      await open(t, const BarAssociationScreen());
+      expect(find.text('District and Sessions Court, Pune'), findsOneWidget);
+      expect(find.text('Family Court, Pune'), findsNothing); // no judge data
+      await t.enterText(find.byType(TextField), 'goa');
+      await settle(t);
+      expect(find.text('No courts match'), findsOneWidget);
+      await t.enterText(find.byType(TextField), '');
+      await settle(t);
+      await tap(t, 'District and Sessions Court, Pune');
+      expect(find.byType(CourtJudgesScreen), findsOneWidget);
+      expect(find.text('Sample Judge A'), findsOneWidget);
+      await close(t);
     });
 
     testWidgets('judges of a case', (t) async {
@@ -458,7 +472,7 @@ void main() {
   group('Who can use it', () {
     testWidgets('clients and unverified advocates see none of it and nothing is asked', (t) async {
       void none() => expect(demo.log.where((l) => l.contains('court-') || l.contains('/judges') || l.contains('live-streams') || l.contains('/acts/')), isEmpty);
-      const screens = <Widget>[CnrLookupScreen(), CourtOrderScreen(orderId: 'ord-1'), TodayInCourtScreen(), CaseProvisionsScreen(caseId: 'c1'), CourtJudgesScreen(courtId: 'ct-pune', courtName: 'x'), Scaffold(body: TodayInCourtSection())];
+      const screens = <Widget>[CnrLookupScreen(), CourtOrderScreen(orderId: 'ord-1'), TodayInCourtScreen(), BarAssociationScreen(), CaseProvisionsScreen(caseId: 'c1'), CourtJudgesScreen(courtId: 'ct-pune', courtName: 'x'), Scaffold(body: TodayInCourtSection())];
       Session.instance.setRole(Role.client);
       for (final s in screens) {
         await open(t, s);

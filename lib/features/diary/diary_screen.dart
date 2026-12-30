@@ -8,6 +8,7 @@ import '../cases/document_vault_screen.dart';
 import '../cases/limitation_screen.dart';
 import '../cases/pdf_viewer_screen.dart';
 import '../network/proxy_screen.dart';
+import 'bar_association_screen.dart';
 import 'bare_acts_screen.dart';
 import 'diary_widgets.dart';
 import 'display_board_screen.dart';
@@ -201,6 +202,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 QuickTool(Glyph.limitation, 'Limitation', () => _push(const LimitationScreen()), bg: AppColors.brassSoft, fg: AppColors.brass),
                 QuickTool(Glyph.board, 'Roaster', () => push(context, const DisplayBoardScreen()), bg: AppColors.amberSoft, fg: AppColors.amber),
                 QuickTool(Glyph.proxy, 'Proxy', () => _push(const ProxyScreen()), bg: AppColors.navySoft, fg: AppColors.navy),
+                QuickTool(Glyph.barDirectory, 'Bar association', () => push(context, const BarAssociationScreen()), bg: AppColors.greenSoft, fg: AppColors.green),
               ]),
             ),
             const SectionDivider(),

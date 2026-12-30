@@ -45,10 +45,58 @@ class CourtRef {
   }
 }
 
+/// One official court link (M17-4): the court's own site or YouTube channel.
+class CourtLiveLink {
+  const CourtLiveLink({required this.title, required this.url, this.platform = 'website', this.note});
+  final String title;
+  final String url;
+
+  /// youtube | website
+  final String platform;
+
+  /// Shown under the link.
+  final String? note;
+
+  /// "YouTube", or the site's host.
+  String get source => platform == 'youtube' ? 'YouTube' : Uri.parse(url).host;
+
+  /// Null unless it is a web link, so nothing else can be opened.
+  static CourtLiveLink? fromJson(Map<String, dynamic> j) {
+    final url = _str(j['url'])?.trim();
+    final u = url == null ? null : Uri.tryParse(url);
+    if (u == null || (u.scheme != 'https' && u.scheme != 'http') || u.host.isEmpty) return null;
+    return CourtLiveLink(title: _str(j['title']) ?? 'Official link', url: url!, platform: _str(j['platform']) ?? 'website', note: _str(j['note']));
+  }
+}
+
+/// Link types, in the order their sections are shown: `type` → title.
+const courtLiveTypes = <String, String>{'live_stream': 'Watch live', 'vc_link': 'Join hearing (VC)', 'display_board': 'Live case status'};
+
+/// A court's live links by type (`liveStreams`).
+class CourtLiveLinks {
+  const CourtLiveLinks([this.byType = const {}]);
+  final Map<String, List<CourtLiveLink>> byType;
+
+  /// (type, links) in the fixed order; a type with no link is left out.
+  List<(String, List<CourtLiveLink>)> get sections => [
+        for (final t in courtLiveTypes.keys)
+          if (byType[t]?.isNotEmpty ?? false) (t, byType[t]!),
+      ];
+
+  bool get isEmpty => sections.isEmpty;
+
+  factory CourtLiveLinks.fromJson(Object? v) {
+    final j = _map(v);
+    return CourtLiveLinks({
+      for (final t in courtLiveTypes.keys) t: [for (final l in jItems(j, t)) ?CourtLiveLink.fromJson(l)],
+    });
+  }
+}
+
 /// The `Court` item used everywhere a court appears (list, case, profile,
 /// diary). `district`, `city` and `highCourt` may be null: hide them.
 class Court {
-  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.taluka, this.highCourt, this.hasJudgeData});
+  const Court({required this.id, required this.name, this.kind, this.district, this.state, this.city, this.taluka, this.highCourt, this.hasJudgeData, this.hasLiveStream = false, this.liveStreams = const CourtLiveLinks()});
   final String id;
   final String name;
   final String? kind;
@@ -60,6 +108,13 @@ class Court {
 
   /// Courtroom judges are listed (M17). Only in `GET /v1/courts`; null elsewhere.
   final bool? hasJudgeData;
+
+  /// The court has at least one active live link of any type.
+  final bool hasLiveStream;
+  final CourtLiveLinks liveStreams;
+
+  /// Show the Live button: there is something to open.
+  bool get isLive => hasLiveStream && !liveStreams.isEmpty;
 
   String get kindLabel => courtKindLabel(kind);
   String get place => [?(city ?? taluka ?? district), ?state].join(', ');
@@ -74,6 +129,8 @@ class Court {
         taluka: _str(j['taluka']),
         highCourt: CourtRef.fromJson(j['highCourt']),
         hasJudgeData: j['hasJudgeData'] as bool?,
+        hasLiveStream: j['hasLiveStream'] == true,
+        liveStreams: CourtLiveLinks.fromJson(j['liveStreams']),
       );
 }
 
@@ -167,6 +224,8 @@ class CourtDetail extends Court {
     super.state,
     super.city,
     super.highCourt,
+    super.hasLiveStream,
+    super.liveStreams,
     this.address,
     this.pincode,
     this.phone,
@@ -196,6 +255,8 @@ class CourtDetail extends Court {
       state: c.state,
       city: c.city,
       highCourt: c.highCourt,
+      hasLiveStream: c.hasLiveStream,
+      liveStreams: c.liveStreams,
       address: _str(j['address']),
       pincode: _str(j['pincode']),
       phone: _str(j['phone']),
@@ -277,14 +338,16 @@ class CourtService {
   final names = <String, String>{};
 
   /// Active courts A→Z. [kinds] may hold several kinds. [q] needs 2+
-  /// characters (shorter is ignored); every word must match.
-  Future<(List<Court>, String?)> courts({String? q, String? state, String? district, List<String> kinds = const [], String? highCourtId, String? cursor, int limit = 20}) async {
+  /// characters (shorter is ignored); every word must match. [liveOnly]: only
+  /// courts with a live link.
+  Future<(List<Court>, String?)> courts({String? q, String? state, String? district, List<String> kinds = const [], String? highCourtId, bool liveOnly = false, String? cursor, int limit = 20}) async {
     final j = (await api.getCached('/v1/courts', query: {
       'q': searchText(q),
       'state': state,
       'district': district,
       'kind': kinds.isEmpty ? null : kinds.join(','),
       'highCourtId': highCourtId,
+      'hasLiveStream': liveOnly ? 'true' : null,
       'cursor': cursor,
       'limit': '$limit',
     }))!;
@@ -293,6 +356,20 @@ class CourtService {
       names[c.id] = c.name;
     }
     return (items, j['nextCursor'] as String?);
+  }
+
+  /// Every court with a live link (`GET /v1/live-streams`), in the server's
+  /// order: Supreme Court, High Courts, others. Not paged. Open to clients and
+  /// unverified advocates too. With a [type] (see [courtLiveTypes]) only that
+  /// type's links come back. [q]: 2+ characters of the court's name.
+  Future<List<Court>> liveCourts({String? q, String? type, String? state}) async {
+    final j = await api.get('/v1/live-streams', query: {'q': searchText(q), 'type': type, 'state': trimmed(state)});
+    return [
+      for (final i in jItems(j))
+        if (_map(i['court']) case final c?)
+          // This route calls the court's kind `type` and its links `links`.
+          Court.fromJson({...c, 'kind': c['type'], 'hasLiveStream': true, 'liveStreams': i['links']}),
+    ];
   }
 
   /// "Court not listed": asks Advo360 to add one. 409 `COURT_REQUEST_EXISTS`

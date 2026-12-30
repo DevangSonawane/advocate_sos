@@ -11,11 +11,10 @@ import '../cases/credits_screen.dart' show creditText;
 import '../consultations/consultations_screen.dart';
 import '../courtdata/today_in_court.dart';
 import '../courts/courts_screen.dart';
+import '../courts/live_streams_screen.dart';
 import '../diary/leads_screen.dart' show matterLabel;
 import '../diary/updates_screen.dart';
 import '../diary/police_admin_screen.dart';
-import '../diary/bar_elected_screen.dart';
-import '../diary/bar_bench_screen.dart';
 import '../nearby/availability_card.dart';
 import '../nearby/nearby_screen.dart';
 import '../network/careers_screen.dart';
@@ -89,9 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   tools: [
                     QuickTool(Glyph.diary, 'Diary', () => onNavigate(1)),
                     QuickTool(Glyph.courts, 'Courts', () => push(context, const CourtsScreen())),
+                    QuickTool(Glyph.live, 'Live Streams', () => push(context, const LiveStreamsScreen())),
                     QuickTool(Glyph.consult, 'Consults', () => push(context, const ConsultationsScreen())),
-                    QuickTool(Glyph.barDirectory, 'Bar Elected', () => push(context, const BarElectedScreen())),
-                    QuickTool(Glyph.bench, 'Bar Bench', () => push(context, const BarBenchScreen())),
                     QuickTool(Glyph.police, 'Police Admin', () => push(context, const PoliceAdminScreen())),
                     QuickTool(Glyph.cnr, 'CNR', () => push(context, const CnrLookupScreen())),
                     QuickTool(Glyph.nearby, 'Nearby', () => push(context, const NearbyScreen())),

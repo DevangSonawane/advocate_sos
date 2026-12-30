@@ -1,16 +1,16 @@
 import 'dart:async';
 
 import '../../core/ui.dart';
-import '../../data/api/bar_service.dart';
-import '../../data/api/pager.dart';
 import '../../data/api/court_service.dart';
-import '../client/advocate_profile_screen.dart';
-import '../courts/courts_screen.dart';
-import '../courts/holidays_screen.dart';
-import '../nearby/nearby_widgets.dart';
+import '../../data/api/json.dart';
+import '../../data/api/pager.dart';
+import '../courtdata/court_widgets.dart';
+import '../courtdata/judges_screens.dart';
+import '../courts/live_links.dart';
 
-/// Bar association in the Digital Diary: each court and the app-verified
-/// advocates who practise there. My own court first.
+/// Bar association in the Digital Diary: the courts whose judges are known
+/// (17-6), A → Z. A court opens its benches, courtrooms and judges. Verified
+/// advocates only.
 class BarAssociationScreen extends StatefulWidget {
   const BarAssociationScreen({super.key});
   @override
@@ -21,12 +21,27 @@ class _BarAssociationScreenState extends State<BarAssociationScreen> {
   final q = TextEditingController();
   Timer? _debounce;
   String? query, state, district;
-  late final pager = Pager<BarCourt>((c) => BarService.instance.courts(q: query, state: state, district: district, cursor: c));
+  late final pager = Pager<Court>(_fetch);
+
+  /// The server can't filter by `hasJudgeData`: read on until there are
+  /// enough courts to fill the screen, or no more pages.
+  Future<(List<Court>, String?)> _fetch(String? cursor) async {
+    final out = <Court>[];
+    final (q, s, d) = (query, state, district);
+    do {
+      final (page, next) = await CourtService.instance.courts(q: q, state: s, district: d, cursor: cursor, limit: 100);
+      out.addAll(page.where((c) => c.hasJudgeData == true));
+      cursor = next;
+      // Closed, or asked for something else meanwhile.
+      if (!mounted || (q, s, d) != (query, state, district)) break;
+    } while (cursor != null && out.length < 12);
+    return (out, cursor);
+  }
 
   @override
   void initState() {
     super.initState();
-    pager.load(reset: true);
+    if (courtDataAllowed) pager.load(reset: true);
   }
 
   @override
@@ -40,9 +55,9 @@ class _BarAssociationScreenState extends State<BarAssociationScreen> {
   void _search(String v) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      final n = v.trim().length < 2 ? null : v.trim();
+      final n = searchText(v);
       if (n == query) return;
-      query = n;
+      setState(() => query = n);
       pager.load(reset: true);
     });
   }
@@ -78,104 +93,51 @@ class _BarAssociationScreenState extends State<BarAssociationScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: TopBar(actions: [
-          CircleIconButton(LucideIcons.calendarX2, onTap: () => push(context, const HolidaysScreen())),
-          CircleIconButton(LucideIcons.landmark, onTap: () => push(context, const CourtsScreen())),
-        ]),
-        body: PagedList<BarCourt>(
-          pager: pager,
-          empty: 'No courts match',
-          emptyIcon: LucideIcons.landmark,
-          header: [
-            const PageHeading('Bar association'),
-            const SizedBox(height: Space.md),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: Row(children: [
-                Expanded(child: SearchField(hint: 'Court, city or district', controller: q, onChanged: _search)),
-                const SizedBox(width: 8),
-                CircleIconButton(LucideIcons.slidersHorizontal, badge: state != null || district != null, onTap: _filters),
-              ]),
-            ),
-            const SizedBox(height: Space.md),
-          ],
-          builder: (context, b) => AppCard(
-            onTap: () => push(context, BarCourtScreen(court: b.court)),
-            padding: const EdgeInsets.all(14),
+  Widget build(BuildContext context) {
+    const heading = PageHeading('Bar association');
+    if (!courtDataAllowed) {
+      return Scaffold(
+        appBar: const TopBar(),
+        body: ListView(children: const [heading, SizedBox(height: Space.md), CourtDataGate(child: SizedBox.shrink())]),
+      );
+    }
+    return Scaffold(
+      appBar: const TopBar(),
+      body: PagedList<Court>(
+        pager: pager,
+        empty: query == null && state == null && district == null ? 'No judges listed yet' : 'No courts match',
+        emptyIcon: LucideIcons.gavel,
+        header: [
+          heading,
+          const SizedBox(height: Space.md),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
             child: Row(children: [
-              IconTile(LucideIcons.landmark, size: 44, bg: b.isMine ? AppColors.brassSoft : AppColors.navySoft, fg: b.isMine ? AppColors.brass : AppColors.navy),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(b.court.name, style: AppText.titleSm),
-                  const SizedBox(height: 2),
-                  Text([if (b.court.place.isNotEmpty) b.court.place, b.advocateCount == 1 ? '1 advocate' : '${b.advocateCount} advocates'].join(' · '), style: AppText.caption),
-                ]),
-              ),
-              if (b.isMine) const Pill('Your court', tone: Tone.brass) else const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
+              Expanded(child: SearchField(hint: 'Court, city or district', controller: q, onChanged: _search)),
+              const SizedBox(width: 8),
+              CircleIconButton(LucideIcons.slidersHorizontal, badge: state != null || district != null, onTap: _filters),
             ]),
           ),
-        ),
-      );
-}
-
-/// The advocates of one court. Public card only.
-class BarCourtScreen extends StatefulWidget {
-  const BarCourtScreen({super.key, required this.court});
-  final Court court;
-  @override
-  State<BarCourtScreen> createState() => _BarCourtScreenState();
-}
-
-class _BarCourtScreenState extends State<BarCourtScreen> {
-  final q = TextEditingController();
-  Timer? _debounce;
-  String? query;
-  late final pager = Pager<BarAdvocate>((c) => BarService.instance.advocates(widget.court.id, q: query, cursor: c));
-
-  @override
-  void initState() {
-    super.initState();
-    pager.load(reset: true);
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    q.dispose();
-    pager.dispose();
-    super.dispose();
-  }
-
-  void _search(String v) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
-      final n = v.trim().length < 2 ? null : v.trim();
-      if (n == query) return;
-      query = n;
-      pager.load(reset: true);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: const TopBar(),
-        body: PagedList<BarAdvocate>(
-          pager: pager,
-          empty: query == null ? 'No advocates here yet' : 'No advocates match',
-          emptyIcon: LucideIcons.users,
-          header: [
-            PageHeading(widget.court.name),
-            if (widget.court.place.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 4, Space.gutter, 0), child: Text(widget.court.place, style: AppText.bodySm)),
-            const SizedBox(height: Space.md),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SearchField(hint: 'Advocate name', controller: q, onChanged: _search)),
-            const SizedBox(height: Space.md),
-          ],
-          builder: (context, a) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AdvocateTile(a: a.card, onTap: () => push(context, AdvocateProfileScreen(advocateId: a.card.id, initial: a.card))),
-            if (a.isMe) const Padding(padding: EdgeInsets.only(top: 4, left: 4), child: Pill('You', tone: Tone.brass)),
+          const SizedBox(height: Space.md),
+        ],
+        builder: (context, c) => AppCard(
+          onTap: () => push(context, CourtJudgesScreen(courtId: c.id, courtName: c.name)),
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            const IconTile(LucideIcons.gavel, size: 44, bg: AppColors.navySoft, fg: AppColors.navy),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.name, style: AppText.titleSm),
+                if (c.place.isNotEmpty) ...[const SizedBox(height: 2), Text(c.place, style: AppText.caption)],
+              ]),
+            ),
+            const SizedBox(width: 8),
+            if (c.isLive) LiveButton(c),
+            const Icon(LucideIcons.chevronRight, size: 18, color: AppColors.ink4),
           ]),
         ),
-      );
+      ),
+    );
+  }
 }

@@ -7,6 +7,7 @@ import '../../data/api/case_service.dart';
 import '../../data/api/court_service.dart';
 import '../../data/api/pager.dart';
 import '../courts/court_picker.dart';
+import '../courts/live_links.dart';
 import 'case_detail_screen.dart';
 import 'case_form_screen.dart';
 import 'cnr_lookup_screen.dart';
@@ -297,7 +298,13 @@ class CaseCard extends StatelessWidget {
             ]),
             const SizedBox(height: 12),
             Text(c.title, style: AppText.h3.copyWith(fontSize: 19)),
-            if (c.court != null) ...[const SizedBox(height: 4), Text(c.court!.name, style: AppText.bodySm)],
+            if (c.court != null) ...[
+              const SizedBox(height: 4),
+              Row(children: [
+                Flexible(child: Text(c.court!.name, style: AppText.bodySm)),
+                if (c.court!.isLive) ...[const SizedBox(width: 8), const LiveBadge()],
+              ]),
+            ],
           ]),
         ),
         Container(

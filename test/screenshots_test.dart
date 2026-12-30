@@ -44,6 +44,7 @@ import 'package:advocate_sos/features/client/client_case_screen.dart';
 import 'package:advocate_sos/features/courts/courts_screen.dart';
 import 'package:advocate_sos/features/courts/court_detail_screen.dart';
 import 'package:advocate_sos/features/courts/holidays_screen.dart';
+import 'package:advocate_sos/features/courts/live_streams_screen.dart';
 import 'package:advocate_sos/features/cases/case_detail_screen.dart';
 import 'package:advocate_sos/features/cases/cases_screen.dart';
 import 'package:advocate_sos/features/cases/client_requests_screen.dart';
@@ -324,6 +325,7 @@ void main() {
     '29_add_case': (const CaseFormScreen(), null),
     '29b_courts': (const CourtsScreen(), null),
     '29c_court_detail': (const CourtDetailScreen(courtId: 'ct-pune'), null),
+    '29g_live_streams': (const LiveStreamsScreen(), null),
     '29d_holidays': (const HolidaysScreen(), null),
     '29e_saved_calculations': (const SavedCalculationsScreen(), null),
     '29f_recently_deleted': (const RecentlyDeletedScreen(), null),

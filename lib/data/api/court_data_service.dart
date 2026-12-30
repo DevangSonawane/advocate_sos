@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 import 'api_error.dart';
 import 'case_service.dart' show CaseService, Page, normaliseCnr;
-import 'court_service.dart' show CourtRef;
+import 'court_service.dart' show Court;
 import 'demo_backend.dart';
 import 'diary_service.dart';
 import 'json.dart';
@@ -356,18 +356,6 @@ class CourtListing {
       );
 }
 
-class LiveStream {
-  const LiveStream({required this.id, required this.title, required this.url, this.kind = 'gov'});
-  final String id;
-  final String title;
-  final String url;
-
-  /// gov | nic | youtube
-  final String kind;
-
-  factory LiveStream.fromJson(Map<String, dynamic> j) => LiveStream(id: '${j['id']}', title: jStr(j['title']) ?? 'Live stream', url: '${j['url'] ?? ''}', kind: '${j['kind'] ?? 'gov'}');
-}
-
 /// What to search the court records for (17-5).
 class CourtSearch {
   const CourtSearch({this.advocate, this.party, this.state, this.district, this.court, this.filingYear, this.status});
@@ -497,13 +485,15 @@ class CourtBench {
 
 class CourtJudges {
   const CourtJudges({required this.court, this.hasJudgeData = false, this.lastSyncedAt, this.benches = const []});
-  final CourtRef court;
+
+  /// Id, name and live links only.
+  final Court court;
   final bool hasJudgeData;
   final DateTime? lastSyncedAt;
   final List<CourtBench> benches;
 
   factory CourtJudges.fromJson(Map<String, dynamic> j) => CourtJudges(
-        court: CourtRef(id: '${j['courtId']}', name: jStr(j['courtName']) ?? 'Court'),
+        court: Court.fromJson({'id': j['courtId'], 'name': jStr(j['courtName']) ?? 'Court', 'hasLiveStream': j['hasLiveStream'], 'liveStreams': j['liveStreams']}),
         hasJudgeData: j['hasJudgeData'] == true,
         lastSyncedAt: jTime(j['lastSyncedAt']),
         benches: [for (final b in jItems(j, 'benches')) CourtBench.fromJson(b)],
@@ -856,16 +846,10 @@ class CourtDataService extends ChangeNotifier {
   Future<OrderAiSummary> aiSummary(String orderId) => _ask(() async => OrderAiSummary.fromJson((await api.get('/v1/court/orders/$orderId/ai-summary'))!), CourtFeature.aiSummary);
   Future<OrderAiSummary> askAiSummary(String orderId) => _ask(() async => OrderAiSummary.fromJson((await api.post('/v1/court/orders/$orderId/ai-summary', auth: true))!), CourtFeature.aiSummary);
 
-  // ---- 17-3 / 17-4 ----
+  // ---- 17-3 ----
 
   /// [date]: today … today + 7 (India), default today.
   Future<List<CourtListing>> today({String? date}) => _ask(() async => [for (final i in jItems(await api.get('/v1/court-cases/today', query: {'date': date}))) CourtListing.fromJson(i)]);
-
-  /// Official links only; empty = hide the button.
-  Future<List<LiveStream>> liveStreams(String courtId) => _ask(() async => [
-        for (final i in jItems(await api.get('/v1/courts/$courtId/live-streams')))
-          if (Uri.tryParse('${i['url']}')?.scheme == 'https') LiveStream.fromJson(i),
-      ]);
 
   // ---- 17-5 ----
 

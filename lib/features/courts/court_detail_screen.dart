@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../core/ui.dart';
 import '../../data/api/court_service.dart';
 import '../courtdata/judges_screens.dart';
+import 'live_links.dart';
 
 /// Court detail (`GET /v1/courts/{id}`): official links in three groups, and
 /// the court's holidays for a year (`GET /v1/courts/{id}/holidays?year=`).
@@ -88,9 +89,9 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
         ),
       ],
       CourtExtras(courtId: c.id, courtName: c.name, hasJudgeData: widget.hasJudgeData),
-      if (l.court != null && l.court!.links.isNotEmpty) ..._group('This court', l.court!),
-      if (l.highCourt != null) ..._group('High Court · ${l.highCourt!.name}', l.highCourt!),
-      if (l.supremeCourt != null) ..._group('Supreme Court', l.supremeCourt!),
+      ..._group('This court', l.court, live: c.isLive ? c : null),
+      ..._group('High Court · ${l.highCourt?.name}', l.highCourt),
+      ..._group('Supreme Court', l.supremeCourt),
       if (c.linksVerifiedAt != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
@@ -125,12 +126,20 @@ class _CourtDetailScreenState extends State<CourtDetailScreen> {
   }
 
   /// A link group; every null link is left out, a group with none is hidden.
-  List<Widget> _group(String title, CourtLinkGroup g) {
-    final links = g.links;
-    if (links.isEmpty) return const [];
+  /// [live]: the court whose live links open from this group.
+  List<Widget> _group(String title, CourtLinkGroup? g, {Court? live}) {
+    final links = g?.links ?? const [];
+    if (links.isEmpty && live == null) return const [];
     return [
       SectionHeader(title),
       GroupedList(inset: 68, children: [
+        if (live != null)
+          ListRow(
+            leading: const IconTile(LucideIcons.tv, bg: AppColors.oxbloodSoft, fg: AppColors.oxblood),
+            title: 'Live',
+            subtitle: [for (final (t, _) in live.liveStreams.sections) courtLiveTypes[t]!].join(' · '),
+            onTap: () => showLiveLinks(context, live),
+          ),
         for (final (label, url) in links)
           ListRow(
             leading: IconTile(switch (label) { 'eCourts' => LucideIcons.fileSearch, 'Cause list' => LucideIcons.listOrdered, 'Display board' => LucideIcons.monitor, _ => LucideIcons.globe }),

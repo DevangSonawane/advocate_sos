@@ -5,6 +5,7 @@ import '../../data/api/court_service.dart';
 import 'court_detail_screen.dart';
 import 'court_picker.dart';
 import 'holidays_screen.dart';
+import 'live_links.dart';
 
 /// Courts list with filters (`GET /v1/courts?q=&state=&district=&kind=&highCourtId=`).
 class CourtsScreen extends StatefulWidget {
@@ -27,8 +28,9 @@ class _CourtsScreenState extends State<CourtsScreen> {
   String? district;
   final kinds = <String>{};
   Court? highCourt;
+  bool liveOnly = false;
 
-  int get filterCount => [state, district, highCourt].where((x) => x != null).length + (kinds.isEmpty ? 0 : 1);
+  int get filterCount => [state, district, highCourt].where((x) => x != null).length + (kinds.isEmpty ? 0 : 1) + (liveOnly ? 1 : 0);
 
   @override
   void initState() {
@@ -64,6 +66,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
         district: district,
         kinds: kinds.toList(),
         highCourtId: highCourt?.id,
+        liveOnly: liveOnly,
         cursor: reset ? null : cursor,
       );
       if (!mounted || seq != _seq) return;
@@ -83,6 +86,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
     final districtC = TextEditingController(text: district);
     final picked = {...kinds};
     var hc = highCourt;
+    var live = liveOnly;
     final apply = await showAppSheet<bool>(
       context,
       title: 'Filter courts',
@@ -110,6 +114,8 @@ class _CourtsScreenState extends State<CourtsScreen> {
                 if (c != null) set(() => hc = c.id.isEmpty ? null : c);
               },
             ),
+            const SizedBox(height: Space.sm),
+            CheckRow(value: live, label: 'Only courts with live links', onChanged: (v) => set(() => live = v)),
             const SizedBox(height: Space.lg),
             AppButton('Show courts', onTap: () => Navigator.of(ctx).pop(true)),
             const SizedBox(height: Space.xs),
@@ -118,6 +124,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
               districtC.clear();
               picked.clear();
               hc = null;
+              live = false;
               Navigator.of(ctx).pop(true);
             }),
           ]),
@@ -132,6 +139,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
         ..clear()
         ..addAll(picked);
       highCourt = hc;
+      liveOnly = live;
     });
     _load(reset: true);
   }
@@ -179,6 +187,7 @@ class _CourtsScreenState extends State<CourtsScreen> {
               leading: const IconTile(LucideIcons.landmark),
               title: c.name,
               subtitle: [c.kindLabel, if (c.place.isNotEmpty) c.place, if (c.highCourt != null) c.highCourt!.name].join(' · '),
+              trailing: c.isLive ? LiveButton(c) : null,
               onTap: () => push(context, CourtDetailScreen(courtId: c.id, initialName: c.name, hasJudgeData: c.hasJudgeData)),
             );
           },

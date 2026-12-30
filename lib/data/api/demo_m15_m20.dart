@@ -175,8 +175,6 @@ extension _DemoM15Routes on DemoBackend {
       case 'updates':
       case 'bookmarks':
         return _updatesRoute(r, p, u);
-      case 'bar-directory':
-        return _client ? _forbid() : _barRoute(r, p, u);
       case 'court-requests':
         return _courtRequestRoute(r, p, u);
       case 'advocates':
@@ -781,22 +779,6 @@ extension _DemoM15Routes on DemoBackend {
     if (p[2] == 'home') return _json(200, {'items': [for (final x in _x.updates.take(3)) out(x)]});
     final x = _byId(_x.updates, p[2]);
     return x == null ? _notFound('Update not found.') : _json(200, out(x, full: true));
-  }
-
-  http.Response _barRoute(http.Request r, List<String> p, Uri u) {
-    final q = u.queryParameters;
-    final text = q['q']?.toLowerCase();
-    List<Map<String, dynamic>> at(String court) => [if (court == DemoBackend.primaryCourtId) _advCard('me'), for (final a in _m.advocates) if ((a['primaryCourt'] as Map)['id'] == court) _advCard('${a['id']}')];
-    if (p.length == 3) {
-      final l = _courts.where((c) {
-        if (text != null && !'${c['name']} ${c['city']} ${c['district']}'.toLowerCase().contains(text)) return false;
-        return (q['state'] == null || '${c['state']}'.toLowerCase() == q['state']!.toLowerCase()) && (q['district'] == null || '${c['district']}'.toLowerCase() == q['district']!.toLowerCase());
-      }).toList();
-      final mine = l.where((c) => c['id'] == DemoBackend.primaryCourtId).toList();
-      return _json(200, _page([...mine, ...l.where((c) => !mine.contains(c))], u, (c) => {'court': _courtOut(c), 'advocateCount': at('${c['id']}').length, 'isMine': mine.contains(c)}));
-    }
-    if (_court(p[3]) == null) return _notFound('Court not found.');
-    return _json(200, _page(at(p[3]).where((a) => text == null || '${a['name']}'.toLowerCase().contains(text)).toList(), u, (a) => {...a, 'isMe': a['id'] == 'me'}));
   }
 
   http.Response _courtRequestRoute(http.Request r, List<String> p, Uri u) {

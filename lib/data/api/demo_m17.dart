@@ -109,7 +109,7 @@ extension DemoM17 on DemoBackend {
     final mine = switch (p[1]) {
       'court-cases' || 'court' || 'acts' => true,
       'cases' => sub.startsWith('court-') || sub == 'fir',
-      'courts' => sub == 'live-streams' || sub == 'judges',
+      'courts' => sub == 'judges',
       _ => false,
     };
     if (!mine) return null;
@@ -356,16 +356,10 @@ extension DemoM17 on DemoBackend {
   http.Response _courtExtrasRoute(List<String> p, Uri u) {
     final c = _court(p[2]);
     if (c == null) return _notFound('Court not found.');
-    if (p[3] == 'live-streams') {
-      return _json(200, {
-        'items': [if (c['id'] == 'ct-sci') {'id': 'ls-1', 'courtId': c['id'], 'title': 'Court No. 1', 'url': 'https://www.sci.gov.in/', 'kind': 'gov', 'sortOrder': 1}],
-        'nextCursor': null,
-      });
-    }
     final has = c['id'] == DemoBackend.primaryCourtId;
     final t = u.queryParameters['judge']?.toLowerCase();
     return _json(200, {
-      'courtId': c['id'], 'courtName': c['name'], 'hasJudgeData': has, 'lastSyncedAt': has ? _now() : null, 'source': _src,
+      'courtId': c['id'], 'courtName': c['name'], ..._liveOut(c), 'hasJudgeData': has, 'lastSyncedAt': has ? _now() : null, 'source': _src,
       'benches': [
         if (has)
           {

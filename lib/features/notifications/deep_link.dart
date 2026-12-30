@@ -203,7 +203,7 @@ Widget? pageForDeepLink(String? link) {
       return const ClientRequestsScreen(initialTab: 1);
     case 'open-requests' when id != null:
       return _client ? MyRequestScreen(requestId: id) : OpenRequestScreen(requestId: id);
-    // ---- Legal updates (M20a) and bar directory (M20b) ----
+    // ---- Legal updates (M20a) and bar association (judges, 17-6) ----
     case 'updates' when id == 'saved':
       return const SavedUpdatesScreen();
     case 'updates' when id != null:

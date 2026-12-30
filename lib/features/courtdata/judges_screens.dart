@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../core/ui.dart';
 import '../../data/api/court_data_service.dart';
+import '../courts/live_links.dart';
 import 'court_widgets.dart';
 
 /// Judges on a linked case, and of its courtroom (17-6).
@@ -97,7 +98,10 @@ class _CourtJudgesScreenState extends State<CourtJudgesScreen> {
       body: ListView(padding: EdgeInsets.only(bottom: pageBottom(context)), children: [
         const PageHeading('Judges'),
         const SizedBox(height: Space.xs),
-        courtPad(Text(widget.courtName, style: AppText.body)),
+        courtPad(Row(children: [
+          Expanded(child: Text(widget.courtName, style: AppText.body)),
+          if (d != null && d.court.isLive) LiveButton(d.court),
+        ])),
         const SizedBox(height: Space.md),
         CourtDataGate(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -127,8 +131,8 @@ class _CourtJudgesScreenState extends State<CourtJudgesScreen> {
   }
 }
 
-/// On a court's page: its official live streams (17-4) and its judges (17-6).
-/// Each part is hidden when there is nothing, and all of it for clients.
+/// On a court's page: its judges (17-6). Hidden when there are none, and for
+/// clients.
 class CourtExtras extends StatefulWidget {
   const CourtExtras({super.key, required this.courtId, required this.courtName, this.hasJudgeData});
   final String courtId;
@@ -141,20 +145,15 @@ class CourtExtras extends StatefulWidget {
 }
 
 class _CourtExtrasState extends State<CourtExtras> {
-  List<LiveStream> streams = const [];
   late bool judges = widget.hasJudgeData ?? false;
 
   @override
   void initState() {
     super.initState();
     if (!courtDataAllowed) return;
-    final s = CourtDataService.instance;
-    // Extras: a failure only leaves them out.
-    s.liveStreams(widget.courtId).then((x) {
-      if (mounted) setState(() => streams = x);
-    }).catchError((_) {});
     if (widget.hasJudgeData == null) {
-      s.courtJudges(widget.courtId).then((x) {
+      // An extra: a failure only leaves it out.
+      CourtDataService.instance.courtJudges(widget.courtId).then((x) {
         if (mounted) setState(() => judges = x.hasJudgeData);
       }).catchError((_) {});
     }
@@ -166,19 +165,6 @@ class _CourtExtrasState extends State<CourtExtras> {
         builder: (context, _) {
           if (!courtDataAllowed || CourtDataService.instance.isOff(CourtFeature.data)) return const SizedBox.shrink();
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (streams.isNotEmpty) ...[
-              const SectionHeader('Official live stream'),
-              GroupedList(inset: 68, children: [
-                for (final l in streams)
-                  ListRow(
-                    leading: IconTile(l.kind == 'youtube' ? LucideIcons.circlePlay : LucideIcons.radio),
-                    title: l.title,
-                    subtitle: 'Official live stream · ${l.kind == 'youtube' ? 'YouTube' : Uri.parse(l.url).host}',
-                    trailing: const Icon(LucideIcons.externalLink, size: 16, color: AppColors.ink3),
-                    onTap: () => openExternal(context, l.url),
-                  ),
-              ]),
-            ],
             if (judges) ...[
               const SectionHeader('Courtrooms'),
               GroupedList(children: [

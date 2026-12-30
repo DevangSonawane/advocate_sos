@@ -1,5 +1,4 @@
 import '../../core/ui.dart';
-import '../../data/api/bar_council_service.dart';
 import '../../data/api/case_service.dart';
 import '../../data/api/chat_service.dart';
 import '../../data/api/consultation_service.dart';
@@ -32,9 +31,8 @@ import '../courtdata/acts_screens.dart';
 import '../courtdata/today_in_court.dart';
 import '../courts/courts_screen.dart';
 import '../courts/holidays_screen.dart';
+import '../courts/live_streams_screen.dart';
 import '../diary/bar_association_screen.dart';
-import '../diary/bar_bench_screen.dart';
-import '../diary/bar_elected_screen.dart';
 import '../diary/bare_acts_screen.dart';
 import '../diary/diary_screen.dart';
 import '../diary/diary_widgets.dart' show openDiaryItem;
@@ -121,7 +119,6 @@ List<SearchSource> searchSources() {
       }));
   final proxies = _once(() => _all((c) => ProxyService.instance.mine(cursor: c)));
   final posts = _once(() => _all((c) => FeedService.instance.feed('for_you', cursor: c), pages: 3));
-  final elected = _once(() => BarCouncilService.instance.elected());
   // The diary answers at most 92 days: 30 back, 60 ahead.
   final diary = _once(() {
     final today = Fmt.todayIst();
@@ -190,10 +187,6 @@ List<SearchSource> searchSources() {
           for (final j in (await JobService.instance.list(JobFilter(q: q))).$1)
             SearchHit(j.title, subtitle: _join([j.orgName, j.city]), open: _to(() => JobDetailScreen(jobId: j.id, initial: j))),
         ]),
-    SearchSource('Bar elected', LucideIcons.award, (q) async => [
-          for (final m in await elected())
-            if (searchMatches(q, [m.name, m.designation, m.barName])) SearchHit(m.name, subtitle: _join([m.designation, m.barName]), open: _to(() => const BarElectedScreen())),
-        ]),
     SearchSource('Bare Acts', LucideIcons.bookOpen, (q) async => [
           for (final a in Mock.bareActs)
             if (searchMatches(q, [a.name, a.short, a.replaces, '${a.year}']))
@@ -231,10 +224,9 @@ final _pages = <(String, String, Widget Function())>[
   ('Saved calculations', 'limitation', () => const SavedCalculationsScreen()),
   ('Roaster', 'roster display board bench', () => const DisplayBoardScreen()),
   ('Courts', 'directory', () => const CourtsScreen()),
+  ('Live Streams', 'court watch live video hearing vc youtube webcast display board case status', () => const LiveStreamsScreen()),
   ('Court holidays', 'calendar vacation', () => const HolidaysScreen()),
-  ('Bar Association', 'bar directory advocates', () => const BarAssociationScreen()),
-  ('Bar Elected', 'council members office bearers', () => const BarElectedScreen()),
-  ('Bar Bench', 'news', () => const BarBenchScreen()),
+  ('Bar association', 'judges benches courtrooms court directory', () => const BarAssociationScreen()),
   ('Police Admin', 'police stations', () => const PoliceAdminScreen()),
   ('Advocates nearby', 'lawyers map', () => const NearbyScreen()),
   ('Proxy', 'proxy counsel appearance', () => const ProxyScreen()),

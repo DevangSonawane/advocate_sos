@@ -1,6 +1,5 @@
 import 'package:advocate_sos/core/ui.dart';
 import 'package:advocate_sos/data/api/api_client.dart';
-import 'package:advocate_sos/data/api/bar_service.dart';
 import 'package:advocate_sos/data/api/chat_service.dart';
 import 'package:advocate_sos/data/api/consultation_service.dart';
 import 'package:advocate_sos/data/api/demo_backend.dart';
@@ -48,12 +47,6 @@ void main() {
       expect(list.first.distanceKm, isNotNull);
     });
 
-    test('BarService returns my court first, with its advocates', () async {
-      final (courts, _) = await BarService.instance.courts();
-      expect(courts.first.isMine, isTrue);
-      final (advocates, _) = await BarService.instance.advocates(courts.first.court.id);
-      expect(advocates, hasLength(courts.first.advocateCount));
-    });
   });
 
   group('Updated screens smoke tests', () {
@@ -88,9 +81,14 @@ void main() {
       expect(find.text('My Documents'), findsOneWidget);
       expect(find.text('Roaster'), findsOneWidget);
       expect(find.text('Proxy'), findsOneWidget);
+      expect(find.text('Bar association'), findsOneWidget);
     });
 
     testWidgets('DiaryScreen arrows beside the calendar title switch the month', (tester) async {
+      // Tall enough for the calendar under the quick actions.
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(const MaterialApp(home: Scaffold(body: DiaryScreen())));
       await tester.pumpAndSettle();
 
