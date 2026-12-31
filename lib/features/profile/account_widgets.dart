@@ -105,3 +105,21 @@ class _EnrolmentBannerState extends State<EnrolmentBanner> {
         },
       );
 }
+
+/// Small credit line at the very bottom of the account pages.
+class DevelopedBy extends StatelessWidget {
+  const DevelopedBy({super.key});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Developed by Asynk',
+    excludeSemantics: true,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('Developed by Asynk', style: AppText.caption.copyWith(fontSize: 10)),
+        const SizedBox(width: 4),
+        const Icon(Icons.favorite, size: 10, color: Color(0xFFE5384F)),
+      ],
+    ),
+  );
+}

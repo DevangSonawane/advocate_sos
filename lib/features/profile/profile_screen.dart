@@ -360,6 +360,8 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
                 ),
               ],
             ),
+            const SizedBox(height: Space.lg),
+            const DevelopedBy(),
           ],
         ),
       ),

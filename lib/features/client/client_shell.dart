@@ -460,6 +460,8 @@ class _ClientAccount extends StatelessWidget {
               onTap: () => push(context, const DeleteAccountScreen()),
             ),
           ]),
+          const SizedBox(height: Space.lg),
+          const DevelopedBy(),
         ],
       ),
     );
