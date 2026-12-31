@@ -799,15 +799,18 @@ class DemoBackend {
 
   // ───────────────────────── Documents & files ─────────────────────────
 
-  int get _used => _files.values.where((f) => f['uploadStatus'] == 'uploaded').fold<int>(0, (a, f) => a + (f['sizeBytes'] as int));
+  int get _used => _files.values.where((f) => f['uploadStatus'] == 'uploaded' && f['purpose'] != 'sos_audio').fold<int>(0, (a, f) => a + (f['sizeBytes'] as int));
 
   http.Response _filesRoute(http.Request r, List<String> p) {
     if (p.length == 3 && p[2] == 'uploads' && r.method == 'POST') {
       final b = _body(r);
+      final sos = b['purpose'] == 'sos_audio';
       final voice = b['purpose'] == 'note_voice' || b['purpose'] == 'chat_voice';
       final video = b['purpose'] == 'feed_video', cover = b['purpose'] == 'feed_video_thumb';
       if (video && videoUploadsPaused) return _err(503, 'STORAGE_TEMPORARILY_UNAVAILABLE', 'Storage is temporarily unavailable.');
-      final ok = video
+      final ok = sos
+          ? const {'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/mpeg'}
+          : video
           ? const {'video/mp4'}
           : cover
           ? const {'image/jpeg', 'image/png', 'image/webp'}
@@ -822,7 +825,7 @@ class DemoBackend {
         final d = (b['durationSec'] as num?)?.toInt();
         if (d == null || d < 1 || d > (video ? 60 : 600)) return _invalid([('durationSec', video ? 'Videos can be up to 60 seconds.' : 'Recordings can be up to 10 minutes.')]);
       }
-      if (_used + size > quota) return _err(422, 'STORAGE_QUOTA_EXCEEDED', 'Storage full. Delete some documents.', details: {'bytesUsed': _used, 'quotaBytes': quota});
+      if (!sos && _used + size > quota) return _err(422, 'STORAGE_QUOTA_EXCEEDED', 'Storage full. Delete some documents.', details: {'bytesUsed': _used, 'quotaBytes': quota});
       final id = _id('file');
       _files[id] = {'id': id, 'purpose': b['purpose'], 'mime': b['mime'], 'sizeBytes': size, 'uploadStatus': 'pending', 'got': false, 'durationSec': b['durationSec']};
       return _json(201, {

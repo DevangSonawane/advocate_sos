@@ -154,8 +154,25 @@ class SosRuntime {
         if (id == null || call == null) return false;
         openCall(SosCallScreen(incidentId: id, callId: call, incoming: true));
         return true;
+      case 'sos.message':
+        // On that SOS already: the new message shows there. Else a banner.
+        final id = data['incidentId'];
+        if (id == null || !showing(id)) return false;
+        refreshMessage(id);
+        return true;
     }
     return false;
+  }
+
+  /// Fetches the message again (a push says it changed, never what it says)
+  /// and hands it to the open screen like the socket does.
+  Future<void> refreshMessage(String incidentId) async {
+    try {
+      final j = await SosService.instance.api.get('/v1/sos/$incidentId/message');
+      if (j != null) RealtimeService.instance.handle('sos:message', {'incidentId': incidentId, 'message': j});
+    } catch (_) {
+      // The next connect or visit brings it.
+    }
   }
 
   void _onEvent(SocketEvent e) {

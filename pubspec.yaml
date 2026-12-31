@@ -67,6 +67,7 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   pdfium_flutter: ^0.4.3
   ffi: ^2.1.4
+  share_plus: ^13.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

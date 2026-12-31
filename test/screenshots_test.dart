@@ -393,7 +393,7 @@ void main() {
       (t) async {
         await t.tap(find.text('All Topics').first);
         await t.pumpAndSettle();
-        await t.tap(find.text('Supreme Court').last);
+        await t.tap(find.text('Politics').last);
         await t.pumpAndSettle();
       }
     ),

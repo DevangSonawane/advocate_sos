@@ -6,12 +6,15 @@ import '../../core/media/open_file.dart';
 import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/file_service.dart';
+import '../../data/api/legal_news_service.dart';
 import '../../data/api/pager.dart';
 import '../../data/api/updates_service.dart';
+import '../search/search_sources.dart' show searchMatches;
+import 'legal_news.dart';
 
 /// Legal updates (advocates and clients) in two tabs, News and Blogs: each
 /// newest first, the past week / month / year, and what was saved from both.
-/// All of it from `GET /v1/updates`; `sourceType` picks the tab.
+/// News comes from `GET /v1/legal-news`, blogs from `GET /v1/updates`.
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key, this.initialTab = 0});
   final int initialTab;
@@ -39,10 +42,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     'Uttar Pradesh',
   ];
 
-  static const _topics = <String?, String>{
-    null: 'All Topics',
-    ...updateCategories,
-  };
+  static const _blogTopics = <String?, String>{null: 'All Topics', ...updateCategories};
+  static const _newsTopics = <String?, String>{null: 'All Topics', ...legalNewsCategories};
+  Map<String?, String> get _topics => _blogs ? _blogTopics : _newsTopics;
 
   UpdateSource source = UpdateSource.news;
   bool get _blogs => source == UpdateSource.blogs;
@@ -51,34 +53,38 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   late int section = widget.initialTab;
   final search = TextEditingController();
   Timer? _debounce;
-  String? category;
+
+  /// Each tab has its own topics.
+  final _category = <UpdateSource, String?>{};
+  String? get category => _category[source];
   String? query;
   String selectedState = 'All States';
 
   /// How far back the Weekly, Monthly and Yearly tabs go.
   int? get _days => const {1: 7, 2: 30, 3: 365}[section];
-  bool _inPeriod(LegalUpdateItem u) => _days == null || u.publishedAt.isAfter(DateTime.now().subtract(Duration(days: _days!)));
+  bool _inPeriod(DateTime at) => _days == null || at.isAfter(DateTime.now().subtract(Duration(days: _days!)));
 
   /// Newest first: past the period's start there is nothing more to fetch.
-  bool get _canLoadMore => pager.hasMore && (pager.items.isEmpty || _inPeriod(pager.items.last));
+  bool get _canLoadMore => pager.hasMore && (pager.items.isEmpty || _inPeriod(_blogs ? blogPager.items.last.publishedAt : newsPager.items.last.publishedAt));
 
-  late final _pagers = {
-    for (final s in UpdateSource.values) s: Pager<LegalUpdateItem>((c) => UpdatesService.instance.list(source: s, category: category, q: query, cursor: c)),
-  };
-  Pager<LegalUpdateItem> get pager => _pagers[source]!;
+  late final blogPager = Pager<LegalUpdateItem>((c) => UpdatesService.instance.list(source: UpdateSource.blogs, category: _category[UpdateSource.blogs], q: query, cursor: c));
+  late final newsPager = Pager<LegalNewsItem>((c) => LegalNewsService.instance.list(category: _category[UpdateSource.news], cursor: c));
+  Pager<Object> get pager => _blogs ? blogPager : newsPager;
 
-  /// The filters each tab was last loaded with; both tabs share them.
+  /// The filters each tab was last loaded with. The server searches blogs
+  /// only; news is searched in what is loaded.
   final _loadedWith = <UpdateSource, (String?, String?)>{};
+  (String?, String?) get _filters => (category, _blogs ? query : null);
 
   Future<void> _reload() {
-    _loadedWith[source] = (category, query);
+    _loadedWith[source] = _filters;
     return pager.load(reset: true);
   }
 
   void _pickSource(int i) {
     if (UpdateSource.values[i] == source) return;
     setState(() => source = UpdateSource.values[i]);
-    if (_loadedWith[source] != (category, query)) _reload();
+    if (_loadedWith[source] != _filters) _reload();
   }
 
   late final savedPager = Pager<SavedUpdate>(
@@ -91,25 +97,28 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
     _reload();
     savedPager.load(reset: true);
     UpdatesService.instance.addListener(_onBookmarkChanged);
+    LegalNewsService.instance.addListener(_onNewsGone);
   }
 
   void _onBookmarkChanged() {
     if (!mounted) return;
     if (section == 4) savedPager.load(reset: true);
-    for (final p in _pagers.values) {
-      p.items.removeWhere((u) => UpdatesService.instance.isGone(u.id));
-    }
+    blogPager.items.removeWhere((u) => UpdatesService.instance.isGone(u.id));
     setState(() {});
+  }
+
+  void _onNewsGone() {
+    if (mounted) newsPager.replaceWhere((n) => LegalNewsService.instance.isGone(n.id), (_) => null);
   }
 
   @override
   void dispose() {
     UpdatesService.instance.removeListener(_onBookmarkChanged);
+    LegalNewsService.instance.removeListener(_onNewsGone);
     _debounce?.cancel();
     search.dispose();
-    for (final p in _pagers.values) {
-      p.dispose();
-    }
+    blogPager.dispose();
+    newsPager.dispose();
     savedPager.dispose();
     super.dispose();
   }
@@ -120,7 +129,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       final n = v.trim().length < 2 ? null : v.trim();
       if (n == query) return;
       query = n;
-      _reload();
+      _blogs ? _reload() : setState(() {});
     });
   }
 
@@ -169,14 +178,16 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       ),
     );
     if (picked != null && mounted) {
-      setState(() => category = picked == '__all__' ? null : picked);
+      setState(() => _category[source] = picked == '__all__' ? null : picked);
       _reload();
     }
   }
 
   /// The state an update names, if any: the server doesn't send one.
-  String? _stateOf(LegalUpdateItem u) {
-    final text = '${u.title} ${u.source} ${u.court ?? ''} ${u.excerpt ?? ''}'.toLowerCase();
+  String? _stateOf(LegalUpdateItem u) => _stateIn('${u.title} ${u.source} ${u.court ?? ''} ${u.excerpt ?? ''}');
+
+  String? _stateIn(String words) {
+    final text = words.toLowerCase();
     if (text.contains('bombay') || text.contains('maharashtra') || text.contains('pune')) return 'Maharashtra';
     if (text.contains('delhi')) return 'Delhi';
     if (text.contains('karnataka') || text.contains('bengaluru')) return 'Karnataka';
@@ -189,12 +200,18 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   /// Only news is filtered by state.
   bool get _byState => !_blogs && selectedState != 'All States';
 
-  List<LegalUpdateItem> get _shown {
-    return [
-      for (final u in pager.items)
-        if (_inPeriod(u) && (!_byState || (_stateOf(u) ?? 'National / SC') == selectedState)) u,
-    ];
-  }
+  /// The filters that work on what is loaded.
+  bool get _local => !_blogs && (_byState || query != null);
+
+  List<LegalUpdateItem> get _shownBlogs => [for (final u in blogPager.items) if (_inPeriod(u.publishedAt)) u];
+
+  List<LegalNewsItem> get _shownNews => [
+        for (final n in newsPager.items)
+          if (_inPeriod(n.publishedAt) &&
+              (!_byState || (_stateIn('${n.title} ${n.sourceName} ${n.summary ?? ''}') ?? 'National / SC') == selectedState) &&
+              (query == null || searchMatches(query!, [n.title, n.sourceName, n.summary, n.content])))
+            n,
+      ];
 
   Future<void> _removeSaved(String id) async {
     try {
@@ -287,10 +304,11 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
   }
 
   List<Widget> _buildNews() {
-    final items = _shown;
+    final items = _blogs ? _shownBlogs : const <LegalUpdateItem>[];
+    final news = _blogs ? const <LegalNewsItem>[] : _shownNews;
     // Only our own writing gets the big card.
-    final featured = items.isNotEmpty && !items.first.isNews ? items.first : null;
-    final rest = featured == null ? items : items.sublist(1);
+    final featured = items.firstOrNull;
+    final rest = items.skip(1);
     final topicLabel = _topics[category] ?? 'All Topics';
 
     return [
@@ -328,7 +346,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         labels: _topics.values.toList(),
         selected: _topics.keys.toList().indexOf(category),
         onSelect: (i) {
-          setState(() => category = _topics.keys.elementAt(i));
+          setState(() => _category[source] = _topics.keys.elementAt(i));
           _reload();
         },
       ),
@@ -337,7 +355,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         ErrorBlock(error: pager.error!, onRetry: _reload)
       else if (pager.loading && pager.items.isEmpty)
         const LoadingBlock()
-      else if (items.isEmpty)
+      else if (items.isEmpty && news.isEmpty)
         EmptyBlock(
           query != null ? 'Nothing found for \'$query\'.' : (category != null ? 'No $_noun in $topicLabel yet.' : (_days != null ? 'No $_noun in the past $_days days.' : 'No $_noun yet.')),
           icon: LucideIcons.newspaper,
@@ -419,18 +437,13 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
               ),
             ),
           ),
-        for (final u in rest)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
-            child: u.isNews
-                ? NewsCard(u: u, saved: UpdatesService.instance.isSaved(u), onSave: () => _toggleSave(u))
-                : _editorialCard(u),
-          ),
+        for (final u in rest) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: _editorialCard(u)),
+        for (final n in news) Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm), child: LegalNewsCard(key: ValueKey(n.id), n: n)),
         if (pager.loading) const LoadingBlock(),
         if (pager.error != null) ErrorBlock(error: pager.error!, onRetry: pager.load),
       ],
-      // The state filter works on what is loaded: let the user look further back.
-      if (_byState && _canLoadMore && !pager.loading && pager.error == null)
+      // These filters work on what is loaded: let the user look further back.
+      if (_local && _canLoadMore && !pager.loading && pager.error == null)
         Padding(
           padding: const EdgeInsets.all(Space.gutter),
           child: AppButton('Load older updates', tone: ButtonTone.secondary, onTap: pager.more),
@@ -573,63 +586,11 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-/// News goes straight to the publisher's page; our own opens in the app.
-void openUpdate(BuildContext context, LegalUpdateItem u) =>
-    u.isNews && u.originalUrl != null ? openInApp(context, u.originalUrl!) : push(context, ArticleScreen(updateId: u.id, initial: u));
-
-/// Imported news in the list (guide 20c §2b): picture, title, short text and
-/// a way out to the publisher. There is no body.
-class NewsCard extends StatelessWidget {
-  const NewsCard({super.key, required this.u, required this.saved, required this.onSave});
-  final LegalUpdateItem u;
-  final bool saved;
-  final VoidCallback onSave;
-  @override
-  Widget build(BuildContext context) => AppCard(
-        onTap: () => openUpdate(context, u),
-        padding: EdgeInsets.zero,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
-            child: UpdateImage(u, height: u.imageUrl == null ? 84 : 150),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Text(u.title, style: AppText.titleSm.copyWith(fontSize: 15.5, height: 1.3), maxLines: 2, overflow: TextOverflow.ellipsis)),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onSave,
-                  child: Icon(saved ? LucideIcons.bookmarkCheck : LucideIcons.bookmark, size: 18, color: saved ? AppColors.navy : AppColors.ink3),
-                ),
-              ]),
-              if (u.excerpt != null) ...[const SizedBox(height: 6), Text(u.excerpt!, style: AppText.bodySm, maxLines: 3, overflow: TextOverflow.ellipsis)],
-              const SizedBox(height: 8),
-              Text(newsLine(u), style: AppText.caption),
-              const SizedBox(height: 10),
-              _ReadOn(u.source),
-              if (u.attribution != null) ...[const SizedBox(height: 8), Attribution(u.attribution!)],
-            ]),
-          ),
-        ]),
-      );
-}
+/// Opens in the app, news too: there is a full article now.
+void openUpdate(BuildContext context, LegalUpdateItem u) => push(context, ArticleScreen(updateId: u.id, initial: u));
 
 /// "Nyaya Times · 21 Dec, 6:40 pm · High Courts".
 String newsLine(LegalUpdateItem u) => [if (u.source.isNotEmpty) u.source, Fmt.stamp(u.publishedAt), updateCategoryLabel(u.category)].join(' · ');
-
-class _ReadOn extends StatelessWidget {
-  const _ReadOn(this.publisher);
-  final String publisher;
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: Text('Read on ${publisher.isEmpty ? 'the publisher\'s site' : publisher}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.navy))),
-        const SizedBox(width: 5),
-        const Icon(LucideIcons.externalLink, size: 13, color: AppColors.navy),
-      ]);
-}
 
 /// The small credit line the news licence asks for.
 class Attribution extends StatelessWidget {
@@ -756,7 +717,7 @@ class _UpdateSlide extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: u.isNews ? _ReadOn(u.source) : Text('Read story', style: AppText.label.copyWith(color: AppColors.navy)))),
+            Expanded(child: Align(alignment: Alignment.centerLeft, child: Text(u.isNews && u.source.isNotEmpty ? 'Read story · ${u.source}' : 'Read story', maxLines: 2, style: AppText.label.copyWith(color: AppColors.navy)))),
             if (u.attribution != null) Attribution(u.attribution!),
           ]),
         ]),
@@ -865,7 +826,8 @@ class _SavedUpdatesScreenState extends State<SavedUpdatesScreen> {
 }
 
 /// One update (`GET /v1/updates/{id}`): Markdown body, source, PDF. News
-/// (from a bookmark or a link) shows its card and a way to the publisher.
+/// (from the home page, a bookmark or a link) becomes the full article of
+/// [LegalNewsScreen] when there is one, else its card and the publisher's link.
 class ArticleScreen extends StatefulWidget {
   const ArticleScreen({super.key, required this.updateId, this.initial});
   final String updateId;
@@ -878,6 +840,7 @@ class _ArticleScreenState extends State<ArticleScreen> {
   late LegalUpdateItem? u = widget.initial;
   Object? error;
   bool loaded = false;
+  LegalNewsItem? article;
 
   bool get gone => error is ApiException && (error as ApiException).code == 'NOT_FOUND';
 
@@ -896,6 +859,10 @@ class _ArticleScreenState extends State<ArticleScreen> {
           u = r;
           loaded = true;
         });
+        if (r.isNews) {
+          final n = await LegalNewsService.instance.find(widget.updateId);
+          if (mounted && n != null) setState(() => article = n);
+        }
       }
     } catch (e) {
       if (mounted) setState(() => error = e);
@@ -914,6 +881,7 @@ class _ArticleScreenState extends State<ArticleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (article != null) return LegalNewsScreen(newsId: widget.updateId, initial: article);
     final x = u;
     // Blogs: one optional link; the detail sends it under both names.
     final link = x == null || x.isNews ? null : x.sourceUrl ?? x.originalUrl;

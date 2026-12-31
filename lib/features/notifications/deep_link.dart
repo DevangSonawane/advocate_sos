@@ -42,6 +42,7 @@ String deepLinkForPush(Map<String, String> data) {
   return switch (data['type']) {
     'sos.incoming' when sos != null => 'advo360://sos/$sos/incoming',
     'sos.update' when sos != null => 'advo360://sos/$sos',
+    'sos.message' when sos != null => 'advo360://sos/$sos',
     'sos.contact_alert' when sos != null => 'advo360://sos/$sos',
     'sos.ended' when sos != null => 'advo360://sos/$sos/report',
     'sos.call' when sos != null && data['callId'] != null => 'advo360://sos/$sos/calls/${data['callId']}',
@@ -98,6 +99,12 @@ void openDeepLink(String? link, {BuildContext? context}) {
   // A call opens on top of its SOS (guide 11v §1d).
   final call = RegExp(r'^(?:advo360://|/+)?sos/([^/?]+)/calls/([^/?]+)').firstMatch(link ?? '');
   if (call != null) return SosRuntime.instance.openCall(SosCallScreen(incidentId: call[1]!, callId: call[2]!, incoming: true), tapped: true);
+  // That SOS is open underneath: go back to it, with its latest message.
+  final sos = RegExp(r'^(?:advo360://|/+)?sos/([^/?]+)/?$').firstMatch(link ?? '')?[1];
+  if (sos != null && sos != 'contact-invites' && SosRuntime.instance.reveal(sos)) {
+    SosRuntime.instance.refreshMessage(sos);
+    return;
+  }
   Widget? page;
   try {
     page = pageForDeepLink(link);

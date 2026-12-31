@@ -25,6 +25,7 @@ const sosSocketEvents = [
   'sos:status',
   'sos:responder',
   'sos:location',
+  'sos:message',
   'sos:closed',
   'sos:ended',
   'sos:call:ringing',

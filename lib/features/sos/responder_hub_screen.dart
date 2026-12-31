@@ -141,7 +141,7 @@ class _ResponderHubScreenState extends State<ResponderHubScreen> {
                       (_, 'A') => 'Someone may be in danger',
                       _ => 'Urgent legal help',
                     },
-                    subtitle: [if (a.distanceKm != null) 'About ${sosKm(a.distanceKm)}', if (a.raisedAt != null) agoLabel(a.raisedAt), '${a.acceptedCount} accepted'].join(' · '),
+                    subtitle: [if (a.distanceKm != null) 'About ${sosKm(a.distanceKm)}', if (a.raisedAt != null) agoLabel(a.raisedAt), '${a.acceptedCount} accepted', if (a.hasMessage) sosMessageChip(a.messageType)].join(' · '),
                     trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       CategoryPill(a.category),
                       if (a.fromAdvocate) ...[const SizedBox(height: 4), const AdvocateBadge()],

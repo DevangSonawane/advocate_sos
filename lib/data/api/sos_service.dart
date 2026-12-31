@@ -103,6 +103,56 @@ class SosResponder {
       );
 }
 
+/// The widest search ring. The search starts at 1 km and widens by 1 km
+/// every 15 s until two advocates accepted.
+const sosMaxRingKm = 7;
+const sosRingStep = Duration(seconds: 15);
+
+/// The longest text of an SOS message.
+const sosMessageMaxChars = 500;
+
+/// "Message", "Voice note" or both, before the content may be seen.
+String sosMessageChip(String? type) => switch (type) {
+      'audio' => 'Has a voice note',
+      'both' => 'Has a message and voice note',
+      _ => 'Has a message',
+    };
+
+/// The audio of an SOS message. [url] works for 5 minutes: ask for the
+/// message again after that. Never stored.
+class SosAudio {
+  const SosAudio({required this.url, this.expiresAt, this.mime, this.durationSec});
+  final String url;
+  final DateTime? expiresAt;
+  final String? mime;
+  final int? durationSec;
+
+  bool get expired => expiresAt != null && !DateTime.now().add(const Duration(seconds: 5)).isBefore(expiresAt!);
+
+  static SosAudio? fromJson(Object? v) {
+    final j = _map(v), url = j?['url'];
+    return url is String && url.isNotEmpty ? SosAudio(url: url, expiresAt: _time(j!['expiresAt']), mime: j['mime'] as String?, durationSec: _int(j['durationSec'])) : null;
+  }
+}
+
+/// The one message of an SOS: text, audio or both. Only for the requester
+/// and advocates who accepted.
+class SosMessage {
+  const SosMessage({this.text, this.audio, this.updatedAt});
+  final String? text;
+  final SosAudio? audio;
+  final DateTime? updatedAt;
+
+  /// Null when there is no message.
+  static SosMessage? fromJson(Object? v) {
+    final j = _map(v);
+    if (j == null || j['hasMessage'] == false) return null;
+    final text = j['text'] as String?, audio = SosAudio.fromJson(j['audio']);
+    if ((text == null || text.isEmpty) && audio == null) return null;
+    return SosMessage(text: text == null || text.isEmpty ? null : text, audio: audio, updatedAt: _time(j['updatedAt']));
+  }
+}
+
 /// The incident object (raise, active, send-now, resolve, `GET /sos/{id}`).
 class SosIncident {
   const SosIncident({
@@ -127,6 +177,10 @@ class SosIncident {
     this.addressText,
     this.note,
     this.videoAvailable = false,
+    this.nextRingAt,
+    this.hasMessage = false,
+    this.messageType,
+    this.message,
   });
   final String id;
   final String code;
@@ -135,8 +189,22 @@ class SosIncident {
   final String status;
   final String category;
 
-  /// Current radius in km: null (countdown), 2, 5, 10.
+  /// The ring being searched now (`currentRingKm`), 1 to 7 km. Null during
+  /// the countdown.
   final int? band;
+
+  /// When the search widens next. Null at 7 km, once two advocates accepted,
+  /// and when the SOS isn't live.
+  final DateTime? nextRingAt;
+
+  /// All a trusted contact learns about the message.
+  final bool hasMessage;
+
+  /// text, audio, both
+  final String? messageType;
+
+  /// Null for contacts, and when there is none.
+  final SosMessage? message;
 
   /// requester, responder, contact
   final String myRole;
@@ -173,7 +241,7 @@ class SosIncident {
   bool get isRequester => myRole == 'requester';
   bool get isContact => myRole == 'contact';
 
-  SosIncident copyWith({String? status, int? band, SosCounts? counts, List<SosResponder>? responders, GeoPoint? lastLocation, String? resolution}) => SosIncident(
+  SosIncident copyWith({String? status, int? band, SosCounts? counts, List<SosResponder>? responders, GeoPoint? lastLocation, String? resolution, SosMessage? message}) => SosIncident(
         id: id,
         code: code,
         status: status ?? this.status,
@@ -195,7 +263,47 @@ class SosIncident {
         addressText: addressText,
         note: note,
         videoAvailable: videoAvailable,
+        nextRingAt: nextRingAt,
+        hasMessage: message != null || hasMessage,
+        messageType: message == null ? messageType : (message.text == null ? 'audio' : (message.audio == null ? 'text' : 'both')),
+        message: message ?? this.message,
       );
+
+  /// The socket's `sos:status`: a null `nextRingAt` means it stopped widening.
+  SosIncident withStatus(Map<String, dynamic> d) {
+    final ring = _int(d['currentRingKm']) ?? _int(d['band']);
+    return SosIncident._ring(
+      copyWith(status: d['status'] as String?, band: ring, counts: d['counts'] is Map ? SosCounts.fromJson(d['counts']) : null),
+      nextRingAt: d.containsKey('nextRingAt') ? _time(d['nextRingAt']) : (ring == null || ring == band ? nextRingAt : null),
+    );
+  }
+
+  /// [i] with this [nextRingAt], also when it is null.
+  SosIncident._ring(SosIncident i, {required this.nextRingAt})
+      : id = i.id,
+        code = i.code,
+        status = i.status,
+        category = i.category,
+        band = i.band,
+        myRole = i.myRole,
+        requesterType = i.requesterType,
+        requester = i.requester,
+        countdownEndsAt = i.countdownEndsAt,
+        createdAt = i.createdAt,
+        activatedAt = i.activatedAt,
+        endedAt = i.endedAt,
+        resolution = i.resolution,
+        counts = i.counts,
+        responders = i.responders,
+        participants = i.participants,
+        chatThreadId = i.chatThreadId,
+        lastLocation = i.lastLocation,
+        addressText = i.addressText,
+        note = i.note,
+        videoAvailable = i.videoAvailable,
+        hasMessage = i.hasMessage,
+        messageType = i.messageType,
+        message = i.message;
 
   factory SosIncident.fromJson(Map<String, dynamic> raw) {
     final j = _map(raw['incident']) ?? raw;
@@ -204,7 +312,7 @@ class SosIncident {
       code: '${j['code'] ?? ''}',
       status: '${j['status'] ?? 'active'}',
       category: '${j['category'] ?? 'A'}',
-      band: _int(j['band']),
+      band: _int(j['currentRingKm']) ?? _int(j['band']),
       myRole: '${j['myRole'] ?? 'requester'}',
       requesterType: '${j['requesterType'] ?? 'client'}',
       requester: SosPerson.fromJson(j['requester']),
@@ -221,14 +329,21 @@ class SosIncident {
       addressText: j['addressText'] as String?,
       note: j['note'] as String?,
       videoAvailable: j['videoAvailable'] == true,
+      nextRingAt: _time(j['nextRingAt']),
+      hasMessage: j['hasMessage'] == true,
+      messageType: j['messageType'] as String?,
+      message: SosMessage.fromJson(j['message']),
     );
   }
 }
 
 /// `POST /v1/sos` answer: the incident plus who will be alerted.
 class SosRaised {
-  const SosRaised(this.incident, {this.advocatesInRange = 0, this.contacts = 0});
+  const SosRaised(this.incident, {this.advocatesInRange = 0, this.contacts = 0, this.messageSent = false});
   final SosIncident incident;
+
+  /// The message went out with it. False: add it now.
+  final bool messageSent;
   final int advocatesInRange;
   final int contacts;
 }
@@ -393,7 +508,7 @@ class SosReport {
 /// An alert as an alerted advocate sees it before accepting: category,
 /// rounded distance and time only (no name, no place).
 class SosBrief {
-  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band});
+  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band, this.hasMessage = false, this.messageType});
   final String incidentId;
   final String category;
 
@@ -408,6 +523,12 @@ class SosBrief {
   final String myStatus;
   final int? band;
 
+  /// There is a message, seen only after accepting.
+  final bool hasMessage;
+
+  /// text, audio, both
+  final String? messageType;
+
   bool get accepted => myStatus == 'accepted' || myStatus == 'on_the_way' || myStatus == 'reached';
   bool get fromAdvocate => requesterType == 'advocate';
 
@@ -421,6 +542,8 @@ class SosBrief {
         acceptedCount: acceptedCount ?? this.acceptedCount,
         myStatus: myStatus,
         band: band,
+        hasMessage: hasMessage,
+        messageType: messageType,
       );
 
   factory SosBrief.fromJson(Map<String, dynamic> j) => SosBrief(
@@ -432,7 +555,9 @@ class SosBrief {
         status: '${j['status'] ?? 'active'}',
         acceptedCount: _int(j['acceptedCount']) ?? 0,
         myStatus: '${j['myStatus'] ?? 'notified'}',
-        band: _int(j['band']),
+        band: _int(j['currentRingKm']) ?? _int(j['band']),
+        hasMessage: j['hasMessage'] == true,
+        messageType: j['messageType'] as String?,
       );
 }
 
@@ -450,8 +575,11 @@ class SosPerson {
 
 /// `POST /v1/sos/{id}/accept`: what an accepted responder may now see.
 class SosAccepted {
-  const SosAccepted({required this.responder, this.requester, this.exactLocation, this.addressText, this.note, this.chatThreadId, this.participants = const []});
+  const SosAccepted({required this.responder, this.requester, this.exactLocation, this.addressText, this.note, this.chatThreadId, this.participants = const [], this.message});
   final SosResponder responder;
+
+  /// The requester's message, if any.
+  final SosMessage? message;
   final SosPerson? requester;
   final GeoPoint? exactLocation;
   final String? addressText;
@@ -467,6 +595,7 @@ class SosAccepted {
         note: j['note'] as String?,
         chatThreadId: j['chatThreadId'] as String?,
         participants: [for (final p in (j['participants'] as List? ?? const [])) '$p'],
+        message: SosMessage.fromJson(j['message']),
       );
 }
 
@@ -636,19 +765,47 @@ class SosService {
   }
 
   /// One press = one key: the same key is reused on retries inside this call.
-  Future<SosRaised> raise({required GeoPoint location, String? category, String? addressText, String? note, int? countdownSec, String? key}) async {
-    final j = (await api.raiseSos('/v1/sos', key: key ?? const Uuid().v4(), body: {
+  /// [messageText] and [audioFileId] (a finished `sos_audio` upload) go along
+  /// as its message. The SOS never fails because of them: if the server
+  /// refuses it with a message, it goes out again at once without.
+  Future<SosRaised> raise({required GeoPoint location, String? category, String? addressText, String? note, int? countdownSec, String? key, String? messageText, String? audioFileId}) async {
+    final message = _messageBody(messageText, audioFileId);
+    final body = {
       'location': location.toJson(),
       'category': ?category,
       if (addressText != null && addressText.trim().isNotEmpty) 'addressText': addressText.trim(),
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       'countdownSec': ?countdownSec,
-    }))!;
+    };
+    Map<String, dynamic> j;
+    var sent = message.isNotEmpty;
+    try {
+      j = (await api.raiseSos('/v1/sos', key: key ?? const Uuid().v4(), body: {...body, if (sent) 'message': message}))!;
+    } on ApiException catch (e) {
+      if (!sent || !const {'VALIDATION_FAILED', 'NOT_FOUND', 'UPLOAD_NOT_COMPLETE'}.contains(e.code)) rethrow;
+      sent = false;
+      // Another body, so another key.
+      j = (await api.raiseSos('/v1/sos', key: const Uuid().v4(), body: body))!;
+    }
     final inc = _track(SosIncident.fromJson(j));
     final p = _map(j['preview']);
     version++;
-    return SosRaised(inc, advocatesInRange: _int(p?['advocatesInRange']) ?? 0, contacts: _int(p?['contacts']) ?? 0);
+    return SosRaised(inc, advocatesInRange: _int(p?['advocatesInRange']) ?? 0, contacts: _int(p?['contacts']) ?? 0, messageSent: sent);
   }
+
+  static Map<String, String> _messageBody(String? text, String? fileId) {
+    final t = text?.trim() ?? '';
+    return {if (t.isNotEmpty) 'text': t, 'fileId': ?fileId};
+  }
+
+  /// Adds or replaces the one message while the SOS is open. The new one
+  /// replaces the old completely: what isn't sent is gone.
+  Future<SosMessage?> setMessage(String id, {String? text, String? fileId}) async =>
+      SosMessage.fromJson(await api.post('/v1/sos/$id/message', auth: true, body: _messageBody(text, fileId)));
+
+  /// Requester and accepted advocates only (others: 404). Brings a fresh
+  /// audio link. Null when there is no message.
+  Future<SosMessage?> message(String id) async => SosMessage.fromJson(await api.get('/v1/sos/$id/message'));
 
   /// My open SOS, or null (204) when nothing is open.
   Future<SosIncident?> active() async {
@@ -742,6 +899,7 @@ class SosService {
       note: i.note ?? had?.note,
       chatThreadId: i.chatThreadId ?? had?.chatThreadId,
       participants: i.participants,
+      message: i.message ?? had?.message,
     );
   }
 

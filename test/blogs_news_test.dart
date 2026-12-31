@@ -6,6 +6,7 @@ import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/api_error.dart';
 import 'package:advocate_sos/data/api/demo_backend.dart';
 import 'package:advocate_sos/data/api/file_service.dart';
+import 'package:advocate_sos/data/api/legal_news_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/data/api/updates_service.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
@@ -45,6 +46,12 @@ void main() {
     };
   }
 
+  /// The same article from `/v1/legal-news`.
+  Map<String, dynamic> legal() => {
+        'id': 'n1', 'title': 'Bail ruling', 'summary': 'Short text.', 'category': 'court', 'imageUrl': null, 'sourceName': 'Nyaya Times', 'originalUrl': 'https://news.example.in/a',
+        'publishedAt': later(-30), 'bodyAvailable': true, 'content': 'Full text.', 'attribution': 'Powered by GNews',
+      };
+
   Map<String, dynamic> news() => {
         'id': 'n1', 'title': 'Bail ruling', 'excerpt': 'Short text.', 'category': 'high_courts', 'sourceType': 'news', 'author': null, 'coverImage': null, 'imageUrl': null,
         'publisher': 'Nyaya Times', 'originalUrl': 'https://news.example.in/a', 'attribution': 'Powered by NewsData.io', 'readMins': 1, 'publishedAt': later(-30), 'bookmarked': false, 'court': null, 'bodyMd': null,
@@ -55,7 +62,7 @@ void main() {
   Future<void> serve(http.Response Function(http.Request r) f) async {
     final tokens = TokenStore();
     await tokens.save(access: 'acc', refresh: 'rt', expiresIn: 900);
-    svc.apiOverride = FileService.instance.apiOverride = ApiClient(
+    svc.apiOverride = FileService.instance.apiOverride = LegalNewsService.instance.apiOverride = ApiClient(
       tokens: tokens,
       baseUrl: 'https://x',
       client: MockClient((r) async {
@@ -70,7 +77,7 @@ void main() {
     asked.clear();
   });
   tearDown(() {
-    svc.apiOverride = FileService.instance.apiOverride = null;
+    svc.apiOverride = FileService.instance.apiOverride = LegalNewsService.instance.apiOverride = null;
     svc.clear();
   });
 
@@ -112,21 +119,23 @@ void main() {
     expect((await svc.saved()).$1, isEmpty);
   });
 
-  testWidgets('each tab asks for its own source; filters carry over', (t) async {
+  testWidgets('each tab asks its own route; the search carries over', (t) async {
     t.view.physicalSize = const Size(780, 1688);
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     await t.runAsync(() => serve((r) => json({
-          'items': r.url.path.endsWith('bookmarks') ? [] : [r.url.queryParameters['sourceType'] == 'editorial' ? blog(coverMin: null) : news()],
+          'items': r.url.path.endsWith('bookmarks') ? [] : [r.url.path.endsWith('legal-news') ? legal() : blog(coverMin: null)],
           'nextCursor': null,
         })));
     List<Map<String, String>> lists() => [for (final u in asked) if (u.path.endsWith('/updates')) u.queryParameters];
+    int newsAsked() => asked.where((u) => u.path.endsWith('/legal-news')).length;
 
     await t.pumpWidget(const MaterialApp(home: UpdatesScreen()));
     await settle(t);
-    expect(lists().single['sourceType'], 'news');
+    expect(newsAsked(), 1);
+    expect(lists(), isEmpty);
     expect(find.text('Bail ruling'), findsOneWidget);
-    expect(find.text('Powered by NewsData.io'), findsOneWidget);
+    expect(find.text('Powered by GNews'), findsOneWidget);
     expect(find.text('All States'), findsOneWidget);
 
     await t.tap(find.text('Blogs'));
@@ -135,20 +144,20 @@ void main() {
     expect(find.text('My first year at the Bar'), findsOneWidget);
     expect(find.textContaining('Adv. R. Sharma'), findsOneWidget);
     expect(find.text('Bail ruling'), findsNothing);
-    expect(find.text('Powered by NewsData.io'), findsNothing);
+    expect(find.text('Powered by GNews'), findsNothing);
     expect(find.text('All States'), findsNothing);
 
     // Nothing changed: going back shows what is there.
     await t.tap(find.text('News'));
     await settle(t);
-    expect(lists(), hasLength(2));
+    expect((newsAsked(), lists().length), (1, 1));
     expect(find.text('Bail ruling'), findsOneWidget);
 
-    // A search on one tab is applied on the other.
+    // News is searched in what is loaded, blogs by the server.
     await t.enterText(find.byType(EditableText).first, 'bail');
     await t.pump(const Duration(milliseconds: 400));
     await settle(t);
-    expect((lists().last['sourceType'], lists().last['q']), ('news', 'bail'));
+    expect((newsAsked(), find.text('Bail ruling').evaluate().length), (1, 1));
     await t.tap(find.text('Blogs'));
     await settle(t);
     expect((lists().last['sourceType'], lists().last['q']), ('editorial', 'bail'));

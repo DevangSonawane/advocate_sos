@@ -5,6 +5,7 @@ import 'package:advocate_sos/data/api/api_client.dart';
 import 'package:advocate_sos/data/api/api_error.dart';
 import 'package:advocate_sos/data/api/sos_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
+import 'package:advocate_sos/data/api/legal_news_service.dart';
 import 'package:advocate_sos/data/api/updates_service.dart';
 import 'package:advocate_sos/features/advocate/home_screen.dart';
 import 'package:advocate_sos/features/diary/updates_screen.dart';
@@ -62,7 +63,7 @@ void main() {
   });
   tearDown(() {
     SosService.instance.apiOverride = null;
-    UpdatesService.instance.apiOverride = null;
+    UpdatesService.instance.apiOverride = LegalNewsService.instance.apiOverride = null;
     UpdatesService.instance.clear();
   });
 
@@ -297,7 +298,7 @@ void main() {
     testWidgets('Weekly / Monthly / Yearly are the server\'s updates by date', (t) async {
       Map<String, dynamic> at(String id, int days) => {...news(), 'id': id, 'title': '$days days old', 'publishedAt': DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String()};
       var items = [at('a', 2), at('b', 20)];
-      await t.runAsync(() async => UpdatesService.instance.apiOverride = await client((r) async => json(200, {'items': r.url.path.endsWith('bookmarks') ? [] : items, 'nextCursor': null})));
+      await t.runAsync(() async => LegalNewsService.instance.apiOverride = UpdatesService.instance.apiOverride = await client((r) async => json(200, {'items': r.url.path.endsWith('bookmarks') ? [] : items, 'nextCursor': null})));
       await t.pumpWidget(const MaterialApp(home: UpdatesScreen()));
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));

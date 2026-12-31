@@ -7,9 +7,11 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/realtime_service.dart';
+import '../../services/sos_message.dart';
 import '../../services/sos_runtime.dart';
 import 'sos_active_screen.dart';
 import 'sos_map.dart';
+import 'sos_message_widgets.dart';
 import 'sos_widgets.dart';
 
 /// Countdown before the SOS goes out (guide §11.b "Client: raise" 2–3).
@@ -49,9 +51,19 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => _onTick());
     RealtimeService.instance.request('sos:join', {'incidentId': inc.id});
     _events = RealtimeService.instance.events.where((e) => e.data['incidentId'] == inc.id).listen(_onEvent);
+    SosMessageOutbox.instance.addListener(_onMessageSent);
     // Start sharing location now, so responders get a fresh point at once.
     _sharer = SosLocationSharer(inc.id)..start();
   }
+
+  void _onMessageSent() {
+    final m = SosMessageOutbox.instance.sent(inc.id);
+    if (!mounted || m == null || m.updatedAt == inc.message?.updatedAt) return;
+    setState(() => inc = inc.copyWith(message: m));
+  }
+
+  /// The countdown goes on behind the sheet.
+  Future<void> _editMessage() => editSosMessage(context, incidentId: inc.id, current: inc.message);
 
   void _onTick() {
     if (!mounted) return;
@@ -89,11 +101,20 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
     moved = true;
     _sharer?.stop();
     _sharer = null;
+    final nav = Navigator.of(context), route = ModalRoute.of(context)!;
     if (now.ended) {
-      Navigator.of(context).pop();
+      // Close the message sheet too, when it's open.
+      nav.popUntil((r) => r == route);
+      nav.pop();
       return;
     }
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => SosActiveScreen(incident: now)));
+    final live = MaterialPageRoute<void>(builder: (_) => SosActiveScreen(incident: now));
+    if (route.isCurrent) {
+      nav.pushReplacement(live);
+    } else {
+      // Still writing the message: the sheet stays, the live screen opens under it.
+      nav.replace(oldRoute: route, newRoute: live);
+    }
   }
 
   Future<void> _sendNow() async {
@@ -115,6 +136,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
     try {
       await SosService.instance.cancel(inc.id, reason: 'Pressed by mistake');
       _tick?.cancel();
+      SosMessageOutbox.instance.dismiss(inc.id);
       moved = true;
       if (mounted) {
         showToast(context, 'SOS cancelled. No one was alerted.');
@@ -136,6 +158,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
   void dispose() {
     _tick?.cancel();
     _events?.cancel();
+    SosMessageOutbox.instance.removeListener(_onMessageSent);
     _sharer?.stop();
     if (!moved) RealtimeService.instance.emit('sos:leave', {'incidentId': inc.id});
     _c.dispose();
@@ -159,7 +182,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
               child: SosMap(
                 at: inc.lastLocation,
                 padding: EdgeInsets.only(bottom: MediaQuery.sizeOf(context).height * (1 - 2 * anchor.dy)),
-                drawn: const LiveMap(zoom: 78, anchor: anchor, rings: [2, 5, 10], activeRing: 0, sweep: true),
+                drawn: const LiveMap(zoom: 140, anchor: anchor, rings: [1, 2, 3, 4, 5, 6, 7], activeRing: 0, sweep: true),
               ),
             ),
           ),
@@ -209,7 +232,9 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
                             shape: BoxShape.circle,
                             boxShadow: [BoxShadow(color: Color(0x339B1C1C), blurRadius: 30, offset: Offset(0, 12))],
                           ),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          padding: const EdgeInsets.all(14),
+                          // Large text sizes still fit the circle.
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
                             AnimatedSwitcher(
                               duration: const Duration(milliseconds: 250),
                               transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 1.3, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
@@ -217,7 +242,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
                             ),
                             const SizedBox(height: 4),
                             Text(left > 0 ? 'SECONDS' : 'SENDING', style: AppText.overline.copyWith(fontSize: 10, letterSpacing: 1.6)),
-                          ]),
+                          ])),
                         ),
                       ),
                     ),
@@ -240,7 +265,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Sending your SOS', style: AppText.h1),
                 const SizedBox(height: 6),
-                Text('Verified advocates within 2 km are alerted first. We widen to 5 and 10 km until someone accepts.', style: AppText.body),
+                Text('Verified advocates within 1 km are alerted first. We widen by 1 km every 15 seconds, up to 7 km.', style: AppText.body),
                 const SizedBox(height: Space.lg),
                 AppCard(
                   padding: const EdgeInsets.all(14),
@@ -256,11 +281,15 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
-                        Text(inc.code, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Row(children: [
+                          Expanded(child: Text(inc.code, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          TextLink(inc.message == null ? 'Add a message' : 'Replace message', onTap: busy ? null : _editMessage),
+                        ]),
                       ]),
                     ),
                   ]),
                 ),
+                SosMessageProgress(incidentId: inc.id, padding: const EdgeInsets.only(top: Space.xs)),
                 const SizedBox(height: Space.lg),
                 Row(children: [
                   Expanded(flex: 3, child: AppButton('Cancel', tone: ButtonTone.dark, icon: LucideIcons.x, onTap: left > 0 && !busy ? _cancel : null)),

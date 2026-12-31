@@ -172,6 +172,8 @@ extension _DemoM15Routes on DemoBackend {
         return _client ? _forbid() : _jobsRoute(r, p, u);
       case 'resume':
         return _client ? _forbid() : _resumeRoute(r, p);
+      case 'legal-news':
+        return _legalNewsRoute(p, u);
       case 'updates':
       case 'bookmarks':
         return _updatesRoute(r, p, u);
@@ -753,6 +755,33 @@ extension _DemoM15Routes on DemoBackend {
   }
 
   // ───────────── Updates, bar directory, court requests ─────────────
+
+  /// The same news items as in `/v1/updates`, with their full text. The
+  /// second is an older one without a body.
+  http.Response _legalNewsRoute(List<String> p, Uri u) {
+    const cats = {'court', 'legislation', 'profession', 'sports', 'politics', 'policy'};
+    Map<String, dynamic> out(Map<String, dynamic> x) {
+      final old = x['id'] == 'news-2', source = x['publisher'];
+      return {
+        'id': x['id'], 'title': x['title'], 'summary': x['excerpt'], 'imageUrl': x['imageUrl'], 'sourceName': source, 'sourceUrl': 'https://news.example.in', 'originalUrl': x['originalUrl'], 'publishedAt': x['publishedAt'],
+        'category': x['category'] == 'high_courts' ? 'court' : 'legislation',
+        'bodyAvailable': !old,
+        'content': old ? null : '${x['excerpt']}\n\nThe bench asked the police to file a reply within two weeks. Until then no arrest may be made in the matter.\n\nThis is sample text in the demo.',
+        'readMins': old ? null : 2, 'provider': old ? 'newsdata' : 'gnews',
+        'credit': {'sourceName': source, 'sourceUrl': 'https://news.example.in', 'originalUrl': x['originalUrl'], 'publishedAt': x['publishedAt'], 'creditText': 'Originally published by $source'},
+        'attribution': old ? null : 'Powered by GNews',
+      };
+    }
+
+    final all = _x.updates.where((x) => x['sourceType'] == 'news').toList();
+    if (p.length == 3) {
+      final x = _byId(all, p[2]);
+      return x == null ? _notFound('Article not found.') : _json(200, out(x));
+    }
+    final c = u.queryParameters['category'];
+    if (c != null && !cats.contains(c)) return _invalid([('category', 'Unknown category.')]);
+    return _json(200, _page([for (final x in all.map(out)) if (c == null || x['category'] == c) x], u, (x) => x));
+  }
 
   http.Response _updatesRoute(http.Request r, List<String> p, Uri u) {
     final q = u.queryParameters;

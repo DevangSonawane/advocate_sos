@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.dart';
@@ -26,7 +27,11 @@ class AppField extends StatelessWidget {
     this.textInputAction,
     this.onSubmitted,
     this.enabled = true,
+    this.maxLength,
   });
+
+  /// Typing stops here. Show the count with [helper].
+  final int? maxLength;
 
   /// Shown under the field in red, with a red outline.
   final String? error;
@@ -73,6 +78,7 @@ class AppField extends StatelessWidget {
                   textInputAction: textInputAction,
                   onFieldSubmitted: onSubmitted,
                   enabled: enabled,
+                  inputFormatters: maxLength == null ? null : [LengthLimitingTextInputFormatter(maxLength)],
                   autocorrect: !obscure && keyboard != TextInputType.emailAddress,
                   style: mono ? AppText.mono.copyWith(fontSize: 15, color: AppColors.ink) : AppText.bodyStrong.copyWith(fontWeight: FontWeight.w400),
                   decoration: InputDecoration(

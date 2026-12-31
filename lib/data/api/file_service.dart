@@ -30,6 +30,7 @@ class LocalFile {
         'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'm4a' => 'audio/m4a',
         'aac' => 'audio/aac',
+        'ogg' => 'audio/ogg',
         'mp3' => 'audio/mpeg',
         'mp4' => 'video/mp4',
         _ => null,
@@ -74,6 +75,8 @@ const uploadRules = <String, UploadRule>{
   // Chat attachments and voice messages (16b).
   'chat': UploadRule({..._images, 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, 25 * _mb, 'JPEG, PNG, WebP, HEIC, PDF or DOCX'),
   'chat_voice': UploadRule({'audio/m4a', 'audio/mp4', 'audio/aac', 'audio/mpeg'}, 15 * _mb, 'M4A, AAC or MP3'),
+  // The voice note of an SOS message: no time limit.
+  'sos_audio': UploadRule({'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/mpeg'}, 25 * _mb, 'M4A, AAC, OGG or MP3'),
   // Group photo (16c): no HEIC.
   'chat_group_photo': UploadRule({'image/jpeg', 'image/png', 'image/webp'}, 5 * _mb, 'JPEG, PNG or WebP'),
   // Photos in a post (18b).
@@ -110,7 +113,7 @@ class FileService {
   /// Uploads [f] and returns the completed file. [onProgress] gets 0…1 while
   /// the bytes are sent.
   /// [durationSec] is required for audio (`note_voice`, `chat_voice`, max
-  /// 600 s) and for `feed_video` (max 60 s). [cancelled] stops the upload with
+  /// 600 s; optional and without a limit for `sos_audio`) and for `feed_video` (max 60 s). [cancelled] stops the upload with
   /// a `CANCELLED` error; what was sent is deleted again.
   Future<StoredFile> upload(LocalFile f, String purpose, {void Function(double)? onProgress, int? durationSec, bool Function()? cancelled}) async {
     final problem = check(f, purpose);

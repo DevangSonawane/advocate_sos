@@ -6,10 +6,12 @@ import '../../core/widgets/geo_map.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/realtime_service.dart';
+import '../../services/sos_message.dart';
 import '../../services/sos_runtime.dart';
 import 'incident_report_screen.dart';
 import 'my_responses.dart';
 import 'sos_call_screen.dart';
+import 'sos_message_widgets.dart';
 import 'sos_screen.dart' show PulseDot;
 import 'sos_widgets.dart';
 
@@ -53,9 +55,31 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
       });
     }
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      _checkRing();
     });
+    SosMessageOutbox.instance.addListener(_onMessageSent);
     _refresh();
+  }
+
+  /// The ring should have widened but no `sos:status` came: ask.
+  DateTime? _askedAt;
+  void _checkRing() {
+    final next = inc.nextRingAt, now = DateTime.now();
+    if (next == null || now.difference(next) < const Duration(seconds: 3)) return;
+    if (_askedAt != null && now.difference(_askedAt!) < const Duration(seconds: 10)) return;
+    _askedAt = now;
+    _refresh();
+  }
+
+  /// My message arrived at the server.
+  void _onMessageSent() {
+    final m = SosMessageOutbox.instance.sent(inc.id);
+    if (!mounted || !mine || m == null || m.updatedAt == inc.message?.updatedAt) return;
+    final had = inc.message?.updatedAt, now = m.updatedAt;
+    if (had != null && now != null && now.isBefore(had)) return;
+    setState(() => inc = inc.copyWith(message: m));
   }
 
   Future<void> _join() async {
@@ -68,6 +92,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
       final now = await SosService.instance.incident(inc.id);
       if (!mounted) return;
       setState(() => inc = now);
+      _onMessageSent();
       if (now.ended) _onEnded();
     } on ApiException catch (e) {
       if (e.code == 'NOT_FOUND' && mounted) _close();
@@ -84,7 +109,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
     if (d['incidentId'] != inc.id) return;
     switch (e.name) {
       case 'sos:status':
-        setState(() => inc = inc.copyWith(status: d['status'] as String?, band: (d['band'] as num?)?.toInt(), counts: SosCounts.fromJson(d['counts'])));
+        setState(() => inc = inc.withStatus(d));
       case 'sos:responder':
         final r = SosResponder.fromJson((d['responder'] as Map).cast<String, dynamic>());
         final list = [...inc.responders];
@@ -126,6 +151,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
     if (closed) return;
     closed = true;
     _stopLive();
+    if (mine) SosMessageOutbox.instance.dismiss(inc.id);
     if (!mounted) return;
     replaceScreen(context, IncidentReportScreen(incidentId: inc.id));
   }
@@ -163,11 +189,14 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
     }
   }
 
+  Future<void> _editMessage() => editSosMessage(context, incidentId: inc.id, current: inc.message);
+
   Future<void> _call(SosResponder r) => startSosCall(context, incidentId: inc.id, calleeId: r.id, name: r.name, photoUrl: r.photoUrl);
 
   @override
   void dispose() {
     if (!closed) _stopLive();
+    SosMessageOutbox.instance.removeListener(_onMessageSent);
     _events?.cancel();
     _clock?.cancel();
     super.dispose();
@@ -186,7 +215,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final origin = requesterAt ?? inc.lastLocation;
-    final band = inc.band ?? 2;
+    final band = (inc.band ?? 1).clamp(1, sosMaxRingKm);
     final pins = <LivePin>[
       if (origin != null)
         for (final r in inc.responders)
@@ -210,10 +239,10 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
               ],
               padding: EdgeInsets.only(top: pad.top + 56, bottom: MediaQuery.sizeOf(context).height * 0.52),
               fallback: LiveMap(
-              zoom: band >= 10 ? 22 : (band >= 5 ? 36 : 62),
+              zoom: (105 + 15 * band) / band,
               anchor: const Offset(0.5, 0.3),
-              rings: const [2, 5, 10],
-              activeRing: band >= 10 ? 2 : (band >= 5 ? 1 : 0),
+              rings: const [1, 2, 3, 4, 5, 6, 7],
+              activeRing: band - 1,
               sweep: inc.counts.accepted == 0,
               pins: pins,
               selfLabel: mine ? 'You' : 'Them',
@@ -267,9 +296,10 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                       Text(
                         counts.accepted > 0
                             ? 'Stay where you are if it\'s safe. Responders see your live location.'
-                            : 'Searching within $band km. We widen to 5 and 10 km if no one accepts.',
+                            : ringLine(inc),
                         style: AppText.body,
                       ),
+                      if (counts.accepted == 1 && inc.nextRingAt != null) ...[const SizedBox(height: 4), Text(ringLine(inc), style: AppText.caption)],
                       const SizedBox(height: Space.md),
                       Row(children: [
                         _Count('Alerted', counts.notified),
@@ -305,6 +335,19 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                     const SizedBox(height: Space.xs),
                     Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: NoteBox('Your note: ${inc.note}', icon: LucideIcons.stickyNote)),
                   ],
+                  if (mine) ...[
+                    SosMessageProgress(incidentId: inc.id, padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+                      child: inc.message != null
+                          ? SosMessageCard(incidentId: inc.id, message: inc.message!, title: 'Your message', onEdit: _editMessage)
+                          : AppButton('Add a message', tone: ButtonTone.secondary, icon: LucideIcons.mic, onTap: _editMessage),
+                    ),
+                  ] else if (inc.hasMessage)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+                      child: NoteBox('${sosMessageChip(inc.messageType)} for the advocates who accept.', icon: LucideIcons.messageSquareText),
+                    ),
                   SectionHeader('Responders'),
                   if (inc.responders.isEmpty)
                     Padding(
@@ -355,6 +398,16 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
     if (p.isEmpty) return '?';
     return (p.first[0] + (p.length > 1 ? p.last[0] : '')).toUpperCase();
   }
+}
+
+/// "Searching within 3 km… widening to 4 km in 9 s".
+String ringLine(SosIncident i, {DateTime? now}) {
+  final km = i.band;
+  if (km == null) return 'Searching for advocates nearby.';
+  final next = i.nextRingAt;
+  if (next == null) return km >= sosMaxRingKm ? 'Searching within $sosMaxRingKm km. Advocates who become available are alerted too.' : 'Searching within $km km.';
+  final s = (next.difference(now ?? DateTime.now()).inMilliseconds / 1000).ceil().clamp(0, sosRingStep.inSeconds);
+  return 'Searching within $km km… widening to ${km + 1} km ${s == 0 ? 'now' : 'in $s s'}';
 }
 
 class _Count extends StatelessWidget {

@@ -4,7 +4,7 @@ import '../../data/api/sos_service.dart';
 import '../../services/location_service.dart';
 import '../../services/places_service.dart';
 
-/// Where I am and the first 2 km that get alerted, on the Google map.
+/// Where I am and the first 1 km that gets alerted, on the Google map.
 /// Other advocates are never shown. [drawn] is only for builds without a
 /// Maps key: with one, an unknown place says so instead of showing a
 /// made-up city.
@@ -62,7 +62,7 @@ class _SosMapState extends State<SosMap> {
     if (!opened) return const ColoredBox(color: AppColors.surfaceSunk);
     return GeoMap(
       center: p,
-      radiusKm: 2,
+      radiusKm: 1,
       radiusColor: AppColors.oxblood,
       margin: 12,
       padding: widget.padding,

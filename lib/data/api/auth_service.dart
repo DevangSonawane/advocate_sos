@@ -9,6 +9,7 @@ import '../../features/onboarding/suspended_screen.dart' show SuspendedAccount, 
 import '../../services/push_service.dart';
 import '../../services/availability_tracker.dart';
 import '../../services/realtime_service.dart';
+import '../../services/sos_message.dart';
 import '../../services/sos_runtime.dart';
 import '../../state/session.dart';
 import 'api_client.dart';
@@ -16,6 +17,7 @@ import 'api_config.dart';
 import 'api_error.dart';
 import 'auth_models.dart';
 import 'court_data_service.dart';
+import 'legal_news_service.dart';
 import 'me_service.dart';
 import 'network_service.dart';
 import 'open_request_service.dart';
@@ -207,8 +209,10 @@ class AuthService {
     PlanService.instance.clear();
     CourtDataService.instance.clear();
     SosService.instance.clear();
+    SosMessageOutbox.instance.clear();
     NetworkService.instance.clear();
     UpdatesService.instance.clear();
+    LegalNewsService.instance.clear();
     PoliceService.instance.clearCache();
   }
 

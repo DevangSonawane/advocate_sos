@@ -61,17 +61,17 @@ extension _DemoM11Routes on DemoBackend {
     s.invites.add({'id': 'inv-1', 'status': 'invited', 'from': {'id': 'u-priya', 'name': 'Priya Joshi', 'photoUrl': null}, 'invitedAt': _now()});
 
     // One open alert near the demo advocate, plus past ones for history.
-    s.incoming.add({'incidentId': 'sos-near', 'category': 'A', 'distanceKm': 1.5, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 2)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 2});
+    s.incoming.add({'incidentId': 'sos-near', 'category': 'A', 'distanceKm': 1.5, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 2)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 2, 'hasMessage': true, 'messageType': 'text'});
     for (final x in s.incoming) {
       x['requesterType'] = 'client';
     }
     // A colleague who raised one (11a).
-    s.incoming.add({'incidentId': 'sos-colleague', 'category': 'B', 'requesterType': 'advocate', 'distanceKm': 3, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 5)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 5});
+    s.incoming.add({'incidentId': 'sos-colleague', 'category': 'B', 'requesterType': 'advocate', 'distanceKm': 3, 'raisedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 5)).toIso8601String(), 'status': 'active', 'acceptedCount': 0, 'myStatus': 'notified', 'band': 3, 'currentRingKm': 3});
     final past = DateTime.now().toUtc().subtract(const Duration(days: 3));
     s.incidents.add(_incident('sos-past', 'SOS-2026-000311', 'resolved', 'A', past, myRole: 'requester', resolution: 'marked_safe', responders: [
       {'id': 'adv-a1', 'name': 'Adv. Rohan Deshpande', 'photoUrl': null, 'status': 'reached', 'distanceKm': 0, 'etaSec': 0, 'reachConfirmed': true, 'acceptedAt': past.add(const Duration(minutes: 1)).toIso8601String(), 'reachedAt': past.add(const Duration(minutes: 9)).toIso8601String()},
     ]));
-    s.incidents.add(_incident('sos-near', 'SOS-2026-000377', 'active', 'A', DateTime.now().toUtc().subtract(const Duration(minutes: 2)), myRole: 'alerted'));
+    s.incidents.add(_incident('sos-near', 'SOS-2026-000377', 'active', 'A', DateTime.now().toUtc().subtract(const Duration(minutes: 2)), myRole: 'alerted')..['msg'] = {'text': 'They are waiting near the bus stop gate. Please hurry.', 'updatedAt': _now()});
     s.incidents.add(_incident('sos-colleague', 'SOS-2026-000379', 'active', 'B', DateTime.now().toUtc().subtract(const Duration(minutes: 5)), myRole: 'alerted', requesterType: 'advocate'));
 
     final t = DateTime.now().toUtc();
@@ -111,7 +111,9 @@ extension _DemoM11Routes on DemoBackend {
         'code': code,
         'status': status,
         'category': cat,
-        'band': 2,
+        'band': status == 'countdown' ? null : 2,
+        'currentRingKm': status == 'countdown' ? null : 2,
+        'nextRingAt': null,
         'myRole': myRole,
         'requesterType': requesterType,
         'countdownEndsAt': at.add(Duration(seconds: (_m.sosSettings['countdownSec'] as int?) ?? 5)).toIso8601String(),
@@ -298,7 +300,7 @@ extension _DemoM11Routes on DemoBackend {
       switch (p[2]) {
         case 'active':
           final i = _ownSos;
-          return i == null ? _json(204, null) : _json(200, {'incident': _tick(i)});
+          return i == null ? _json(204, null) : _json(200, {'incident': _view(_tick(i))});
         case 'settings':
           if (mth == 'PUT') {
             final b = _body(r);
@@ -398,7 +400,7 @@ extension _DemoM11Routes on DemoBackend {
       case 'send-now':
         if (i['status'] != 'countdown') return _err(409, 'SOS_STATE_CONFLICT', 'This SOS was already sent.');
         _activate(i);
-        return _json(200, {'incident': i});
+        return _json(200, {'incident': _view(i)});
       case 'cancel':
         if (i['status'] != 'countdown') return _err(409, 'SOS_STATE_CONFLICT', 'Your SOS was already sent. Use "I am safe" to end it.');
         i['status'] = 'cancelled';
@@ -409,7 +411,15 @@ extension _DemoM11Routes on DemoBackend {
         i['status'] = 'resolved';
         i['resolution'] = 'marked_safe';
         i['endedAt'] = _now();
-        return _json(200, {'incident': i});
+        return _json(200, {'incident': _view(i)});
+      case 'message' when mth == 'GET':
+        if (!const {'requester', 'responder'}.contains(i['myRole'])) return _notFound();
+        return _json(200, _message(i) ?? {'hasMessage': false, 'messageType': null, 'text': null, 'audio': null, 'updatedAt': null});
+      case 'message' when mth == 'POST':
+        if (i['myRole'] != 'requester') return _notFound();
+        if (!const {'countdown', 'active', 'responding'}.contains(i['status'])) return _err(409, 'SOS_STATE_CONFLICT', 'This SOS has already ended.');
+        final bad = _setMessage(i, _body(r));
+        return bad ?? _json(200, _message(i));
       case 'report':
         return _json(200, _report(i));
       case 'location':
@@ -438,6 +448,7 @@ extension _DemoM11Routes on DemoBackend {
           'note': i['requesterType'] == 'advocate' ? 'Being threatened outside the court gate' : 'Two men following me near the bus stop',
           'chatThreadId': i['chatThreadId'],
           'participants': ['u-priya', 'me'],
+          'message': _message(i),
         });
       case 'decline':
         _m.incoming.removeWhere((x) => x['incidentId'] == i['id']);
@@ -537,11 +548,42 @@ extension _DemoM11Routes on DemoBackend {
     i['counts'] = {'notified': 0, 'seen': 0, 'accepted': 0, 'reached': 0};
     i['lastLocation'] = {'lat': loc['lat'], 'lng': loc['lng'], 'at': _now()};
     i['addressText'] = b['addressText'];
+    if (b['message'] is Map) {
+      final bad = _setMessage(i, (b['message'] as Map).cast<String, dynamic>());
+      if (bad != null) return bad;
+    }
     _m.incidents.add(i);
     return _json(201, {
-      'incident': i,
+      'incident': _view(i),
       'preview': {'advocatesInRange': _m.advocates.where((a) => a['available'] == true).length, 'contacts': _m.contacts.where((c) => (c['link'] as Map)['status'] == 'confirmed').length},
     });
+  }
+
+  /// Stores the one message of [i], or the error.
+  http.Response? _setMessage(Map<String, dynamic> i, Map<String, dynamic> b) {
+    final text = b['text'], fileId = b['fileId'];
+    if (text == null && fileId == null) return _invalid([('body', 'Send a text or a voice note.')]);
+    if (text != null && (text is! String || text.trim().isEmpty || text.length > 500)) return _invalid([('text', 'Write 1 to 500 characters.')]);
+    if (fileId != null) {
+      final f = _files[fileId];
+      if (f == null || f['purpose'] != 'sos_audio') return _notFound('File not found.');
+      if (f['uploadStatus'] != 'uploaded') return _err(409, 'UPLOAD_NOT_COMPLETE', 'The voice note is still uploading.');
+    }
+    i['msg'] = {'text': text, 'fileId': fileId, 'updatedAt': _now()};
+    return null;
+  }
+
+  Map<String, dynamic>? _message(Map<String, dynamic> i) {
+    final m = i['msg'] as Map<String, dynamic>?;
+    if (m == null) return null;
+    final f = _files[m['fileId']];
+    return {
+      'hasMessage': true,
+      'messageType': f == null ? 'text' : (m['text'] == null ? 'audio' : 'both'),
+      'text': m['text'],
+      'audio': f == null ? null : {'url': 'https://demo.advo360/v1/files/${f['id']}/content?token=demo', 'expiresAt': DateTime.now().toUtc().add(const Duration(minutes: 5)).toIso8601String(), 'mime': f['mime'], 'durationSec': f['durationSec']},
+      'updatedAt': m['updatedAt'],
+    };
   }
 
   void _activate(Map<String, dynamic> i) {
@@ -559,6 +601,10 @@ extension _DemoM11Routes on DemoBackend {
     final at = DateTime.tryParse('${i['activatedAt']}');
     if (at != null && const {'active', 'responding'}.contains(i['status'])) {
       final s = now.difference(at).inSeconds;
+      // 1 km, then one more every 15 s up to 7.
+      final ring = (1 + s ~/ 15).clamp(1, 7);
+      i['band'] = i['currentRingKm'] = ring;
+      i['nextRingAt'] = ring == 7 ? null : at.add(Duration(seconds: 15 * ring)).toIso8601String();
       if (s >= 20) {
         final st = s >= 40 ? 'on_the_way' : 'accepted';
         i['status'] = 'responding';
@@ -571,7 +617,16 @@ extension _DemoM11Routes on DemoBackend {
     return i;
   }
 
-  Map<String, dynamic> _view(Map<String, dynamic> i) => i['myRole'] == 'contact' ? ({...i, 'chatThreadId': null, 'addressText': null, 'note': null}) : i;
+  Map<String, dynamic> _view(Map<String, dynamic> i) {
+    final m = _message(i), contact = i['myRole'] == 'contact';
+    return {
+      ...i,
+      'hasMessage': m != null,
+      'messageType': m?['messageType'],
+      'message': contact ? null : m,
+      if (contact) ...{'chatThreadId': null, 'addressText': null, 'note': null},
+    }..remove('msg');
+  }
 
   Map<String, dynamic> _report(Map<String, dynamic> i) {
     final rs = [for (final x in i['responders'] as List) (x as Map).cast<String, dynamic>()];
@@ -594,7 +649,7 @@ extension _DemoM11Routes on DemoBackend {
       'calls': [for (final c in _m.calls.where((c) => c['incidentId'] == i['id'])) c],
       'timeline': [
         {'kind': 'raised', 'text': 'SOS raised', 'at': created},
-        if (i['activatedAt'] != null) {'kind': 'activated', 'text': 'Alert sent to advocates within 2 km', 'at': i['activatedAt']},
+        if (i['activatedAt'] != null) {'kind': 'activated', 'text': 'Alert sent to advocates within 1 km', 'at': i['activatedAt']},
         for (final x in rs) ...[
           if (x['acceptedAt'] != null) {'kind': 'accepted', 'text': '${x['name']} accepted', 'at': x['acceptedAt']},
           if (x['reachedAt'] != null) {'kind': 'reached', 'text': '${x['name']} reached', 'at': x['reachedAt']},

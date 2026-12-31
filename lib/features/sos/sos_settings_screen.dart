@@ -87,7 +87,7 @@ class _SosSettingsScreenState extends State<SosSettingsScreen> {
         const SizedBox(height: Space.sm),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: Space.gutter),
-          child: NoteBox('One switch controls both Nearby and SOS alerts. Alerts reach verified, available advocates with a live location from the last 30 minutes, widening from 2 to 5 to 10 km.'),
+          child: NoteBox('One switch controls both Nearby and SOS alerts. Alerts reach verified, available advocates with a live location from the last 30 minutes, widening from 1 km up to 7 km.'),
         ),
         if (Session.instance.user?.advocateStatus != 'verified') ...[
           const SizedBox(height: Space.sm),

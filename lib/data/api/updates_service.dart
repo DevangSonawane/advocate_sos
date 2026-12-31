@@ -41,7 +41,7 @@ class CoverImage {
 
   static CoverImage? fromJson(Object? v) {
     final j = jMap(v), id = jStr(j?['fileId']);
-    return id == null ? null : CoverImage(fileId: id, url: _web(j?['url']), expiresAt: jTime(j?['expiresAt']));
+    return id == null ? null : CoverImage(fileId: id, url: jWeb(j?['url']), expiresAt: jTime(j?['expiresAt']));
   }
 }
 
@@ -145,24 +145,18 @@ class LegalUpdateItem {
       publishedAt: jTime(j['publishedAt']) ?? DateTime.now(),
       bookmarked: j['bookmarked'] == true,
       bodyMd: jStr(j['bodyMd']),
-      sourceUrl: _web(j['sourceUrl']),
+      sourceUrl: jWeb(j['sourceUrl']),
       fileId: jStr(f?['id']),
       fileBytes: jInt(f?['sizeBytes']) ?? 0,
       updatedAt: jTime(j['updatedAt']),
       isNews: j['sourceType'] == 'news',
-      originalUrl: _web(j['originalUrl']),
-      imageUrl: _web(j['imageUrl']) ?? cover?.url,
+      originalUrl: jWeb(j['originalUrl']),
+      imageUrl: jWeb(j['imageUrl']) ?? cover?.url,
       cover: cover,
       author: jStr(jMap(j['author'])?['name']),
       attribution: jStr(j['attribution']),
     );
   }
-}
-
-/// Links from the server: anything but a web address is dropped.
-String? _web(Object? v) {
-  final s = jStr(v), u = s == null ? null : Uri.tryParse(s);
-  return u != null && (u.scheme == 'https' || u.scheme == 'http') && u.host.isNotEmpty ? s : null;
 }
 
 class SavedUpdate {
@@ -185,6 +179,9 @@ class UpdatesService extends ChangeNotifier {
   /// Marks changed in this session, over what a list loaded earlier says.
   final _marks = <String, bool>{};
   bool isSaved(LegalUpdateItem u) => _marks[u.id] ?? u.bookmarked;
+
+  /// For legal news, whose answers don't say: as far as this session knows.
+  bool isSavedId(String id) => _marks[id] ?? false;
 
   /// Unpublished since a list was loaded (404): every list drops them.
   final _gone = <String>{};
@@ -229,6 +226,9 @@ class UpdatesService extends ChangeNotifier {
 
   Future<(List<SavedUpdate>, String?)> saved({String? cursor, int limit = 30}) async {
     final j = await api.get('/v1/bookmarks', query: {'targetType': 'legal_update', 'cursor': cursor, 'limit': '$limit'});
+    for (final i in jItems(j)) {
+      _marks['${i['targetId']}'] ??= true;
+    }
     return ([for (final i in jItems(j)) if (!isGone('${i['targetId']}')) SavedUpdate(id: '${i['targetId']}', title: '${i['title'] ?? ''}', savedAt: jTime(i['savedAt']) ?? DateTime.now())], j?['nextCursor'] as String?);
   }
 

@@ -8,12 +8,14 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/location_service.dart';
+import '../../services/sos_message.dart';
 import 'incident_report_screen.dart';
 import 'sms_fallback_screen.dart';
 import 'sos_countdown_screen.dart';
 import 'sos_history_screen.dart';
 import 'sos_incident_screen.dart';
 import 'sos_map.dart';
+import 'sos_message_widgets.dart';
 import 'sos_settings_screen.dart';
 import 'sos_widgets.dart';
 import 'trusted_contacts_screen.dart';
@@ -39,8 +41,7 @@ class _SosScreenState extends State<SosScreen> {
   List<TrustedContact>? contacts;
   List<SosHistoryItem> recent = const [];
   bool raising = false;
-  final note = TextEditingController();
-  bool showNote = false;
+  final message = SosMessageDraft();
   String? problemTag;
   static const _problems = ['Police / Arrest', 'Harassment', 'Accident', 'Property dispute', 'Urgent bail'];
 
@@ -56,7 +57,8 @@ class _SosScreenState extends State<SosScreen> {
 
   @override
   void dispose() {
-    note.dispose();
+    if (raising) message.letGo();
+    message.dispose();
     super.dispose();
   }
 
@@ -87,15 +89,30 @@ class _SosScreenState extends State<SosScreen> {
         if (mounted) await _noLocation();
         return;
       }
-      final combinedNote = [
-        if (problemTag != null) 'Issue: $problemTag',
-        if (showNote && note.text.trim().isNotEmpty) note.text.trim(),
-      ].join(' — ');
-      final raised = await SosService.instance.raise(location: p, category: cat, note: combinedNote.isEmpty ? null : combinedNote, countdownSec: settings?.countdownSec, key: key);
+      // The SOS never waits for the voice note: one still recording or
+      // uploading is added afterwards.
+      final text = message.text.text;
+      final recording = message.stop();
+      final fileId = message.busy ? null : message.note?.fileId;
+      final raised = await SosService.instance.raise(
+        location: p,
+        category: cat,
+        note: problemTag == null ? null : 'Issue: $problemTag',
+        countdownSec: settings?.countdownSec,
+        key: key,
+        messageText: text,
+        audioFileId: fileId,
+      );
       HapticFeedback.heavyImpact();
-      note.clear();
+      final voice = await recording;
+      // Everything is with the SOS already, or goes there now.
+      if (raised.messageSent && (voice == null || fileId != null)) {
+        voice?.done();
+      } else {
+        SosMessageOutbox.instance.send(raised.incident.id, text: text, note: voice);
+      }
       if (!mounted) return;
-      setState(() => showNote = false);
+      message.handOver();
       await push(context, SosCountdownScreen(incident: raised.incident, raised: raised), fullscreen: true);
       _load();
     } on ApiException catch (e) {
@@ -171,9 +188,9 @@ class _SosScreenState extends State<SosScreen> {
           child: SosMap(
             padding: EdgeInsets.only(top: top, bottom: 40),
             drawn: LiveMap(
-              zoom: widget.header == null ? 46 : 35,
+              zoom: widget.header == null ? 74 : 56,
               anchor: Offset(0.5, (top + (mapH - top) * 0.5) / (mapH + 40)),
-              rings: const [2, 5, 10],
+              rings: const [1, 2, 3, 4, 5, 6, 7],
               activeRing: 0,
               sweep: true,
             ),
@@ -258,9 +275,7 @@ class _SosScreenState extends State<SosScreen> {
                   const SizedBox(height: Space.sm),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                    child: showNote
-                        ? AppField(label: 'What\'s happening? (optional)', controller: note, hint: 'Shown only to advocates who accept', maxLines: 2)
-                        : Center(child: TextLink('Add a note for nearest advocate', icon: LucideIcons.plus, onTap: () => setState(() => showNote = true))),
+                    child: SosMessageComposer(draft: message),
                   ),
                   SectionHeader('Who gets alerted', action: 'Contacts', onAction: () async {
                     await push(context, const TrustedContactsScreen());
@@ -271,7 +286,7 @@ class _SosScreenState extends State<SosScreen> {
                     child: AppCard(
                       padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 6),
                       child: Row(children: [
-                        const _Reach(icon: LucideIcons.radar, value: '2 → 10 km', label: 'Verified advocates,\nwidening', hot: true),
+                        const _Reach(icon: LucideIcons.radar, value: '1 → 7 km', label: 'Verified advocates,\nwidening', hot: true),
                         _Reach(icon: LucideIcons.heartHandshake, value: confirmed == null ? '–' : '$confirmed', label: 'Confirmed\ncontacts'),
                         _Reach(icon: LucideIcons.shield, value: 'Police', label: 'Stations\nnear you', onTap: () => push(context, const PoliceAdminScreen())),
                       ]),
