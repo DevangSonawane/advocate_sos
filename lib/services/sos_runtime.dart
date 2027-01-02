@@ -155,11 +155,12 @@ class SosRuntime {
         openCall(SosCallScreen(incidentId: id, callId: call, incoming: true));
         return true;
       case 'sos.message':
-        // On that SOS already: the new message shows there. Else a banner.
+        // On that SOS already: the new message shows there. Else a banner,
+        // and its chat, which may be open, still gets it.
         final id = data['incidentId'];
-        if (id == null || !showing(id)) return false;
+        if (id == null) return false;
         refreshMessage(id);
-        return true;
+        return showing(id);
     }
     return false;
   }

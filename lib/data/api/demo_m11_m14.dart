@@ -413,7 +413,7 @@ extension _DemoM11Routes on DemoBackend {
         i['endedAt'] = _now();
         return _json(200, {'incident': _view(i)});
       case 'message' when mth == 'GET':
-        if (!const {'requester', 'responder'}.contains(i['myRole'])) return _notFound();
+        if (!const {'requester', 'responder', 'alerted'}.contains(i['myRole'])) return _notFound();
         return _json(200, _message(i) ?? _noMessage(i));
       case 'message' when p.length > 4 && p[4] == 'images':
         if (i['myRole'] != 'requester') return _notFound();
@@ -440,7 +440,7 @@ extension _DemoM11Routes on DemoBackend {
       case 'brief':
         final b = _m.incoming.where((x) => x['incidentId'] == i['id']).firstOrNull;
         if (b == null) return _notFound();
-        return _json(200, b);
+        return _json(200, {...b, 'message': _message(i)});
       case 'seen':
         _m.incoming.where((x) => x['incidentId'] == i['id']).firstOrNull?['myStatus'] ??= 'seen';
         return _json(204, null);

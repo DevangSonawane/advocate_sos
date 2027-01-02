@@ -338,7 +338,6 @@ void main() {
       routes['POST /v1/sos/i1/accept'] = (_) => json(200, {'responder': {'id': 'me', 'name': 'Me', 'status': 'accepted'}, 'requester': {'id': 'r', 'name': 'Priya'}, 'chatThreadId': 'th', 'message': msg(text: 'First', audio: true)});
       await app(t, const IncomingSosScreen(incidentId: 'i1'));
       expect(find.text('HAS A VOICE NOTE'), findsOneWidget);
-      expect(log.where((l) => l.$1.endsWith('/message')), isEmpty);
       await done(t);
 
       mine = 'accepted';

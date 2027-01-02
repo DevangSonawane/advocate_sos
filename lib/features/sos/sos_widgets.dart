@@ -275,10 +275,10 @@ class TimelineList extends StatelessWidget {
 }
 
 /// Opens the SOS chat (requester and accepted advocates).
-void openSosChat(BuildContext context, {required String code, String? threadId}) {
+void openSosChat(BuildContext context, {required String code, String? threadId, String? incidentId}) {
   if (threadId == null) {
     showToast(context, 'Chat opens once an advocate accepts.', icon: LucideIcons.messageCircle);
     return;
   }
-  push(context, ChatScreen(threadId: threadId, title: 'SOS · $code'));
+  push(context, ChatScreen(threadId: threadId, title: 'SOS · $code', sosIncidentId: incidentId));
 }

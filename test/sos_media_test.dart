@@ -12,6 +12,8 @@ import 'package:advocate_sos/data/api/demo_backend.dart';
 import 'package:advocate_sos/data/api/file_service.dart';
 import 'package:advocate_sos/data/api/sos_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
+import 'package:advocate_sos/data/api/chat_service.dart';
+import 'package:advocate_sos/features/chat/chat_screen.dart';
 import 'package:advocate_sos/features/sos/incoming_sos_screen.dart';
 import 'package:advocate_sos/features/sos/sos_active_screen.dart';
 import 'package:advocate_sos/features/sos/sos_media_widgets.dart';
@@ -166,13 +168,13 @@ void main() {
         return err(404, 'NOT_FOUND');
       }),
     );
-    SosService.instance.apiOverride = FileService.instance.apiOverride = api;
+    SosService.instance.apiOverride = ChatService.instance.apiOverride = FileService.instance.apiOverride = api;
   });
   tearDown(() {
     out.clear();
     SosRuntime.instance.stop();
     SosService.instance.clear();
-    SosService.instance.apiOverride = FileService.instance.apiOverride = null;
+    SosService.instance.apiOverride = ChatService.instance.apiOverride = FileService.instance.apiOverride = null;
     VideoTools.instance = VideoTools();
     dir.deleteSync(recursive: true);
   });
@@ -449,7 +451,7 @@ void main() {
       await done(t);
     });
 
-    testWidgets('advocate: counts before, photos and video after accepting, changes live', (t) async {
+    testWidgets('advocate: everything before accepting and after it, changes live', (t) async {
       images = ['a', 'b'];
       video = 'v';
       still = 's';
@@ -461,9 +463,45 @@ void main() {
       routes['GET /v1/sos/i1'] = (_) => json(200, {'incident': sos(role: 'responder')});
       await app(t, const IncomingSosScreen(incidentId: 'i1'));
       expect(find.text('TEXT + 2 PHOTOS + VIDEO'), findsOneWidget);
-      expect(log.where((l) => l.$1.contains('/dl/') || l.$1.endsWith('/message')), isEmpty);
+      // To decide with: the words, the photos and the video, open to a tap.
+      expect(find.text('At the gate'), findsOneWidget);
+      expect(find.descendant(of: find.byType(SosMediaTiles), matching: find.byType(Image)), findsNWidgets(3));
+      expect(find.text('Slide to accept'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Photo 1 of 2'));
+      await settle(t);
+      expect(find.text('1 of 2'), findsOneWidget);
+      navigatorKey.currentState!.pop();
+      await settle(t);
+      // Added while deciding.
+      stamp = 3;
+      text = 'Now at the station';
+      RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
+      await settle(t);
+      expect(find.text('Now at the station'), findsOneWidget);
+      text = 'At the gate';
       await done(t);
 
+      // A server that keeps it until then: the label only, and no error.
+      final open = routes['GET /v1/sos/i1/message']!;
+      routes['GET /v1/sos/i1/message'] = (_) => err(404, 'NOT_FOUND');
+      await app(t, const IncomingSosScreen(incidentId: 'i1'));
+      expect(find.text('TEXT + 2 PHOTOS + VIDEO'), findsOneWidget);
+      expect(find.byType(SosMediaTiles), findsNothing);
+      expect(find.textContaining('exact location and message once you accept'), findsOneWidget);
+      expect(find.text('Load their message again'), findsNothing);
+      await done(t);
+      // No connection: it can be asked for again.
+      routes['GET /v1/sos/i1/message'] = (_) => err(500, 'INTERNAL');
+      await app(t, const IncomingSosScreen(incidentId: 'i1'));
+      routes['GET /v1/sos/i1/message'] = open;
+      await t.tap(find.text('Load their message again'));
+      await settle(t);
+      expect(find.byType(SosMediaTiles), findsOneWidget);
+      await done(t);
+
+      log.clear();
+      SosMediaStore.instance.clear();
+      round = 0;
       mine = 'accepted';
       await app(t, const IncomingSosScreen(incidentId: 'i1'));
       expect(find.text('At the gate'), findsOneWidget);
@@ -483,6 +521,46 @@ void main() {
       RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
       await settle(t);
       expect(find.byType(SosMediaTiles), findsNothing);
+      await done(t);
+    });
+
+    testWidgets('chat: the SOS message is among the messages, for both sides', (t) async {
+      images = ['a'];
+      video = 'v';
+      still = 's';
+      text = 'At the gate';
+      Map<String, Object?> chat(String id, String body, int at) => {'id': id, 'threadId': 'th', 'kind': 'text', 'senderId': 'u9', 'body': body, 'createdAt': iso(at)};
+      routes['GET /v1/chats/th'] = (_) => json(200, {'id': 'th', 'kind': 'sos', 'title': 'SOS-1', 'sosIncidentId': 'i1', 'members': []});
+      routes['GET /v1/chats/th/messages'] = (_) => json(200, {'items': [chat('m2', 'After', 60), chat('m1', 'Before', -60)], 'nextCursor': null});
+      routes['GET /v1/sos/i1'] = (_) => json(200, {'incident': {...sos(role: 'responder'), 'requester': {'id': 'r', 'name': 'Priya Joshi'}}});
+      await app(t, const ChatScreen(threadId: 'th'));
+      expect(find.textContaining('Priya\'s SOS message'), findsOneWidget);
+      expect(find.byType(SosMediaTiles), findsOneWidget);
+      double y(String s) => t.getCenter(find.text(s)).dy;
+      expect(y('Before') < y('At the gate') && y('At the gate') < y('After'), isTrue);
+      await t.tap(find.bySemanticsLabel('Photo 1 of 1'));
+      await settle(t);
+      expect(find.byType(SosPhotoViewer), findsOneWidget);
+      navigatorKey.currentState!.pop();
+      await settle(t);
+
+      // Changed while the chat is open; another SOS is none of its business.
+      stamp = 90;
+      text = 'Inside now';
+      RealtimeService.instance.handle('sos:message', {'incidentId': 'other', 'message': msg()});
+      await settle(t);
+      expect(find.text('Inside now'), findsNothing);
+      RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
+      await settle(t);
+      expect(y('After') < y('Inside now'), isTrue);
+      await done(t);
+
+      // The one who raised it, in a chat without messages yet.
+      routes['GET /v1/chats/th/messages'] = (_) => json(200, {'items': [], 'nextCursor': null});
+      routes['GET /v1/sos/i1'] = (_) => json(200, {'incident': sos()});
+      await app(t, const ChatScreen(threadId: 'th', sosIncidentId: 'i1'));
+      expect(find.textContaining('Your SOS message'), findsOneWidget);
+      expect(find.byType(SosMediaTiles), findsOneWidget);
       await done(t);
     });
 
@@ -523,7 +601,7 @@ void main() {
   });
 
   test('demo backend: photos and video next to the text', () async {
-    SosService.instance.apiOverride = FileService.instance.apiOverride = null;
+    SosService.instance.apiOverride = ChatService.instance.apiOverride = FileService.instance.apiOverride = null;
     DemoBackend.instance.reset();
     final s = SosService.instance;
     Future<String> up(String purpose, String mime) async => (await FileService.instance.upload(LocalFile(bytes: Uint8List(10), name: 'a', mime: mime), purpose)).id;

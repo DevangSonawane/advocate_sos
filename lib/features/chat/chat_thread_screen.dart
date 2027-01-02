@@ -14,13 +14,15 @@ import '../../data/api/file_service.dart';
 import '../../data/api/me_service.dart';
 import '../../data/api/nearby_service.dart';
 import '../../data/api/notification_service.dart';
-import '../../data/api/sos_service.dart' show GeoPoint;
+import '../../data/api/sos_service.dart' show GeoPoint, SosMessage, SosService;
 import '../../services/location_service.dart';
 import '../../services/realtime_service.dart';
+import '../../services/sos_message.dart';
 import '../../state/session.dart';
 import '../client/advocate_profile_screen.dart';
 import '../consultations/consultation_screen.dart';
 import '../consultations/slot_form.dart' show askReport;
+import '../sos/sos_message_widgets.dart' show SosMessageCard;
 import '../sos/sos_widgets.dart' show navigateTo;
 import 'chat_screen.dart' show ThreadAvatar;
 import 'group_screens.dart';
@@ -30,8 +32,11 @@ import 'group_screens.dart';
 /// with `after`. A message keeps its `clientMsgId` on retry, so it is never
 /// sent twice.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.threadId, this.title, this.thread});
+  const ChatScreen({super.key, required this.threadId, this.title, this.thread, this.sosIncidentId});
   final String threadId;
+
+  /// Of an SOS chat, when it is known before the chat has loaded.
+  final String? sosIncidentId;
   final String? title;
   final ChatThreadInfo? thread;
   @override
@@ -70,7 +75,9 @@ class _ChatScreenState extends State<ChatScreen> {
     svc.join(widget.threadId);
     _sub = RealtimeService.instance.events.listen(_onEvent);
     input.addListener(_onTyping);
+    SosMessageOutbox.instance.addListener(_onSosSent);
     _load();
+    _loadSos();
   }
 
   @override
@@ -78,6 +85,7 @@ class _ChatScreenState extends State<ChatScreen> {
     svc.leave(widget.threadId);
     if (svc.openThreadId == widget.threadId) svc.openThreadId = _outerThread;
     _sub?.cancel();
+    SosMessageOutbox.instance.removeListener(_onSosSent);
     _typingStop?.cancel();
     for (final x in _typers.values) {
       x.cancel();
@@ -119,11 +127,77 @@ class _ChatScreenState extends State<ChatScreen> {
         loaded = true;
       });
       _markRead();
+      if (sosMine == null) _loadSos();
     } catch (e) {
       if (!mounted) return;
       final x = e is ParallelWaitError ? _first(e) : e;
       x is ApiException && x.status == 404 ? _close() : setState(() => error = x);
     }
+  }
+
+  // ---- the SOS message, shown among the chat messages ----
+
+  SosMessage? sosMessage;
+
+  /// Whether I raised it; null until the SOS has loaded.
+  bool? sosMine;
+  String? sosFrom;
+  bool _sosLoading = false;
+  String? get _sosId => t?.sosIncidentId ?? widget.sosIncidentId;
+
+  Future<void> _loadSos() async {
+    final id = _sosId;
+    if (id == null || _sosLoading) return;
+    _sosLoading = true;
+    try {
+      final i = await SosService.instance.incident(id);
+      if (!mounted) return;
+      setState(() {
+        sosMine = i.myRole == 'requester';
+        sosFrom = i.requester?.name;
+      });
+      _setSos(i.message ?? (i.hasMessage ? await SosService.instance.message(id) : null));
+      _onSosSent();
+    } catch (_) {
+      // The chat works without it; the next connect tries again.
+    } finally {
+      _sosLoading = false;
+    }
+  }
+
+  /// Answers can overtake each other: the later one stays.
+  void _setSos(SosMessage? m) {
+    if (mounted && m != null && !m.before(sosMessage)) setState(() => sosMessage = m);
+  }
+
+  /// What I just added to my own SOS.
+  void _onSosSent() {
+    final id = _sosId;
+    if (id != null) _setSos(SosMessageOutbox.instance.sent(id));
+  }
+
+  /// Where it goes in [items] (newest first): by the time it was last changed.
+  int? get _sosAt {
+    final m = sosMessage;
+    if (m == null || m.isEmpty) return null;
+    final at = m.updatedAt;
+    final i = at == null ? -1 : items.indexWhere((x) => x.send == ChatSend.sent && !x.createdAt.isAfter(at));
+    return i < 0 ? items.length : i;
+  }
+
+  Widget _sosCard() {
+    final mine = sosMine == true, first = sosFrom?.split(' ').first;
+    return Padding(
+      key: const ValueKey('sos-message'),
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
+          child: SosMessageCard(incidentId: _sosId!, message: sosMessage!, title: mine ? 'Your SOS message' : (first == null || first.isEmpty ? 'SOS message' : '$first\'s SOS message')),
+        ),
+      ),
+    );
   }
 
   static Object _first(ParallelWaitError e) {
@@ -208,8 +282,10 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!mounted) return;
     if (e.name == 'connect') {
       _catchUp();
+      _loadSos();
       return;
     }
+    if (e.name == 'sos:message' && _sosId != null && e.data['incidentId'] == _sosId) return _setSos(SosMessage.parse(e.data['message']));
     if (e.data['threadId'] != widget.threadId) return;
     switch (e.name) {
       case 'chat:message':
@@ -596,13 +672,15 @@ class _ChatScreenState extends State<ChatScreen> {
       body: !loaded
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
           : Column(children: [
-              Expanded(child: items.isEmpty ? EmptyBlock('No messages yet', icon: LucideIcons.messageCircle, detail: x?.readOnly == true ? null : 'Say hello.') : _list()),
+              Expanded(child: items.isEmpty && _sosAt == null ? EmptyBlock('No messages yet', icon: LucideIcons.messageCircle, detail: x?.readOnly == true ? null : 'Say hello.') : _list()),
               if (x?.readOnly == true) _closed(x!) else _composer(),
             ]),
     );
   }
 
-  Widget _list() => NotificationListener<ScrollNotification>(
+  Widget _list() {
+    final sosAt = _sosAt;
+    return NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 400) _older();
           return false;
@@ -610,8 +688,10 @@ class _ChatScreenState extends State<ChatScreen> {
         child: ListView.builder(
           reverse: true,
           padding: const EdgeInsets.all(Space.md),
-          itemCount: items.length,
-          itemBuilder: (context, i) {
+          itemCount: items.length + (sosAt == null ? 0 : 1),
+          itemBuilder: (context, n) {
+            if (n == sosAt) return _sosCard();
+            final i = sosAt != null && n > sosAt ? n - 1 : n;
             final m = items[i];
             final prev = i + 1 < items.length ? items[i + 1] : null;
             final day = Fmt.ymd(Fmt.toIst(m.createdAt));
@@ -624,6 +704,7 @@ class _ChatScreenState extends State<ChatScreen> {
           },
         ),
       );
+  }
 
   String _name(String? id) => id == null ? 'Deleted user' : (t?.members.where((m) => m.id == id).firstOrNull?.name ?? (t?.otherMember?.id == id ? t!.otherMember!.name : null) ?? 'Member');
 

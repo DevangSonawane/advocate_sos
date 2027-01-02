@@ -314,7 +314,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                       child: Row(children: [
-                        Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: inc.code, threadId: inc.counts.accepted > 0 ? inc.chatThreadId : null))),
+                        Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: inc.code, threadId: inc.counts.accepted > 0 ? inc.chatThreadId : null, incidentId: inc.id))),
                         const SizedBox(width: Space.sm),
                         Expanded(child: AppButton('Police', tone: ButtonTone.secondary, icon: LucideIcons.shield, onTap: () => push(context, const PoliceAdminScreen()))),
                       ]),
@@ -350,7 +350,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                   ] else if (inc.hasMessage)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
-                      child: NoteBox('${inc.messageChip} for the advocates who accept.', icon: LucideIcons.messageSquareText),
+                      child: NoteBox('${inc.messageChip} for the advocates.', icon: LucideIcons.messageSquareText),
                     ),
                   SectionHeader('Responders'),
                   if (inc.responders.isEmpty)

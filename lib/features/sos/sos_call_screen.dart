@@ -376,7 +376,7 @@ class _SosCallScreenState extends State<SosCallScreen> {
   Future<void> _chat() async {
     try {
       final inc = await SosService.instance.incident(widget.incidentId);
-      if (mounted) openSosChat(context, code: inc.code, threadId: inc.chatThreadId);
+      if (mounted) openSosChat(context, code: inc.code, threadId: inc.chatThreadId, incidentId: inc.id);
     } catch (e) {
       if (mounted) showApiError(context, e);
     }

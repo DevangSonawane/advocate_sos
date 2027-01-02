@@ -197,8 +197,8 @@ class SosVideo {
   }
 }
 
-/// The one message of an SOS: text, audio, up to 5 photos and a video. Only
-/// for the requester and advocates who accepted.
+/// The one message of an SOS: text, audio, up to 5 photos and a video. For
+/// the requester and the advocates; the server decides from when on.
 class SosMessage {
   const SosMessage({this.text, this.audio, this.images = const [], this.video, this.updatedAt});
   final String? text;
@@ -607,7 +607,7 @@ class SosReport {
 /// An alert as an alerted advocate sees it before accepting: category,
 /// rounded distance and time only (no name, no place).
 class SosBrief {
-  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band, this.hasMessage = false, this.messageType, this.imageCount = 0, this.hasVideo = false});
+  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band, this.hasMessage = false, this.messageType, this.imageCount = 0, this.hasVideo = false, this.message});
   final String incidentId;
   final String category;
 
@@ -622,8 +622,11 @@ class SosBrief {
   final String myStatus;
   final int? band;
 
-  /// There is a message, seen only after accepting.
+  /// There is a message.
   final bool hasMessage;
+
+  /// The message itself, when the server sends it along.
+  final SosMessage? message;
 
   /// text, audio, both; null when there are only photos or a video.
   final String? messageType;
@@ -648,6 +651,7 @@ class SosBrief {
         messageType: messageType,
         imageCount: imageCount,
         hasVideo: hasVideo,
+        message: message,
       );
 
   factory SosBrief.fromJson(Map<String, dynamic> j) => SosBrief(
@@ -664,6 +668,7 @@ class SosBrief {
         messageType: j['messageType'] as String?,
         imageCount: _int(j['imageCount']) ?? 0,
         hasVideo: j['hasVideo'] == true,
+        message: SosMessage.fromJson(j['message']),
       );
 }
 

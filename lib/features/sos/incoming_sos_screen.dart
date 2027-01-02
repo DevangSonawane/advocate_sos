@@ -78,6 +78,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
         _stopAlarm();
         return;
       }
+      _preview(b);
       // Stops the repeat pushes.
       SosService.instance.seen(id).catchError((_) {});
     } on ApiException catch (e) {
@@ -94,6 +95,27 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
       }
     } catch (e) {
       if (mounted) setState(() => error = e);
+    }
+  }
+
+  bool previewing = false, previewFailed = false;
+
+  /// The whole message before accepting, to decide with. A server that keeps
+  /// it until then answers 404: the alert shows what there is, as a label.
+  Future<void> _preview(SosBrief b) async {
+    if (b.message != null) setState(() => message = _newer(message, b.message));
+    if (!b.hasMessage || message != null || previewing) return;
+    setState(() {
+      previewing = true;
+      previewFailed = false;
+    });
+    try {
+      final m = await SosService.instance.message(id);
+      if (mounted) setState(() => message = _newer(message, m));
+    } catch (e) {
+      if (mounted) previewFailed = !(e is ApiException && (e.status == 404 || e.status == 403));
+    } finally {
+      if (mounted) setState(() => previewing = false);
     }
   }
 
@@ -179,10 +201,10 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
           if (p != null) setState(() => requesterAt = p);
         }
       case 'sos:message':
-        // Added or replaced after I accepted.
+        // Added or replaced, before or after I accepted.
         // Empty: everything was taken out.
         final m = SosMessage.parse(d['message']);
-        if (acc == null || m == null) return;
+        if (m == null) return;
         final before = message, now = _newer(before, m);
         setState(() => message = now);
         if (identical(now, m) && !m.isEmpty && m.updatedAt != before?.updatedAt) showToast(context, 'New SOS message', icon: LucideIcons.messageSquareText);
@@ -360,7 +382,14 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             const Spacer(),
             const Call112Button(compact: true, light: true),
           ]),
-          const Spacer(),
+          // A message with photos can be taller than the screen.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight - Space.sm * 2, minWidth: box.maxWidth),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (error != null)
             ErrorBlock(error: error!, onRetry: _load)
           else if (b == null)
@@ -392,9 +421,32 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
               },
               style: AppText.bodyStrong.copyWith(color: Colors.white),
             ),
-            Text('You\'ll see their name, exact location and message once you accept.', style: AppText.bodySm.copyWith(color: soft)),
+            Text(
+              message != null || !b.hasMessage ? 'You\'ll see their name and exact location once you accept.' : 'You\'ll see their name, exact location and message once you accept.',
+              style: AppText.bodySm.copyWith(color: soft),
+            ),
+            if (message case final m? when !m.isEmpty) ...[
+              const SizedBox(height: Space.md),
+              // Looking at it is an answer to the alarm: nobody can hear a
+              // voice note over it.
+              Listener(onPointerUp: (_) => _stopAlarm(), child: SosMessageCard(incidentId: id, message: m, title: 'Their message')),
+            ] else if (previewing) ...[
+              const SizedBox(height: Space.md),
+              Row(children: [
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                const SizedBox(width: 10),
+                Text('Loading their message…', style: AppText.bodySm.copyWith(color: soft)),
+              ]),
+            ] else if (previewFailed) ...[
+              const SizedBox(height: Space.md),
+              TextLink('Load their message again', icon: LucideIcons.rotateCw, color: Colors.white, onTap: () => _preview(b)),
+            ],
           ],
-          const Spacer(),
+                  ]),
+                ),
+              ),
+            ),
+          ),
           if (open && (blocked || _ownOpen)) ...[
             Text('You have your own open SOS. End it before accepting another.', style: AppText.bodyStrong.copyWith(color: Colors.white)),
             const SizedBox(height: Space.sm),
@@ -460,8 +512,9 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             child: Row(children: [
               CircleIconButton(LucideIcons.chevronLeft, size: 42, onTap: () => Navigator.of(context).maybePop()),
               const SizedBox(width: 8),
-              Flexible(child: SosHeaderPill(text: 'RESPONDING · ${responderStatusLabel(r.status).toUpperCase()}')),
-              const Spacer(),
+              // Not next to a Spacer: that would take half the room.
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: SosHeaderPill(text: 'RESPONDING'))),
+              const SizedBox(width: 8),
               const Call112Button(compact: true),
             ]),
           ),
@@ -510,7 +563,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
                   Row(children: [
                     Expanded(child: AppButton('Navigate', tone: ButtonTone.secondary, icon: LucideIcons.navigation, onTap: target == null ? null : () => navigateTo(context, target))),
                     const SizedBox(width: Space.xs),
-                    Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: 'SOS', threadId: a.chatThreadId))),
+                    Expanded(child: AppButton('Chat', tone: ButtonTone.secondary, icon: LucideIcons.messageCircle, onTap: () => openSosChat(context, code: 'SOS', threadId: a.chatThreadId, incidentId: id))),
                   ]),
                   if (video == true) ...[
                     const SizedBox(height: Space.xs),

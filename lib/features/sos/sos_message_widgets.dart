@@ -34,7 +34,7 @@ class SosMessageComposer extends StatelessWidget {
               hint: 'What\'s happening?',
               maxLines: 3,
               maxLength: sosMessageMaxChars,
-              helper: '${v.text.characters.length}/$sosMessageMaxChars · Shown only to advocates who accept',
+              helper: '${v.text.characters.length}/$sosMessageMaxChars · Shown to the advocates who are alerted',
             ),
           ),
           const SizedBox(height: Space.sm),
@@ -197,7 +197,7 @@ Future<void> editSosMessage(BuildContext context, {required String incidentId, S
       context,
       title: !(current?.hasWords ?? false) ? 'Add a message' : 'Replace your message',
       subtitle: !(current?.hasWords ?? false)
-          ? 'Advocates who accept see it.'
+          ? 'The advocates who are alerted see it.'
           : current!.audio == null
               ? 'The new message replaces the old one.'
               : 'The new message replaces the old one, including its voice note.',
@@ -255,8 +255,8 @@ class _MessageSheetState extends State<_MessageSheet> {
       );
 }
 
-/// The message itself: text, a player for the voice note, and for the
-/// advocates its photos and video (the requester has [SosMediaEditor]).
+/// The message itself: text, a player for the voice note, its photos and
+/// video. Without those where the requester can edit it ([SosMediaEditor]).
 class SosMessageCard extends StatelessWidget {
   const SosMessageCard({super.key, required this.incidentId, required this.message, required this.title, this.onEdit});
   final String incidentId;
