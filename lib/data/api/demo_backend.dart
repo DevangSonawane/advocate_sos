@@ -11,6 +11,7 @@ import '../models.dart' as m;
 import 'api_client.dart';
 import 'auth_service.dart';
 import 'demo_pdf.dart';
+import 'file_service.dart' show uploadRules;
 import 'court_service.dart' show courtKinds, courtLiveTypes;
 import 'token_store.dart';
 
@@ -799,17 +800,18 @@ class DemoBackend {
 
   // ───────────────────────── Documents & files ─────────────────────────
 
-  int get _used => _files.values.where((f) => f['uploadStatus'] == 'uploaded' && f['purpose'] != 'sos_audio').fold<int>(0, (a, f) => a + (f['sizeBytes'] as int));
+  int get _used => _files.values.where((f) => f['uploadStatus'] == 'uploaded' && !'${f['purpose']}'.startsWith('sos_')).fold<int>(0, (a, f) => a + (f['sizeBytes'] as int));
 
   http.Response _filesRoute(http.Request r, List<String> p) {
     if (p.length == 3 && p[2] == 'uploads' && r.method == 'POST') {
       final b = _body(r);
-      final sos = b['purpose'] == 'sos_audio';
+      final sos = '${b['purpose']}'.startsWith('sos_'), rule = uploadRules['${b['purpose']}'];
+      if (b['purpose'] == 'sos_video' && videoUploadsPaused) return _err(507, 'SOS_MEDIA_STORAGE_LOW', 'Video can\'t be added right now. Your SOS is active.');
       final voice = b['purpose'] == 'note_voice' || b['purpose'] == 'chat_voice';
       final video = b['purpose'] == 'feed_video', cover = b['purpose'] == 'feed_video_thumb';
       if (video && videoUploadsPaused) return _err(503, 'STORAGE_TEMPORARILY_UNAVAILABLE', 'Storage is temporarily unavailable.');
       final ok = sos
-          ? const {'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/mpeg'}
+          ? rule?.mimes ?? const <String>{}
           : video
           ? const {'video/mp4'}
           : cover
@@ -819,7 +821,7 @@ class DemoBackend {
           : const {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
       if (!ok.contains(b['mime'])) return _invalid([('mime', 'This file type isn\'t allowed.')]);
       final size = (b['sizeBytes'] as num?)?.toInt() ?? 0;
-      final maxMb = video ? 50 : (cover ? 5 : (voice ? 15 : 25));
+      final maxMb = sos ? rule!.maxBytes >> 20 : video ? 50 : (cover ? 5 : (voice ? 15 : 25));
       if (size > maxMb << 20) return _invalid([('sizeBytes', 'The limit is $maxMb MB.')]);
       if (voice || video) {
         final d = (b['durationSec'] as num?)?.toInt();

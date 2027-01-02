@@ -77,21 +77,55 @@ Future<LocalFile?> pickFileSheet(BuildContext context, {required String title, b
   return pickLocalFile(context, source, frontCamera: frontCamera);
 }
 
-/// Records a video or picks one from the library; its path, or null if the
-/// person cancelled. The camera stops at [maxDuration]; a picked one can be
-/// longer.
-Future<String?> pickVideoSheet(BuildContext context, {required Duration maxDuration}) async {
-  final source = await showAppSheet<ImageSource>(
+/// Takes a photo, or picks up to [max] from the library at once. Empty when
+/// the person cancelled.
+Future<List<LocalFile>> pickPhotosSheet(BuildContext context, {required int max}) async {
+  final source = await showAppSheet<PickSource>(
     context,
-    title: 'Add a video',
-    subtitle: 'Up to ${maxDuration.inSeconds} seconds. Longer ones can be trimmed.',
+    title: 'Add photos',
+    subtitle: max == 1 ? 'You can add 1 more.' : 'You can add up to $max.',
     child: Builder(
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AppButton('Record a video', icon: LucideIcons.video, onTap: () => Navigator.of(ctx).pop(ImageSource.camera)),
+          AppButton('Camera', icon: LucideIcons.camera, onTap: () => Navigator.of(ctx).pop(PickSource.camera)),
           const SizedBox(height: 8),
-          AppButton('Choose from library', icon: LucideIcons.images, tone: ButtonTone.secondary, onTap: () => Navigator.of(ctx).pop(ImageSource.gallery)),
+          AppButton('Gallery', icon: LucideIcons.images, tone: ButtonTone.secondary, onTap: () => Navigator.of(ctx).pop(PickSource.library)),
+        ]),
+      ),
+    ),
+  );
+  if (source == null || !context.mounted) return const [];
+  // The library's "several" mode needs room for two.
+  if (source == PickSource.camera || max < 2) return [?await pickLocalFile(context, source)];
+  try {
+    final xs = await ImagePicker().pickMultiImage(limit: max, imageQuality: 85, maxWidth: 2400, maxHeight: 2400, requestFullMetadata: false);
+    if (xs.length > max && context.mounted) showToast(context, 'Only the first $max were added.', icon: LucideIcons.images);
+    return [for (final x in xs.take(max)) LocalFile(bytes: await x.readAsBytes(), name: x.name, mime: x.mimeType ?? LocalFile.mimeFor(x.name) ?? 'image/jpeg')];
+  } on PlatformException catch (e) {
+    if (context.mounted) {
+      final denied = e.code.contains('denied') || e.code.contains('access');
+      showToast(context, denied ? 'Allow photo access in Settings to choose photos.' : 'Couldn\'t open those photos. Try others.', icon: LucideIcons.circleAlert);
+    }
+    return const [];
+  }
+}
+
+/// Records a video or picks one from the library; its path, or null if the
+/// person cancelled. The camera stops at [maxDuration]; a picked one can be
+/// longer. Without it there is no limit, and [subtitle] says what there is.
+Future<String?> pickVideoSheet(BuildContext context, {Duration? maxDuration, String title = 'Add a video', String? subtitle, String record = 'Record a video', String library = 'Choose from library'}) async {
+  final source = await showAppSheet<ImageSource>(
+    context,
+    title: title,
+    subtitle: subtitle ?? (maxDuration == null ? null : 'Up to ${maxDuration.inSeconds} seconds. Longer ones can be trimmed.'),
+    child: Builder(
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AppButton(record, icon: LucideIcons.video, onTap: () => Navigator.of(ctx).pop(ImageSource.camera)),
+          const SizedBox(height: 8),
+          AppButton(library, icon: LucideIcons.images, tone: ButtonTone.secondary, onTap: () => Navigator.of(ctx).pop(ImageSource.gallery)),
         ]),
       ),
     ),

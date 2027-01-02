@@ -11,6 +11,7 @@ import '../../services/sos_runtime.dart';
 import 'incident_report_screen.dart';
 import 'my_responses.dart';
 import 'sos_call_screen.dart';
+import 'sos_media_widgets.dart';
 import 'sos_message_widgets.dart';
 import 'sos_screen.dart' show PulseDot;
 import 'sos_widgets.dart';
@@ -76,9 +77,8 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
   /// My message arrived at the server.
   void _onMessageSent() {
     final m = SosMessageOutbox.instance.sent(inc.id);
-    if (!mounted || !mine || m == null || m.updatedAt == inc.message?.updatedAt) return;
-    final had = inc.message?.updatedAt, now = m.updatedAt;
-    if (had != null && now != null && now.isBefore(had)) return;
+    // An older answer, or one the incident has already (with fresher links).
+    if (!mounted || !mine || m == null || m.before(inc.message) || (m.updatedAt != null && m.updatedAt == inc.message?.updatedAt)) return;
     setState(() => inc = inc.copyWith(message: m));
   }
 
@@ -151,7 +151,7 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
     if (closed) return;
     closed = true;
     _stopLive();
-    if (mine) SosMessageOutbox.instance.dismiss(inc.id);
+    if (mine) SosMessageOutbox.instance.drop(inc.id);
     if (!mounted) return;
     replaceScreen(context, IncidentReportScreen(incidentId: inc.id));
   }
@@ -339,14 +339,18 @@ class _SosActiveScreenState extends State<SosActiveScreen> with SosOnScreen {
                     SosMessageProgress(incidentId: inc.id, padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0)),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
-                      child: inc.message != null
+                      child: inc.message?.hasWords ?? false
                           ? SosMessageCard(incidentId: inc.id, message: inc.message!, title: 'Your message', onEdit: _editMessage)
                           : AppButton('Add a message', tone: ButtonTone.secondary, icon: LucideIcons.mic, onTap: _editMessage),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
+                      child: SosMediaEditor.live(incidentId: inc.id, message: inc.message),
                     ),
                   ] else if (inc.hasMessage)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
-                      child: NoteBox('${sosMessageChip(inc.messageType)} for the advocates who accept.', icon: LucideIcons.messageSquareText),
+                      child: NoteBox('${inc.messageChip} for the advocates who accept.', icon: LucideIcons.messageSquareText),
                     ),
                   SectionHeader('Responders'),
                   if (inc.responders.isEmpty)

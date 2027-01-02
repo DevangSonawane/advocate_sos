@@ -9,6 +9,7 @@ import '../data/api/api_error.dart';
 import '../data/api/file_service.dart';
 import '../data/api/sos_service.dart';
 import 'realtime_service.dart';
+import 'sos_media.dart';
 
 /// A recorded voice note for an SOS. It starts uploading as soon as it is
 /// recorded, so it is often there before the SOS goes out.
@@ -87,7 +88,8 @@ class SosVoiceNote extends ChangeNotifier {
   }
 }
 
-/// The message being written: a text and one recording, both optional.
+/// The message being written: a text, one recording, photos and a video, all
+/// optional.
 class SosMessageDraft extends ChangeNotifier {
   SosMessageDraft({String? text}) : text = TextEditingController(text: text);
 
@@ -100,6 +102,42 @@ class SosMessageDraft extends ChangeNotifier {
 
   final TextEditingController text;
   SosVoiceNote? note;
+
+  /// Photos and at most one video, uploading since they were picked.
+  final media = <SosMediaItem>[];
+  bool _letGo = false;
+
+  void addMedia(List<SosMediaItem> items) {
+    for (final i in items) {
+      if (i.isVideo) {
+        for (final old in [...media.where((x) => x.isVideo)]) {
+          removeMedia(old);
+        }
+      } else if (media.where((x) => !x.isVideo).length >= sosMaxPhotos) {
+        i.discard();
+        continue;
+      }
+      media.add(i);
+      retryMedia(i);
+    }
+    _changed();
+  }
+
+  /// A failure stays on the item, which offers to try again.
+  void retryMedia(SosMediaItem i) => unawaited(i.upload().then<void>((_) {}, onError: (_) {}));
+
+  void removeMedia(SosMediaItem i) {
+    if (media.remove(i)) i.discard();
+    _changed();
+  }
+
+  /// The SOS is out: they go to it ([SosMessageOutbox.addMedia]).
+  List<SosMediaItem> takeMedia() {
+    final all = [...media];
+    media.clear();
+    _changed();
+    return all;
+  }
 
   AudioRecorder? _rec;
   Timer? _clock;
@@ -209,7 +247,10 @@ class SosMessageDraft extends ChangeNotifier {
 
   /// The screen closes while the SOS is going out: what is recorded goes
   /// with it instead of being deleted.
-  void letGo() => note = null;
+  void letGo() {
+    note = null;
+    _letGo = true;
+  }
 
   /// The message was sent or is on its way: the recording now belongs to the
   /// [SosMessageOutbox], and the draft starts empty.
@@ -226,6 +267,12 @@ class SosMessageDraft extends ChangeNotifier {
     _gone = true;
     _clock?.cancel();
     note?.discard();
+    if (!_letGo) {
+      for (final i in media) {
+        i.discard();
+      }
+      media.clear();
+    }
     text.dispose();
     final rec = _rec;
     if (rec != null) {
@@ -259,16 +306,32 @@ class SosMessageOutbox extends ChangeNotifier {
         final err = e.value.error;
         if (err is ApiException && err.isNetwork) retry(e.key);
       }
+      for (final e in [..._media.entries]) {
+        for (final i in [...e.value]) {
+          final err = i.error;
+          if (err is ApiException && err.isNetwork) retryMedia(e.key, i);
+        }
+      }
     });
   }
   static final instance = SosMessageOutbox._();
 
   final _sending = <String, SosSending>{};
   final _sent = <String, SosMessage>{};
+  final _media = <String, List<SosMediaItem>>{};
+  final _removing = <String>{};
+  final _attaching = <String, Future<void>>{};
 
   SosSending? sending(String incidentId) => _sending[incidentId];
 
-  /// The message as the server last returned it.
+  /// Photos and video on their way.
+  List<SosMediaItem> media(String incidentId) => _media[incidentId] ?? const [];
+
+  /// This photo or video is being taken out of the message.
+  bool removing(String fileId) => _removing.contains(fileId);
+
+  /// The message as the server last returned it; empty when everything was
+  /// taken out.
   SosMessage? sent(String incidentId) => _sent[incidentId];
 
   Future<void> send(String incidentId, {String? text, SosVoiceNote? note}) {
@@ -285,7 +348,116 @@ class SosMessageOutbox extends ChangeNotifier {
     if (s != null && s.error != null) await _run(incidentId, s);
   }
 
-  /// Not wanted any more: cancelled, or the SOS ended.
+  void _received(String id, SosMessage? m) {
+    if (m != null && !m.before(_sent[id])) _sent[id] = m;
+  }
+
+  /// Adds photos or a video to the message. Each goes in as soon as it is
+  /// uploaded. A new video takes the place of one still on its way.
+  void addMedia(String incidentId, List<SosMediaItem> items) {
+    final list = _media[incidentId] ??= [];
+    for (final i in items) {
+      if (i.isVideo) {
+        for (final old in [...list.where((x) => x.isVideo)]) {
+          list.remove(old);
+          old.discard();
+        }
+      }
+      list.add(i);
+      i.addListener(notifyListeners);
+      unawaited(_attach(incidentId, i));
+    }
+    notifyListeners();
+  }
+
+  Future<void> retryMedia(String incidentId, SosMediaItem i) async {
+    if (i.error != null && media(incidentId).contains(i)) await _attach(incidentId, i);
+  }
+
+  /// Takes back one that isn't in the message yet.
+  void cancelMedia(String incidentId, SosMediaItem i) {
+    if (i.attaching) return;
+    if (_media[incidentId]?.remove(i) ?? false) i.discard();
+    notifyListeners();
+  }
+
+  Future<void> _attach(String id, SosMediaItem i) async {
+    bool current() => _media[id]?.contains(i) ?? false;
+    i.error = null;
+    for (var again = true;; again = false) {
+      try {
+        await i.upload();
+        if (!current()) return;
+        i.error = null;
+        i.attaching = true;
+        notifyListeners();
+        final m = await _inTurn(id, () async => current() ? await (i.isVideo ? SosService.instance.setVideo(id, i.fileId!, thumbFileId: i.stillId) : SosService.instance.addImage(id, i.fileId!)) : null);
+        if (!current()) return;
+        _received(id, m);
+        // No need to download what was just sent.
+        final bytes = i.isVideo ? i.still : i.photo!.bytes;
+        if (bytes != null) SosMediaStore.instance.put(i.isVideo ? '${i.fileId}/still' : i.fileId!, bytes);
+        _media[id]!.remove(i);
+        i.done();
+        notifyListeners();
+        return;
+      } catch (e) {
+        i.attaching = false;
+        if (!current()) return;
+        // The upload got lost: once more from the start.
+        if (again && e is ApiException && i.uploaded && const {'UPLOAD_NOT_COMPLETE', 'NOT_FOUND'}.contains(e.code)) {
+          i.forgetUpload();
+          continue;
+        }
+        // The SOS has ended: nobody is waiting for it any more.
+        if (e is ApiException && e.code == 'SOS_STATE_CONFLICT') return drop(id);
+        i.error = e;
+        notifyListeners();
+        return;
+      }
+    }
+  }
+
+  /// Changes to one message go out one after the other.
+  Future<T> _inTurn<T>(String id, Future<T> Function() call) {
+    final run = (_attaching[id] ?? Future.value()).then((_) => call());
+    _attaching[id] = run.then<void>((_) {}, onError: (_) {});
+    return run;
+  }
+
+  /// Takes a photo out of the message. Throws when that fails.
+  Future<void> removePhoto(String incidentId, String fileId) => _remove(incidentId, fileId, () => SosService.instance.removeImage(incidentId, fileId));
+
+  Future<void> removeVideo(String incidentId, String fileId) => _remove(incidentId, fileId, () => SosService.instance.removeVideo(incidentId));
+
+  Future<void> _remove(String id, String fileId, Future<SosMessage?> Function() call) async {
+    if (!_removing.add(fileId)) return;
+    notifyListeners();
+    try {
+      SosMessage? m;
+      try {
+        m = await _inTurn(id, call);
+      } on ApiException catch (e) {
+        // Out already, from another phone say.
+        if (e.code != 'NOT_FOUND') rethrow;
+      }
+      _received(id, m ?? await SosService.instance.message(id));
+    } finally {
+      _removing.remove(fileId);
+      notifyListeners();
+    }
+  }
+
+  /// The SOS was cancelled or has ended: nothing goes to it any more.
+  void drop(String incidentId) {
+    for (final i in _media.remove(incidentId) ?? const <SosMediaItem>[]) {
+      i.discard();
+    }
+    _sending.remove(incidentId)?.note?.discard();
+    notifyListeners();
+  }
+
+  /// The text and voice note on their way aren't wanted any more.
   void dismiss(String incidentId) {
     if (!_sending.containsKey(incidentId)) return;
     _sending.remove(incidentId)?.note?.discard();
@@ -302,7 +474,7 @@ class SosMessageOutbox extends ChangeNotifier {
         if (!current()) return;
         final m = await SosService.instance.setMessage(id, text: s.text, fileId: fileId);
         if (!current()) return;
-        if (m != null) _sent[id] = m;
+        _received(id, m);
         _sending.remove(id);
         s.note?.done();
         notifyListeners();
@@ -315,7 +487,7 @@ class SosMessageOutbox extends ChangeNotifier {
           continue;
         }
         // The SOS has ended: nobody is waiting for it any more.
-        if (e is ApiException && e.code == 'SOS_STATE_CONFLICT') return dismiss(id);
+        if (e is ApiException && e.code == 'SOS_STATE_CONFLICT') return drop(id);
         s.error = e;
         notifyListeners();
         return;
@@ -329,6 +501,12 @@ class SosMessageOutbox extends ChangeNotifier {
       s.note?.discard();
     }
     _sending.clear();
+    for (final i in _media.values.expand((x) => x)) {
+      i.discard();
+    }
+    _media.clear();
+    _attaching.clear();
+    SosMediaStore.instance.clear();
     _sent.clear();
     notifyListeners();
   }

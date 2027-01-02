@@ -162,12 +162,6 @@ class _VideoViewerState extends State<VideoViewer> {
     setState(() => error = e);
   }
 
-  void _toggle() {
-    final c = player;
-    if (c == null || !c.value.isInitialized) return;
-    c.value.isPlaying ? c.pause() : c.play();
-  }
-
   static ApiException _problem(Object e) => e is ApiException ? e : ApiException('VIDEO_FAILED', 'This video couldn\'t be played. Check your connection and try again.');
 
   @override
@@ -194,7 +188,7 @@ class _VideoViewerState extends State<VideoViewer> {
                         if (p.video?.thumbnail case final PostMedia t) Opacity(opacity: 0.5, child: PostPhoto(p: p, m: t, fit: BoxFit.contain)),
                         const Center(child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
                       ])
-                    : _video(c),
+                    : VideoSurface(c),
       ),
     );
   }
@@ -210,8 +204,17 @@ class _VideoViewerState extends State<VideoViewer> {
           ]),
         ),
       );
+}
 
-  Widget _video(VideoPlayerController c) => ValueListenableBuilder(
+/// A playing video with its controls; tap it to pause.
+class VideoSurface extends StatelessWidget {
+  const VideoSurface(this.c, {super.key});
+  final VideoPlayerController c;
+
+  void _toggle() => c.value.isPlaying ? c.pause() : c.play();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: c,
         builder: (context, v, _) => Column(children: [
           Expanded(

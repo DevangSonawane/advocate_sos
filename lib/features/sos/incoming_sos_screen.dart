@@ -134,7 +134,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   /// Answers can overtake each other: the later message stays.
   static SosMessage? _newer(SosMessage? a, SosMessage? b) {
     if (a == null || b == null) return b ?? a;
-    return a.updatedAt != null && b.updatedAt != null && b.updatedAt!.isBefore(a.updatedAt!) ? a : b;
+    return b.before(a) ? a : b;
   }
 
   Future<void> _checkVideo() async {
@@ -180,11 +180,12 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
         }
       case 'sos:message':
         // Added or replaced after I accepted.
-        final m = SosMessage.fromJson(d['message']);
+        // Empty: everything was taken out.
+        final m = SosMessage.parse(d['message']);
         if (acc == null || m == null) return;
         final before = message, now = _newer(before, m);
         setState(() => message = now);
-        if (identical(now, m) && m.updatedAt != before?.updatedAt) showToast(context, 'New SOS message', icon: LucideIcons.messageSquareText);
+        if (identical(now, m) && !m.isEmpty && m.updatedAt != before?.updatedAt) showToast(context, 'New SOS message', icon: LucideIcons.messageSquareText);
       case 'sos:responder':
         final r = SosResponder.fromJson((d['responder'] as Map).cast<String, dynamic>());
         if (r.id == me?.id) setState(() => me = r);
@@ -368,7 +369,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             Wrap(spacing: 8, runSpacing: 8, children: [
               _tag('SOS · CATEGORY ${b.category}'),
               if (b.fromAdvocate) _tag('ADVOCATE', icon: LucideIcons.scale, solid: true),
-              if (b.hasMessage) _tag(sosMessageChip(b.messageType).toUpperCase(), icon: b.messageType == 'audio' ? LucideIcons.mic : LucideIcons.messageSquareText),
+              if (b.hasMessage) _tag(b.messageChip.toUpperCase(), icon: b.messageChip == 'Has a voice note' ? LucideIcons.mic : LucideIcons.messageSquareText),
             ]),
             const SizedBox(height: Space.md),
             Text(open ? (b.fromAdvocate ? 'A colleague near you needs help' : 'Someone near you needs help') : 'This SOS has ended', style: AppText.display.copyWith(color: Colors.white)),
@@ -504,7 +505,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
                   ResponderSteps(step: r.step),
                   if (a.addressText != null) ...[const SizedBox(height: Space.md), NoteBox(a.addressText!, icon: LucideIcons.mapPin)],
                   if (a.note != null && a.note!.isNotEmpty) ...[const SizedBox(height: Space.xs), NoteBox('"${a.note}"', icon: LucideIcons.stickyNote, tone: AppColors.oxblood, bg: AppColors.oxbloodSoft)],
-                  if (message != null) ...[const SizedBox(height: Space.xs), SosMessageCard(incidentId: id, message: message!, title: 'Their message')],
+                  if (message != null && !message!.isEmpty) ...[const SizedBox(height: Space.xs), SosMessageCard(incidentId: id, message: message!, title: 'Their message')],
                   const SizedBox(height: Space.md),
                   Row(children: [
                     Expanded(child: AppButton('Navigate', tone: ButtonTone.secondary, icon: LucideIcons.navigation, onTap: target == null ? null : () => navigateTo(context, target))),

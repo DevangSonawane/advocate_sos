@@ -228,7 +228,7 @@ void main() {
       final u = LegalUpdateItem.fromJson(news(category: 'brand_new', url: 'javascript:alert(1)'));
       expect((u.isNews, u.bodyMd, u.imageUrl, u.originalUrl, u.source), (true, null, null, null, 'Nyaya Times'));
       expect(updateCategoryLabel(u.category), 'Legal news');
-      expect(newsLine(LegalUpdateItem.fromJson(news())), contains('21 Dec, 6:40 pm'));
+      expect(newsLine(LegalUpdateItem.fromJson(news())), matches(RegExp(r'21 Dec( \d{4})?, 6:40 pm')));
       expect(u.withBookmark(true).attribution, 'Powered by NewsData.io');
     });
 

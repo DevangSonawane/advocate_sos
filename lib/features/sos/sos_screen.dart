@@ -111,6 +111,8 @@ class _SosScreenState extends State<SosScreen> {
       } else {
         SosMessageOutbox.instance.send(raised.incident.id, text: text, note: voice);
       }
+      // Photos and video always follow: the alert is out first.
+      SosMessageOutbox.instance.addMedia(raised.incident.id, message.takeMedia());
       if (!mounted) return;
       message.handOver();
       await push(context, SosCountdownScreen(incident: raised.incident, raised: raised), fullscreen: true);
@@ -275,7 +277,7 @@ class _SosScreenState extends State<SosScreen> {
                   const SizedBox(height: Space.sm),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                    child: SosMessageComposer(draft: message),
+                    child: SosMessageComposer(draft: message, media: true),
                   ),
                   SectionHeader('Who gets alerted', action: 'Contacts', onAction: () async {
                     await push(context, const TrustedContactsScreen());

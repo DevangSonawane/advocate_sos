@@ -414,12 +414,25 @@ extension _DemoM11Routes on DemoBackend {
         return _json(200, {'incident': _view(i)});
       case 'message' when mth == 'GET':
         if (!const {'requester', 'responder'}.contains(i['myRole'])) return _notFound();
-        return _json(200, _message(i) ?? {'hasMessage': false, 'messageType': null, 'text': null, 'audio': null, 'updatedAt': null});
+        return _json(200, _message(i) ?? _noMessage(i));
+      case 'message' when p.length > 4 && p[4] == 'images':
+        if (i['myRole'] != 'requester') return _notFound();
+        if (!const {'countdown', 'active', 'responding'}.contains(i['status'])) return _err(409, 'SOS_STATE_CONFLICT', 'This SOS has already ended.');
+        final had = [...?((i['msg'] as Map?)?['images'] as List?)];
+        if (mth == 'DELETE' && p.length == 6) {
+          if (!had.remove(p[5])) return _notFound('This photo isn\'t in the message.');
+        } else if (mth == 'POST' && p.length == 5) {
+          final id = _body(r)['fileId'];
+          if (!had.contains(id)) had.add(id);
+        } else {
+          return _notFound();
+        }
+        return _setMessage(i, {'imageFileIds': had}) ?? _json(200, _message(i) ?? _noMessage(i));
       case 'message' when mth == 'POST':
         if (i['myRole'] != 'requester') return _notFound();
         if (!const {'countdown', 'active', 'responding'}.contains(i['status'])) return _err(409, 'SOS_STATE_CONFLICT', 'This SOS has already ended.');
         final bad = _setMessage(i, _body(r));
-        return bad ?? _json(200, _message(i));
+        return bad ?? _json(200, _message(i) ?? _noMessage(i));
       case 'report':
         return _json(200, _report(i));
       case 'location':
@@ -559,29 +572,55 @@ extension _DemoM11Routes on DemoBackend {
     });
   }
 
-  /// Stores the one message of [i], or the error.
+  /// Changes the one message of [i], or the error. Fields that aren't sent
+  /// stay; text and voice note replace each other.
   http.Response? _setMessage(Map<String, dynamic> i, Map<String, dynamic> b) {
-    final text = b['text'], fileId = b['fileId'];
-    if (text == null && fileId == null) return _invalid([('body', 'Send a text or a voice note.')]);
+    final text = b['text'], fileId = b['audioFileId'] ?? b['fileId'];
+    final words = text != null || fileId != null;
+    final images = b['imageFileIds'] as List?, video = b['videoFileId'], still = b['videoThumbFileId'];
+    if (!words && images == null && !b.containsKey('videoFileId') && still == null) return _invalid([('body', 'Send a text, a voice note, photos or a video.')]);
     if (text != null && (text is! String || text.trim().isEmpty || text.length > 500)) return _invalid([('text', 'Write 1 to 500 characters.')]);
-    if (fileId != null) {
-      final f = _files[fileId];
-      if (f == null || f['purpose'] != 'sos_audio') return _notFound('File not found.');
-      if (f['uploadStatus'] != 'uploaded') return _err(409, 'UPLOAD_NOT_COMPLETE', 'The voice note is still uploading.');
+    if (images != null && images.length > 5) return _err(422, 'SOS_MESSAGE_IMAGE_LIMIT', 'You can add up to 5 photos.');
+    if (still != null && video == null) return _invalid([('videoThumbFileId', 'Send the video with it.')]);
+    for (final (id, purpose) in [(fileId, 'sos_audio'), for (final x in images ?? const []) (x, 'sos_image'), (video, 'sos_video'), (still, 'sos_video_thumb')]) {
+      if (id == null) continue;
+      final f = _files[id];
+      if (f == null || f['purpose'] != purpose) return _notFound('File not found.');
+      if (f['uploadStatus'] != 'uploaded') return _err(409, 'UPLOAD_NOT_COMPLETE', 'The file is still uploading.');
     }
-    i['msg'] = {'text': text, 'fileId': fileId, 'updatedAt': _now()};
+    i['msg'] = {
+      ...?(i['msg'] as Map<String, dynamic>?),
+      if (words) ...{'text': text, 'fileId': fileId},
+      'images': ?images,
+      if (b.containsKey('videoFileId')) ...{'video': video, 'still': still},
+      'updatedAt': _now(),
+    };
     return null;
   }
+
+  Map<String, dynamic> _noMessage(Map<String, dynamic> i) =>
+      {'hasMessage': false, 'messageType': null, 'imageCount': 0, 'hasVideo': false, 'text': null, 'audio': null, 'images': <Object>[], 'video': null, 'updatedAt': (i['msg'] as Map?)?['updatedAt']};
 
   Map<String, dynamic>? _message(Map<String, dynamic> i) {
     final m = i['msg'] as Map<String, dynamic>?;
     if (m == null) return null;
-    final f = _files[m['fileId']];
+    Map<String, dynamic>? link(Object? id) {
+      final f = _files[id];
+      return f == null ? null : {'url': 'https://demo.advo360/v1/files/$id/content?token=demo', 'expiresAt': DateTime.now().toUtc().add(const Duration(minutes: 5)).toIso8601String(), 'mime': f['mime']};
+    }
+
+    final audio = link(m['fileId']), video = link(m['video']);
+    final images = [for (final x in m['images'] as List? ?? const []) if (link(x) case final l?) {'fileId': x, ...l}];
+    if (m['text'] == null && audio == null && images.isEmpty && video == null) return null;
     return {
       'hasMessage': true,
-      'messageType': f == null ? 'text' : (m['text'] == null ? 'audio' : 'both'),
+      'messageType': audio == null ? (m['text'] == null ? null : 'text') : (m['text'] == null ? 'audio' : 'both'),
+      'imageCount': images.length,
+      'hasVideo': video != null,
       'text': m['text'],
-      'audio': f == null ? null : {'url': 'https://demo.advo360/v1/files/${f['id']}/content?token=demo', 'expiresAt': DateTime.now().toUtc().add(const Duration(minutes: 5)).toIso8601String(), 'mime': f['mime'], 'durationSec': f['durationSec']},
+      'audio': audio == null ? null : {...audio, 'durationSec': _files[m['fileId']]!['durationSec']},
+      'images': images,
+      'video': video == null ? null : {'fileId': m['video'], ...video, 'sizeBytes': _files[m['video']]!['sizeBytes'], 'durationSec': _files[m['video']]!['durationSec'], 'thumbnail': link(m['still'])},
       'updatedAt': m['updatedAt'],
     };
   }
@@ -623,6 +662,8 @@ extension _DemoM11Routes on DemoBackend {
       ...i,
       'hasMessage': m != null,
       'messageType': m?['messageType'],
+      'imageCount': m?['imageCount'] ?? 0,
+      'hasVideo': m?['hasVideo'] ?? false,
       'message': contact ? null : m,
       if (contact) ...{'chatThreadId': null, 'addressText': null, 'note': null},
     }..remove('msg');

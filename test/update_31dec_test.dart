@@ -174,7 +174,7 @@ void main() {
       routes['POST /v1/sos'] = (b) => refuse && (b! as Map).containsKey('message') ? err(409, 'UPLOAD_NOT_COMPLETE') : json(201, {'incident': sos()});
       var r = await SosService.instance.raise(location: at, category: 'A', messageText: ' Help ', audioFileId: 'f1');
       expect(r.messageSent, isTrue);
-      expect((bodies('POST /v1/sos').single! as Map)['message'], {'text': 'Help', 'fileId': 'f1'});
+      expect((bodies('POST /v1/sos').single! as Map)['message'], {'text': 'Help', 'audioFileId': 'f1'});
       refuse = true;
       log.clear();
       r = await SosService.instance.raise(location: at, messageText: 'Help', audioFileId: 'f1');
@@ -206,7 +206,7 @@ void main() {
       final n = note();
       await SosMessageOutbox.instance.send('i1', text: 'Help', note: n);
       expect((bodies('POST /v1/files/uploads').first! as Map)..remove('sha256'), {'purpose': 'sos_audio', 'mime': 'audio/mp4', 'sizeBytes': 64, 'durationSec': 24});
-      expect(bodies('POST /v1/sos/i1/message'), [{'text': 'Help', 'fileId': 'f1'}, {'text': 'Help', 'fileId': 'f2'}]);
+      expect(bodies('POST /v1/sos/i1/message'), [{'text': 'Help', 'audioFileId': 'f1'}, {'text': 'Help', 'audioFileId': 'f2'}]);
       expect(SosMessageOutbox.instance.sending('i1'), isNull);
       expect(SosMessageOutbox.instance.sent('i1')!.audio!.durationSec, 95);
     });

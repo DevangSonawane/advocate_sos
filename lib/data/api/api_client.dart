@@ -142,18 +142,63 @@ class ApiClient {
     return r.bodyBytes;
   }
 
+  /// Downloads a short-lived link into [to]. [size] is used for the progress
+  /// when the server doesn't say. Nothing is left behind when it fails or is
+  /// [cancelled] (`CANCELLED`).
+  Future<void> download(String url, File to, {int? size, void Function(double)? onProgress, bool Function()? cancelled}) async {
+    IOSink? out;
+    try {
+      final res = await _http.send(http.Request('GET', Uri.parse(url))).timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) {
+        unawaited(res.stream.listen((_) {}).cancel());
+        throw ApiException('LINK_INVALID', 'This file couldn\'t be downloaded. Try again.', status: res.statusCode);
+      }
+      final total = res.contentLength ?? size;
+      var got = 0;
+      out = to.openWrite();
+      await for (final c in res.stream.timeout(const Duration(seconds: 60))) {
+        if (cancelled?.call() ?? false) throw ApiException.cancelled();
+        out.add(c);
+        got += c.length;
+        if (total != null && total > 0) onProgress?.call((got / total).clamp(0, 1));
+      }
+      await out.close();
+      if (res.contentLength != null && got != res.contentLength) throw ApiException.network();
+    } catch (e) {
+      await out?.close().catchError((_) {});
+      await to.delete().then<void>((_) {}, onError: (_) {});
+      throw switch (e) {
+        ApiException() => e,
+        TimeoutException() => ApiException.timeout(),
+        FileSystemException() => ApiException('NO_SPACE', 'There isn\'t enough space on this phone for the video.'),
+        _ => ApiException.network(),
+      };
+    }
+  }
+
   /// Step 2 of an upload: PUT the raw bytes to the signed [url] with exactly
   /// [headers] and **no** Authorization header. [onProgress] gets 0…1. Once
   /// [cancelled] says so the sending stops with a `CANCELLED` error.
-  Future<void> putBytes(String url, Map<String, String> headers, List<int> bytes, {void Function(double)? onProgress, bool Function()? cancelled}) async {
+  /// With a [path] the file of [length] bytes there is sent instead.
+  Future<void> putBytes(String url, Map<String, String> headers, List<int> bytes, {String? path, int? length, void Function(double)? onProgress, bool Function()? cancelled}) async {
     bool stop() => cancelled?.call() ?? false;
     if (stop()) throw ApiException.cancelled();
     final req = http.StreamedRequest('PUT', Uri.parse(url))..headers.addAll(headers);
-    req.contentLength = bytes.length;
+    final total = path == null ? bytes.length : length!;
+    req.contentLength = total;
     final sending = _http.send(req);
     // A stream, so it waits while the socket is busy: progress tracks what was
     // really sent.
     Stream<List<int>> chunks() async* {
+      if (path != null) {
+        var sent = 0;
+        await for (final c in File(path).openRead()) {
+          if (stop()) throw ApiException.cancelled();
+          yield c;
+          onProgress?.call((sent += c.length) / total);
+        }
+        return;
+      }
       const chunk = 64 * 1024;
       for (var i = 0; i < bytes.length; i += chunk) {
         if (stop()) throw ApiException.cancelled();
@@ -168,7 +213,7 @@ class ApiClient {
     try {
       // 3 minutes, and more for a big file on a slow connection (50 KB/s).
       try {
-        res = await http.Response.fromStream(await sending.timeout(Duration(minutes: 3, seconds: bytes.length ~/ 50000)));
+        res = await http.Response.fromStream(await sending.timeout(Duration(minutes: 3, seconds: total ~/ 50000)));
       } catch (_) {
         if (stop()) throw ApiException.cancelled();
         rethrow;

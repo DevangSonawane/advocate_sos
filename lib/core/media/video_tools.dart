@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
 
+import '../../data/api/api_error.dart';
 import '../../data/api/feed_service.dart' show postMaxVideoSec;
 import '../../data/api/file_service.dart';
 import 'mp4.dart';
@@ -79,6 +81,51 @@ class VideoTools {
   /// [start]–[end] of the video as MP4 (H.264 + AAC, 720p, 3 Mbps), and its
   /// length in seconds. [id] is for [cancel].
   Future<(LocalFile, int)> compress(String path, {required String id, required Duration start, required Duration end, void Function(double)? onProgress}) async {
+    final out = await _render(path, id: id, start: start, end: end, bitrate: bitrate, onProgress: onProgress);
+    try {
+      final bytes = await out.readAsBytes();
+      if (!isPlayableMp4(bytes)) throw const VideoProblem('This video\'s format isn\'t supported. Choose another.');
+      final len = (await probe(out.path)).duration;
+      return (LocalFile(bytes: bytes, name: 'video.mp4', mime: 'video/mp4'), videoSeconds(len));
+    } on VideoProblem {
+      rethrow;
+    } catch (_) {
+      throw const VideoProblem(_failed);
+    } finally {
+      await out.delete().then<void>((_) {}, onError: (_) {});
+    }
+  }
+
+  static const _failed = 'This video couldn\'t be prepared. Try again, or choose another.';
+
+  /// A video for an SOS, at most [maxBytes], any length. One every phone
+  /// plays goes as it is; others (an iPhone's HEVC) and too big ones are made
+  /// smaller first. If that fails, the original goes when it may. A new file
+  /// is the caller's to delete ([discard]).
+  Future<LocalFile> forSos(String path, {required String id, required Set<String> mimes, required int maxBytes, Duration? duration, void Function(double)? onProgress}) async {
+    LocalFile file(String p, int size, String mime) => LocalFile.onDisk(path: p, size: size, name: 'sos.${mime == 'video/quicktime' ? 'mov' : mime == 'video/3gpp' ? '3gp' : 'mp4'}', mime: mime);
+    final size = await File(path).length(), mime = LocalFile.mimeFor(path);
+    final original = mime != null && mimes.contains(mime) && size <= maxBytes ? file(path, size, mime) : null;
+    if (original != null && await Isolate.run(() => isPlayableMp4(File(path).readAsBytesSync()))) return original;
+    try {
+      final d = duration ?? (await probe(path)).duration;
+      // What fits, with some room for the sound.
+      final fits = (maxBytes * 0.92 * 8 / max(1, d.inMilliseconds / 1000)).floor() - 128000;
+      if (fits < 250000) throw const VideoProblem('Too long');
+      final out = await _render(path, id: id, start: Duration.zero, end: d, bitrate: min(bitrate, fits), onProgress: onProgress);
+      final n = await out.length();
+      if (n > 0 && n <= maxBytes) return file(out.path, n, 'video/mp4');
+      await out.delete().then<void>((_) {}, onError: (_) {});
+      throw const VideoProblem('Too big');
+    } on VideoProblem {
+      if (original != null) return original;
+      // Say which of the two is wrong with it.
+      throw ApiException('VALIDATION_FAILED', '', fields: {size > maxBytes ? 'sizeBytes' : 'mime': ''});
+    }
+  }
+
+  /// [start]–[end] of the video as a new H.264 file, 720p at most.
+  Future<File> _render(String path, {required String id, required Duration start, required Duration end, required int bitrate, void Function(double)? onProgress}) async {
     final info = await probe(path);
     final scale = scaleTo720p(info.size);
     // Even sides: H.264 can't store odd ones.
@@ -86,6 +133,7 @@ class VideoTools {
     final w = even(info.size.width), h = even(info.size.height);
     final dir = await (await getTemporaryDirectory()).create(recursive: true);
     final out = File('${dir.path}/post_$id.mp4');
+    var done = false;
     final sub = _editor.progressStreamById(id).listen((p) => onProgress?.call(p.progress.clamp(0, 1)));
     try {
       await _editor.renderVideoToFile(
@@ -102,19 +150,15 @@ class VideoTools {
           shouldOptimizeForNetworkUse: true,
         ),
       );
-      final bytes = await out.readAsBytes();
-      if (!isPlayableMp4(bytes)) throw const VideoProblem('This video\'s format isn\'t supported. Choose another.');
-      final len = (await probe(out.path)).duration;
-      return (LocalFile(bytes: bytes, name: 'video.mp4', mime: 'video/mp4'), videoSeconds(len));
+      done = true;
+      return out;
     } on RenderCanceledException {
       throw const VideoCancelled();
-    } on VideoProblem {
-      rethrow;
     } catch (_) {
-      throw const VideoProblem('This video couldn\'t be prepared. Try again, or choose another.');
+      throw const VideoProblem(_failed);
     } finally {
       unawaited(sub.cancel());
-      await out.delete().then<void>((_) {}, onError: (_) {});
+      if (!done) await out.delete().then<void>((_) {}, onError: (_) {});
     }
   }
 

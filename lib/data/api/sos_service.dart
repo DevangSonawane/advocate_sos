@@ -111,12 +111,26 @@ const sosRingStep = Duration(seconds: 15);
 /// The longest text of an SOS message.
 const sosMessageMaxChars = 500;
 
-/// "Message", "Voice note" or both, before the content may be seen.
-String sosMessageChip(String? type) => switch (type) {
+/// The most photos of an SOS message. It has one video at most.
+const sosMaxPhotos = 5;
+
+/// What a message consists of, before the content may be seen: "Has a voice
+/// note", or "Text + 2 photos + video".
+String sosMessageChip(String? type, {int images = 0, bool video = false}) {
+  if (images == 0 && !video) {
+    return switch (type) {
       'audio' => 'Has a voice note',
       'both' => 'Has a message and voice note',
       _ => 'Has a message',
     };
+  }
+  return [
+    if (type == 'text' || type == 'both') 'Text',
+    if (type == 'audio' || type == 'both') 'Voice note',
+    if (images > 0) '$images photo${images == 1 ? '' : 's'}',
+    if (video) 'Video',
+  ].indexed.map((e) => e.$1 == 0 ? e.$2 : e.$2.toLowerCase()).join(' + ');
+}
 
 /// The audio of an SOS message. [url] works for 5 minutes: ask for the
 /// message again after that. Never stored.
@@ -135,21 +149,93 @@ class SosAudio {
   }
 }
 
-/// The one message of an SOS: text, audio or both. Only for the requester
-/// and advocates who accepted.
+/// A photo of an SOS message, or the still image of its video. [url] works
+/// for 5 minutes, like every link of the message. Never stored.
+class SosImage {
+  const SosImage({required this.fileId, required this.url, this.expiresAt, this.mime});
+  final String fileId;
+  final String url;
+  final DateTime? expiresAt;
+  final String? mime;
+
+  bool get expired => expiresAt != null && !DateTime.now().add(const Duration(seconds: 5)).isBefore(expiresAt!);
+
+  /// [fileId] when the server names none (the still image).
+  static SosImage? fromJson(Object? v, {String? fileId}) {
+    final j = _map(v), url = j?['url'], id = j?['fileId'] ?? fileId;
+    return url is String && url.isNotEmpty && id != null ? SosImage(fileId: '$id', url: url, expiresAt: _time(j!['expiresAt']), mime: j['mime'] as String?) : null;
+  }
+}
+
+/// The video of an SOS message. Downloaded first, then played: the server
+/// can't stream it.
+class SosVideo {
+  const SosVideo({required this.fileId, required this.url, this.expiresAt, this.mime, this.sizeBytes, this.durationSec, this.thumbnail});
+  final String fileId;
+  final String url;
+  final DateTime? expiresAt;
+  final String? mime;
+  final int? sizeBytes;
+  final int? durationSec;
+  final SosImage? thumbnail;
+
+  bool get expired => expiresAt != null && !DateTime.now().add(const Duration(seconds: 5)).isBefore(expiresAt!);
+
+  static SosVideo? fromJson(Object? v) {
+    final j = _map(v), url = j?['url'];
+    if (url is! String || url.isEmpty) return null;
+    final id = '${j!['fileId']}';
+    return SosVideo(
+      fileId: id,
+      url: url,
+      expiresAt: _time(j['expiresAt']),
+      mime: j['mime'] as String?,
+      sizeBytes: _int(j['sizeBytes']),
+      durationSec: _int(j['durationSec']),
+      thumbnail: SosImage.fromJson(j['thumbnail'], fileId: '$id/still'),
+    );
+  }
+}
+
+/// The one message of an SOS: text, audio, up to 5 photos and a video. Only
+/// for the requester and advocates who accepted.
 class SosMessage {
-  const SosMessage({this.text, this.audio, this.updatedAt});
+  const SosMessage({this.text, this.audio, this.images = const [], this.video, this.updatedAt});
   final String? text;
   final SosAudio? audio;
+  final List<SosImage> images;
+  final SosVideo? video;
   final DateTime? updatedAt;
+
+  bool get hasWords => text != null || audio != null;
+  bool get hasMedia => images.isNotEmpty || video != null;
+  bool get isEmpty => !hasWords && !hasMedia;
+
+  /// text, audio, both; null when there are only photos or a video.
+  String? get type => !hasWords ? null : (audio == null ? 'text' : (text == null ? 'audio' : 'both'));
+
+  /// Whether this is an older answer than [other] (they can overtake each
+  /// other).
+  bool before(SosMessage? other) => updatedAt != null && other?.updatedAt != null && updatedAt!.isBefore(other!.updatedAt!);
 
   /// Null when there is no message.
   static SosMessage? fromJson(Object? v) {
+    final m = parse(v);
+    return m == null || m.isEmpty ? null : m;
+  }
+
+  /// Like [fromJson], but a message that was emptied comes as an empty one.
+  static SosMessage? parse(Object? v) {
     final j = _map(v);
-    if (j == null || j['hasMessage'] == false) return null;
-    final text = j['text'] as String?, audio = SosAudio.fromJson(j['audio']);
-    if ((text == null || text.isEmpty) && audio == null) return null;
-    return SosMessage(text: text == null || text.isEmpty ? null : text, audio: audio, updatedAt: _time(j['updatedAt']));
+    if (j == null) return null;
+    final text = j['text'] as String?;
+    return SosMessage(
+      text: text == null || text.isEmpty ? null : text,
+      audio: SosAudio.fromJson(j['audio']),
+      images: [for (final x in (j['images'] as List? ?? const [])) ?SosImage.fromJson(x)],
+      video: SosVideo.fromJson(j['video']),
+      updatedAt: _time(j['updatedAt']),
+    );
   }
 }
 
@@ -180,6 +266,8 @@ class SosIncident {
     this.nextRingAt,
     this.hasMessage = false,
     this.messageType,
+    this.imageCount = 0,
+    this.hasVideo = false,
     this.message,
   });
   final String id;
@@ -200,8 +288,11 @@ class SosIncident {
   /// All a trusted contact learns about the message.
   final bool hasMessage;
 
-  /// text, audio, both
+  /// text, audio, both; null when there are only photos or a video.
   final String? messageType;
+  final int imageCount;
+  final bool hasVideo;
+  String get messageChip => sosMessageChip(messageType, images: imageCount, video: hasVideo);
 
   /// Null for contacts, and when there is none.
   final SosMessage? message;
@@ -264,9 +355,12 @@ class SosIncident {
         note: note,
         videoAvailable: videoAvailable,
         nextRingAt: nextRingAt,
-        hasMessage: message != null || hasMessage,
-        messageType: message == null ? messageType : (message.text == null ? 'audio' : (message.audio == null ? 'text' : 'both')),
-        message: message ?? this.message,
+        hasMessage: message == null ? hasMessage : !message.isEmpty,
+        messageType: message == null ? messageType : message.type,
+        imageCount: message == null ? imageCount : message.images.length,
+        hasVideo: message == null ? hasVideo : message.video != null,
+        // An emptied one is no message.
+        message: message == null ? this.message : (message.isEmpty ? null : message),
       );
 
   /// The socket's `sos:status`: a null `nextRingAt` means it stopped widening.
@@ -303,10 +397,13 @@ class SosIncident {
         videoAvailable = i.videoAvailable,
         hasMessage = i.hasMessage,
         messageType = i.messageType,
+        imageCount = i.imageCount,
+        hasVideo = i.hasVideo,
         message = i.message;
 
   factory SosIncident.fromJson(Map<String, dynamic> raw) {
     final j = _map(raw['incident']) ?? raw;
+    final message = SosMessage.fromJson(j['message']);
     return SosIncident(
       id: '${j['id']}',
       code: '${j['code'] ?? ''}',
@@ -332,7 +429,9 @@ class SosIncident {
       nextRingAt: _time(j['nextRingAt']),
       hasMessage: j['hasMessage'] == true,
       messageType: j['messageType'] as String?,
-      message: SosMessage.fromJson(j['message']),
+      imageCount: _int(j['imageCount']) ?? message?.images.length ?? 0,
+      hasVideo: j['hasVideo'] == true || message?.video != null,
+      message: message,
     );
   }
 }
@@ -508,7 +607,7 @@ class SosReport {
 /// An alert as an alerted advocate sees it before accepting: category,
 /// rounded distance and time only (no name, no place).
 class SosBrief {
-  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band, this.hasMessage = false, this.messageType});
+  const SosBrief({required this.incidentId, this.category = 'A', this.requesterType = 'client', this.distanceKm, this.raisedAt, this.status = 'active', this.acceptedCount = 0, this.myStatus = 'notified', this.band, this.hasMessage = false, this.messageType, this.imageCount = 0, this.hasVideo = false});
   final String incidentId;
   final String category;
 
@@ -526,8 +625,11 @@ class SosBrief {
   /// There is a message, seen only after accepting.
   final bool hasMessage;
 
-  /// text, audio, both
+  /// text, audio, both; null when there are only photos or a video.
   final String? messageType;
+  final int imageCount;
+  final bool hasVideo;
+  String get messageChip => sosMessageChip(messageType, images: imageCount, video: hasVideo);
 
   bool get accepted => myStatus == 'accepted' || myStatus == 'on_the_way' || myStatus == 'reached';
   bool get fromAdvocate => requesterType == 'advocate';
@@ -544,6 +646,8 @@ class SosBrief {
         band: band,
         hasMessage: hasMessage,
         messageType: messageType,
+        imageCount: imageCount,
+        hasVideo: hasVideo,
       );
 
   factory SosBrief.fromJson(Map<String, dynamic> j) => SosBrief(
@@ -558,6 +662,8 @@ class SosBrief {
         band: _int(j['currentRingKm']) ?? _int(j['band']),
         hasMessage: j['hasMessage'] == true,
         messageType: j['messageType'] as String?,
+        imageCount: _int(j['imageCount']) ?? 0,
+        hasVideo: j['hasVideo'] == true,
       );
 }
 
@@ -795,17 +901,31 @@ class SosService {
 
   static Map<String, String> _messageBody(String? text, String? fileId) {
     final t = text?.trim() ?? '';
-    return {if (t.isNotEmpty) 'text': t, 'fileId': ?fileId};
+    return {if (t.isNotEmpty) 'text': t, 'audioFileId': ?fileId};
   }
 
-  /// Adds or replaces the one message while the SOS is open. The new one
-  /// replaces the old completely: what isn't sent is gone.
-  Future<SosMessage?> setMessage(String id, {String? text, String? fileId}) async =>
-      SosMessage.fromJson(await api.post('/v1/sos/$id/message', auth: true, body: _messageBody(text, fileId)));
+  /// Adds or replaces the text and the voice note while the SOS is open:
+  /// sending either one replaces both. Photos and video stay.
+  Future<SosMessage?> setMessage(String id, {String? text, String? fileId}) => _changeMessage(id, _messageBody(text, fileId));
 
-  /// Requester and accepted advocates only (others: 404). Brings a fresh
-  /// audio link. Null when there is no message.
-  Future<SosMessage?> message(String id) async => SosMessage.fromJson(await api.get('/v1/sos/$id/message'));
+  /// Adds one photo (a finished `sos_image` upload). Adding it twice changes
+  /// nothing; a 6th is refused with `SOS_MESSAGE_IMAGE_LIMIT`.
+  Future<SosMessage?> addImage(String id, String fileId) async => SosMessage.parse(await api.post('/v1/sos/$id/message/images', auth: true, body: {'fileId': fileId}));
+
+  Future<SosMessage?> removeImage(String id, String fileId) async => SosMessage.parse(await api.delete('/v1/sos/$id/message/images/$fileId'));
+
+  /// Sets or replaces the video (`sos_video`) with its still image
+  /// (`sos_video_thumb`): a new video drops the old still.
+  Future<SosMessage?> setVideo(String id, String fileId, {String? thumbFileId}) => _changeMessage(id, {'videoFileId': fileId, 'videoThumbFileId': ?thumbFileId});
+
+  Future<SosMessage?> removeVideo(String id) => _changeMessage(id, {'videoFileId': null});
+
+  /// Fields that aren't sent stay as they are.
+  Future<SosMessage?> _changeMessage(String id, Map<String, Object?> body) async => SosMessage.parse(await api.post('/v1/sos/$id/message', auth: true, body: body));
+
+  /// Requester and accepted advocates only (others: 404). Brings fresh
+  /// links. Empty when there is no message.
+  Future<SosMessage?> message(String id) async => SosMessage.parse(await api.get('/v1/sos/$id/message'));
 
   /// My open SOS, or null (204) when nothing is open.
   Future<SosIncident?> active() async {

@@ -7,6 +7,7 @@ import '../../core/ui.dart';
 import '../../data/api/api_error.dart';
 import '../../data/api/sos_service.dart';
 import '../../services/sos_message.dart';
+import 'sos_media_widgets.dart';
 
 /// 95 → `01:35`, 3700 → `1:01:40`.
 String sosClock(int sec) {
@@ -14,10 +15,12 @@ String sosClock(int sec) {
   return sec >= 3600 ? '${sec ~/ 3600}:${two(sec % 3600 ~/ 60)}:${two(sec % 60)}' : '${two(sec ~/ 60)}:${two(sec % 60)}';
 }
 
-/// The text box and the hold-to-record button of an SOS message.
+/// The text box and the hold-to-record button of an SOS message, and with
+/// [media] its photos and video.
 class SosMessageComposer extends StatelessWidget {
-  const SosMessageComposer({super.key, required this.draft});
+  const SosMessageComposer({super.key, required this.draft, this.media = false});
   final SosMessageDraft draft;
+  final bool media;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -37,6 +40,7 @@ class SosMessageComposer extends StatelessWidget {
           const SizedBox(height: Space.sm),
           if (draft.note case final n?) _NoteRow(note: n, onRemove: draft.removeNote) else _RecordButton(draft: draft),
           if (draft.problem != null) ...[const SizedBox(height: 6), Text(draft.problem!, style: AppText.caption.copyWith(color: AppColors.oxblood))],
+          if (media) ...[const SizedBox(height: Space.xs), SosMediaEditor.draft(draft: draft)],
         ]),
       );
 }
@@ -187,20 +191,22 @@ class SosMessageProgress extends StatelessWidget {
       );
 }
 
-/// Write or replace the message of an open SOS.
-Future<void> editSosMessage(BuildContext context, {required String incidentId, SosMessage? current}) => showAppSheet<void>(
+/// Write or replace the text and voice note of an open SOS. With [media]
+/// photos and a video can be added here too; they go in by themselves.
+Future<void> editSosMessage(BuildContext context, {required String incidentId, SosMessage? current, bool media = false}) => showAppSheet<void>(
       context,
-      title: current == null ? 'Add a message' : 'Replace your message',
-      subtitle: current == null
+      title: !(current?.hasWords ?? false) ? 'Add a message' : 'Replace your message',
+      subtitle: !(current?.hasWords ?? false)
           ? 'Advocates who accept see it.'
-          : current.audio == null
+          : current!.audio == null
               ? 'The new message replaces the old one.'
               : 'The new message replaces the old one, including its voice note.',
-      child: _MessageSheet(incidentId: incidentId, current: current),
+      child: _MessageSheet(incidentId: incidentId, current: current, media: media),
     );
 
 class _MessageSheet extends StatefulWidget {
-  const _MessageSheet({required this.incidentId, this.current});
+  const _MessageSheet({required this.incidentId, this.current, this.media = false});
+  final bool media;
   final String incidentId;
   final SosMessage? current;
   @override
@@ -234,6 +240,12 @@ class _MessageSheetState extends State<_MessageSheet> {
         padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           SosMessageComposer(draft: draft),
+          if (widget.media) ...[
+            const SizedBox(height: Space.xs),
+            SosMediaEditor.live(incidentId: widget.incidentId, message: widget.current),
+            const SizedBox(height: 6),
+            Text('Photos and video are added by themselves. Send is for the text and voice note.', style: AppText.caption),
+          ],
           const SizedBox(height: Space.md),
           ListenableBuilder(
             listenable: Listenable.merge([draft, draft.text]),
@@ -243,7 +255,8 @@ class _MessageSheetState extends State<_MessageSheet> {
       );
 }
 
-/// The message itself: text, and a player for the voice note.
+/// The message itself: text, a player for the voice note, and for the
+/// advocates its photos and video (the requester has [SosMediaEditor]).
 class SosMessageCard extends StatelessWidget {
   const SosMessageCard({super.key, required this.incidentId, required this.message, required this.title, this.onEdit});
   final String incidentId;
@@ -269,6 +282,7 @@ class SosMessageCard extends StatelessWidget {
             // A replaced message starts a new player; a fresh link doesn't.
             SosAudioPlayer(key: ValueKey(message.updatedAt), incidentId: incidentId, audio: message.audio!),
           ],
+          if (onEdit == null && message.hasMedia) ...[const SizedBox(height: 10), SosMediaTiles(incidentId: incidentId, message: message)],
         ]),
       );
 }

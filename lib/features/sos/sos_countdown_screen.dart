@@ -58,12 +58,12 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
 
   void _onMessageSent() {
     final m = SosMessageOutbox.instance.sent(inc.id);
-    if (!mounted || m == null || m.updatedAt == inc.message?.updatedAt) return;
+    if (!mounted || m == null || m.before(inc.message) || (m.updatedAt != null && m.updatedAt == inc.message?.updatedAt)) return;
     setState(() => inc = inc.copyWith(message: m));
   }
 
   /// The countdown goes on behind the sheet.
-  Future<void> _editMessage() => editSosMessage(context, incidentId: inc.id, current: inc.message);
+  Future<void> _editMessage() => editSosMessage(context, incidentId: inc.id, current: inc.message, media: true);
 
   void _onTick() {
     if (!mounted) return;
@@ -136,7 +136,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
     try {
       await SosService.instance.cancel(inc.id, reason: 'Pressed by mistake');
       _tick?.cancel();
-      SosMessageOutbox.instance.dismiss(inc.id);
+      SosMessageOutbox.instance.drop(inc.id);
       moved = true;
       if (mounted) {
         showToast(context, 'SOS cancelled. No one was alerted.');
@@ -283,7 +283,7 @@ class _SosCountdownScreenState extends State<SosCountdownScreen> with SingleTick
                         const SizedBox(height: 2),
                         Row(children: [
                           Expanded(child: Text(inc.code, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                          TextLink(inc.message == null ? 'Add a message' : 'Replace message', onTap: busy ? null : _editMessage),
+                          TextLink(inc.message == null ? 'Add a message' : (inc.message!.hasWords ? 'Replace message' : 'Edit message'), onTap: busy ? null : _editMessage),
                         ]),
                       ]),
                     ),
