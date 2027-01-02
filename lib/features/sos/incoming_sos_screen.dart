@@ -50,12 +50,16 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   Timer? _videoRetry;
   SosLocationSharer? _sharer;
   StreamSubscription<SocketEvent>? _events;
+  StreamSubscription<String>? _gone;
 
   @override
   void initState() {
     super.initState();
     _events = RealtimeService.instance.events.listen(_onEvent);
     SosService.instance.own.addListener(_onOwn);
+    _gone = SosService.instance.messageGone.where((x) => x == id).listen((_) {
+      if (mounted) setState(() => message = null);
+    });
     _load();
   }
 
@@ -100,11 +104,11 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
 
   bool previewing = false, previewFailed = false;
 
-  /// The whole message before accepting, to decide with. A server that keeps
-  /// it until then answers 404: the alert shows what there is, as a label.
+  /// The whole message before accepting, to decide with. Asked for again after
+  /// a reconnect: changes may have been missed. 404: not mine to see.
   Future<void> _preview(SosBrief b) async {
     if (b.message != null) setState(() => message = _newer(message, b.message));
-    if (!b.hasMessage || message != null || previewing) return;
+    if ((!b.hasMessage && message == null) || previewing) return;
     setState(() {
       previewing = true;
       previewFailed = false;
@@ -353,6 +357,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
   void dispose() {
     if (!closed) _stopLive();
     _events?.cancel();
+    _gone?.cancel();
     SosService.instance.own.removeListener(_onOwn);
     _videoRetry?.cancel();
     super.dispose();
@@ -398,7 +403,7 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
             Wrap(spacing: 8, runSpacing: 8, children: [
               _tag('SOS · CATEGORY ${b.category}'),
               if (b.fromAdvocate) _tag('ADVOCATE', icon: LucideIcons.scale, solid: true),
-              if (b.hasMessage) _tag(b.messageChip.toUpperCase(), icon: b.messageChip == 'Has a voice note' ? LucideIcons.mic : LucideIcons.messageSquareText),
+              if (_chip(b) case final c?) _tag(c.toUpperCase(), icon: c == 'Has a voice note' ? LucideIcons.mic : LucideIcons.messageSquareText),
             ]),
             const SizedBox(height: Space.md),
             Text(open ? (b.fromAdvocate ? 'A colleague near you needs help' : 'Someone near you needs help') : 'This SOS has ended', style: AppText.display.copyWith(color: Colors.white)),
@@ -461,6 +466,14 @@ class _IncomingSosScreenState extends State<IncomingSosScreen> with SosOnScreen 
       ),
     );
   }
+
+  /// What the message has: from the message itself once it is here, as it can
+  /// change after the alert went out.
+  String? _chip(SosBrief b) => switch (message) {
+        null => b.hasMessage ? b.messageChip : null,
+        final m when m.isEmpty => null,
+        final m => sosMessageChip(m.type, images: m.images.length, video: m.video != null),
+      };
 
   Widget _tag(String text, {IconData? icon, bool solid = false}) {
     final fg = solid ? AppColors.oxbloodDeep : Colors.white;

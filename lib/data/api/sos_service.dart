@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -930,7 +931,21 @@ class SosService {
 
   /// Requester and accepted advocates only (others: 404). Brings fresh
   /// links. Empty when there is no message.
-  Future<SosMessage?> message(String id) async => SosMessage.parse(await api.get('/v1/sos/$id/message'));
+  /// 404 when it isn't mine to see (any more): I declined or withdrew, or the
+  /// SOS ended without me. Whoever shows it takes it away ([messageGone]).
+  Future<SosMessage?> message(String id) async {
+    try {
+      return SosMessage.parse(await api.get('/v1/sos/$id/message'));
+    } on ApiException catch (e) {
+      if (e.status == 404) _messageGone.add(id);
+      rethrow;
+    }
+  }
+
+  final _messageGone = StreamController<String>.broadcast();
+
+  /// The SOS whose message the server no longer gives me.
+  Stream<String> get messageGone => _messageGone.stream;
 
   /// My open SOS, or null (204) when nothing is open.
   Future<SosIncident?> active() async {

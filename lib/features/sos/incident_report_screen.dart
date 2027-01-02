@@ -1,5 +1,6 @@
 import '../../core/ui.dart';
 import '../../data/api/sos_service.dart';
+import 'sos_message_widgets.dart';
 import 'sos_widgets.dart';
 
 /// After an SOS: `GET /v1/sos/{id}/report` (guide §11.b step 5). Every
@@ -13,6 +14,9 @@ class IncidentReportScreen extends StatefulWidget {
 
 class _IncidentReportScreenState extends State<IncidentReportScreen> {
   SosReport? r;
+
+  /// Stays readable for whoever raised it and the advocates who accepted.
+  SosMessage? message;
   Object? error;
 
   @override
@@ -21,7 +25,17 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
     _load();
   }
 
+  Future<void> _loadMessage() async {
+    try {
+      final m = await SosService.instance.message(widget.incidentId);
+      if (mounted) setState(() => message = m);
+    } catch (_) {
+      // None, or not mine to see: the report does without it.
+    }
+  }
+
   Future<void> _load() async {
+    _loadMessage();
     setState(() => error = null);
     try {
       final x = await SosService.instance.report(widget.incidentId);
@@ -71,6 +85,11 @@ class _IncidentReportScreenState extends State<IncidentReportScreen> {
                     child: AppButton('Open location in maps', tone: ButtonTone.secondary, icon: LucideIcons.mapPin, onTap: () => navigateTo(context, x.location!)),
                   ),
                 ],
+                if (message case final m? when !m.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+                    child: SosMessageCard(incidentId: widget.incidentId, message: m, title: 'SOS message'),
+                  ),
                 if (x.responders.isNotEmpty) ...[
                   const SectionHeader('Responders'),
                   GroupedList(children: [

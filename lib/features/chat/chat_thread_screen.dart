@@ -76,6 +76,9 @@ class _ChatScreenState extends State<ChatScreen> {
     _sub = RealtimeService.instance.events.listen(_onEvent);
     input.addListener(_onTyping);
     SosMessageOutbox.instance.addListener(_onSosSent);
+    _sosGone = SosService.instance.messageGone.where((x) => x == _sosId).listen((_) {
+      if (mounted) setState(() => sosMessage = null);
+    });
     _load();
     _loadSos();
   }
@@ -86,6 +89,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (svc.openThreadId == widget.threadId) svc.openThreadId = _outerThread;
     _sub?.cancel();
     SosMessageOutbox.instance.removeListener(_onSosSent);
+    _sosGone?.cancel();
     _typingStop?.cancel();
     for (final x in _typers.values) {
       x.cancel();
@@ -135,7 +139,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // ---- the SOS message, shown among the chat messages ----
+  // ---- the SOS message, pinned at the top ----
 
   SosMessage? sosMessage;
 
@@ -143,6 +147,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool? sosMine;
   String? sosFrom;
   bool _sosLoading = false;
+  StreamSubscription<String>? _sosGone;
   String? get _sosId => t?.sosIncidentId ?? widget.sosIncidentId;
 
   Future<void> _loadSos() async {
@@ -176,25 +181,25 @@ class _ChatScreenState extends State<ChatScreen> {
     if (id != null) _setSos(SosMessageOutbox.instance.sent(id));
   }
 
-  /// Where it goes in [items] (newest first): by the time it was last changed.
-  int? get _sosAt {
-    final m = sosMessage;
-    if (m == null || m.isEmpty) return null;
-    final at = m.updatedAt;
-    final i = at == null ? -1 : items.indexWhere((x) => x.send == ChatSend.sent && !x.createdAt.isAfter(at));
-    return i < 0 ? items.length : i;
-  }
+  /// Folded by hand; null follows the keyboard, which leaves little room.
+  bool? _sosFolded;
 
+  /// Pinned above the messages, as on the SOS screen.
   Widget _sosCard() {
     final mine = sosMine == true, first = sosFrom?.split(' ').first;
-    return Padding(
-      key: const ValueKey('sos-message'),
-      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-      child: Align(
-        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
-          child: SosMessageCard(incidentId: _sosId!, message: sosMessage!, title: mine ? 'Your SOS message' : (first == null || first.isEmpty ? 'SOS message' : '$first\'s SOS message')),
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final folded = _sosFolded ?? typing;
+    return Container(
+      decoration: const BoxDecoration(color: AppColors.paper, border: Border(bottom: BorderSide(color: AppColors.line))),
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (typing ? 0.25 : 0.45)),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.md, Space.sm),
+        child: SosMessageCard(
+          incidentId: _sosId!,
+          message: sosMessage!,
+          title: mine ? 'Your SOS message' : (first == null || first.isEmpty ? 'SOS message' : '$first\'s SOS message'),
+          folded: folded,
+          onFold: () => setState(() => _sosFolded = !folded),
         ),
       ),
     );
@@ -672,15 +677,14 @@ class _ChatScreenState extends State<ChatScreen> {
       body: !loaded
           ? (error != null ? ErrorBlock(error: error!, onRetry: _load) : const LoadingBlock())
           : Column(children: [
-              Expanded(child: items.isEmpty && _sosAt == null ? EmptyBlock('No messages yet', icon: LucideIcons.messageCircle, detail: x?.readOnly == true ? null : 'Say hello.') : _list()),
+              if (sosMessage?.isEmpty == false) _sosCard(),
+              Expanded(child: items.isEmpty ? EmptyBlock('No messages yet', icon: LucideIcons.messageCircle, detail: x?.readOnly == true ? null : 'Say hello.') : _list()),
               if (x?.readOnly == true) _closed(x!) else _composer(),
             ]),
     );
   }
 
-  Widget _list() {
-    final sosAt = _sosAt;
-    return NotificationListener<ScrollNotification>(
+  Widget _list() => NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.extentAfter < 400) _older();
           return false;
@@ -688,10 +692,8 @@ class _ChatScreenState extends State<ChatScreen> {
         child: ListView.builder(
           reverse: true,
           padding: const EdgeInsets.all(Space.md),
-          itemCount: items.length + (sosAt == null ? 0 : 1),
-          itemBuilder: (context, n) {
-            if (n == sosAt) return _sosCard();
-            final i = sosAt != null && n > sosAt ? n - 1 : n;
+          itemCount: items.length,
+          itemBuilder: (context, i) {
             final m = items[i];
             final prev = i + 1 < items.length ? items[i + 1] : null;
             final day = Fmt.ymd(Fmt.toIst(m.createdAt));
@@ -704,7 +706,6 @@ class _ChatScreenState extends State<ChatScreen> {
           },
         ),
       );
-  }
 
   String _name(String? id) => id == null ? 'Deleted user' : (t?.members.where((m) => m.id == id).firstOrNull?.name ?? (t?.otherMember?.id == id ? t!.otherMember!.name : null) ?? 'Member');
 

@@ -14,6 +14,7 @@ import 'package:advocate_sos/data/api/sos_service.dart';
 import 'package:advocate_sos/data/api/token_store.dart';
 import 'package:advocate_sos/data/api/chat_service.dart';
 import 'package:advocate_sos/features/chat/chat_screen.dart';
+import 'package:advocate_sos/features/sos/incident_report_screen.dart';
 import 'package:advocate_sos/features/sos/incoming_sos_screen.dart';
 import 'package:advocate_sos/features/sos/sos_active_screen.dart';
 import 'package:advocate_sos/features/sos/sos_media_widgets.dart';
@@ -478,7 +479,27 @@ void main() {
       RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
       await settle(t);
       expect(find.text('Now at the station'), findsOneWidget);
+      // The label follows what is there now.
+      stamp = 4;
+      images = ['a', 'b', 'c'];
+      RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
+      await settle(t);
+      expect(find.text('TEXT + 3 PHOTOS + VIDEO'), findsOneWidget);
+      // Changed while offline: asked for again.
+      stamp = 5;
+      images = ['a', 'b'];
       text = 'At the gate';
+      RealtimeService.instance.handle('connect', const {});
+      await settle(t);
+      expect(find.text('At the gate'), findsOneWidget);
+      expect(find.bySemanticsLabel('Photo 2 of 2'), findsOneWidget);
+      // No longer mine to see: the card goes.
+      final ok = routes['GET /v1/sos/i1/message']!;
+      routes['GET /v1/sos/i1/message'] = (_) => err(404, 'NOT_FOUND');
+      await expectLater(SosService.instance.message('i1'), throwsA(isA<ApiException>()));
+      await settle(t);
+      expect(find.byType(SosMediaTiles), findsNothing);
+      routes['GET /v1/sos/i1/message'] = ok;
       await done(t);
 
       // A server that keeps it until then: the label only, and no error.
@@ -524,7 +545,7 @@ void main() {
       await done(t);
     });
 
-    testWidgets('chat: the SOS message is among the messages, for both sides', (t) async {
+    testWidgets('chat: the SOS message is pinned at the top, for both sides', (t) async {
       images = ['a'];
       video = 'v';
       still = 's';
@@ -537,7 +558,14 @@ void main() {
       expect(find.textContaining('Priya\'s SOS message'), findsOneWidget);
       expect(find.byType(SosMediaTiles), findsOneWidget);
       double y(String s) => t.getCenter(find.text(s)).dy;
-      expect(y('Before') < y('At the gate') && y('At the gate') < y('After'), isTrue);
+      expect(y('At the gate') < y('Before') && y('Before') < y('After'), isTrue);
+      // Folded to its title and back; the keyboard folds it too.
+      await t.tap(find.textContaining('SOS message'));
+      await settle(t);
+      expect(find.text('At the gate'), findsNothing);
+      await t.tap(find.textContaining('SOS message'));
+      await settle(t);
+      expect(find.text('At the gate'), findsOneWidget);
       await t.tap(find.bySemanticsLabel('Photo 1 of 1'));
       await settle(t);
       expect(find.byType(SosPhotoViewer), findsOneWidget);
@@ -552,7 +580,14 @@ void main() {
       expect(find.text('Inside now'), findsNothing);
       RealtimeService.instance.handle('sos:message', {'incidentId': 'i1', 'message': msg()});
       await settle(t);
-      expect(y('After') < y('Inside now'), isTrue);
+      expect(y('Inside now') < y('Before'), isTrue);
+      final ok = routes['GET /v1/sos/i1/message']!;
+      routes['GET /v1/sos/i1/message'] = (_) => err(404, 'NOT_FOUND');
+      await expectLater(SosService.instance.message('i1'), throwsA(isA<ApiException>()));
+      await settle(t);
+      expect(find.byType(SosMediaTiles), findsNothing);
+      expect(find.text('Before'), findsOneWidget);
+      routes['GET /v1/sos/i1/message'] = ok;
       await done(t);
 
       // The one who raised it, in a chat without messages yet.
@@ -561,6 +596,25 @@ void main() {
       await app(t, const ChatScreen(threadId: 'th', sosIncidentId: 'i1'));
       expect(find.textContaining('Your SOS message'), findsOneWidget);
       expect(find.byType(SosMediaTiles), findsOneWidget);
+      t.view.viewInsets = const FakeViewPadding(bottom: 600);
+      await settle(t);
+      expect(find.byType(SosMediaTiles), findsNothing);
+      t.view.viewInsets = FakeViewPadding.zero;
+      await done(t);
+    });
+
+    testWidgets('after the end: the report keeps the message, for who may see it', (t) async {
+      images = ['a'];
+      text = 'At the gate';
+      routes['GET /v1/sos/i1/report'] = (_) => json(200, {'summary': {'id': 'i1', 'code': 'SOS-1', 'status': 'resolved', 'category': 'A', 'raisedAt': iso(-600)}, 'timeline': [], 'responders': [], 'calls': []});
+      await app(t, const IncidentReportScreen(incidentId: 'i1'));
+      expect(find.text('At the gate'), findsOneWidget);
+      expect(find.byType(SosMediaTiles), findsOneWidget);
+      await done(t);
+      routes['GET /v1/sos/i1/message'] = (_) => err(404, 'NOT_FOUND');
+      await app(t, const IncidentReportScreen(incidentId: 'i1'));
+      expect(find.text('Raised'), findsOneWidget);
+      expect(find.byType(SosMediaTiles), findsNothing);
       await done(t);
     });
 
@@ -619,6 +673,17 @@ void main() {
     expect((m.video, m.images.length, m.text), (null, 4, 'New'));
     final i = await s.incident(id);
     expect((i.imageCount, i.hasVideo, i.messageType), (4, false, 'text'));
+    DemoBackend.instance.reset();
+  });
+
+  test('demo backend: alerted advocates read it until they decline', () async {
+    SosService.instance.apiOverride = ChatService.instance.apiOverride = FileService.instance.apiOverride = null;
+    DemoBackend.instance.reset();
+    final s = SosService.instance;
+    await s.incoming();
+    expect((await s.message('sos-near'))?.text, isNotNull);
+    await s.decline('sos-near');
+    await expectLater(s.message('sos-near'), throwsA(isA<ApiException>().having((e) => e.status, 'status', 404)));
     DemoBackend.instance.reset();
   });
 }

@@ -258,24 +258,38 @@ class _MessageSheetState extends State<_MessageSheet> {
 /// The message itself: text, a player for the voice note, its photos and
 /// video. Without those where the requester can edit it ([SosMediaEditor]).
 class SosMessageCard extends StatelessWidget {
-  const SosMessageCard({super.key, required this.incidentId, required this.message, required this.title, this.onEdit});
+  const SosMessageCard({super.key, required this.incidentId, required this.message, required this.title, this.onEdit, this.folded = false, this.onFold});
   final String incidentId;
   final SosMessage message;
   final String title;
 
   /// The requester can replace it.
   final VoidCallback? onEdit;
+
+  /// Only the title shows (pinned in the chat, to make room for it).
+  final bool folded;
+  final VoidCallback? onFold;
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: AppColors.oxbloodSoft, borderRadius: Radii.rMd),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onFold,
+            child: Row(children: [
             const Icon(LucideIcons.messageSquareText, size: 16, color: AppColors.oxblood),
             const SizedBox(width: 8),
             Expanded(child: Text([title, if (message.updatedAt != null) Fmt.ago(message.updatedAt!)].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.label.copyWith(color: AppColors.oxblood))),
             if (onEdit != null) TextLink('Replace', onTap: onEdit),
+            if (onFold != null) Icon(folded ? LucideIcons.chevronDown : LucideIcons.chevronUp, size: 18, color: AppColors.oxblood, semanticLabel: folded ? 'Show the message' : 'Fold the message'),
           ]),
+          ),
+          // Kept while folded, so a voice note plays on.
+          Visibility(
+            visible: !folded,
+            maintainState: true,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (message.text != null) ...[const SizedBox(height: 8), Text(message.text!, style: AppText.body.copyWith(color: AppColors.ink))],
           if (message.audio != null) ...[
             const SizedBox(height: 10),
@@ -283,6 +297,8 @@ class SosMessageCard extends StatelessWidget {
             SosAudioPlayer(key: ValueKey(message.updatedAt), incidentId: incidentId, audio: message.audio!),
           ],
           if (onEdit == null && message.hasMedia) ...[const SizedBox(height: 10), SosMediaTiles(incidentId: incidentId, message: message)],
+            ]),
+          ),
         ]),
       );
 }
