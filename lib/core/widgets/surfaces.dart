@@ -150,7 +150,9 @@ class GroupedList extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      items.add(children[i]);
+      // Rows bring their own side padding; a plain label and value don't.
+      final c = children[i];
+      items.add(c is KeyValue ? Padding(padding: EdgeInsets.symmetric(horizontal: inset), child: c) : c);
       if (i < children.length - 1) items.add(Padding(padding: EdgeInsets.only(left: inset), child: const Divider()));
     }
     return Container(

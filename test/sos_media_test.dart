@@ -491,8 +491,9 @@ void main() {
       video = 'v';
       final v = SosMessage.fromJson(msg())!.video!;
       await app(t, const Scaffold());
-      Future<void> real() async {
-        for (var i = 0; i < 12; i++) {
+      // Real files: as long as they take, also on a busy machine.
+      Future<void> real(bool Function() ok) async {
+        for (var i = 0; i < 300 && !ok(); i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
           await t.pump(const Duration(milliseconds: 50));
         }
@@ -504,10 +505,10 @@ void main() {
         return http.Response.bytes(List.filled(500, 1), 200);
       };
       navigatorKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => SosVideoScreen(incidentId: 'i1', video: v)));
-      await real();
+      await real(() => log.any((l) => l.$1 == 'GET /dl/v/0'));
       expect(find.textContaining('Downloading'), findsOneWidget);
       gate.complete();
-      await real();
+      await real(() => player.calls.contains('play'));
       final opened = player.opened.single;
       expect(opened, allOf(startsWith('file://'), endsWith('.mov')));
       expect(player.calls, contains('play'));
@@ -515,7 +516,7 @@ void main() {
       expect(f.existsSync(), isTrue);
       navigatorKey.currentState!.pop();
       await t.pump(const Duration(seconds: 1));
-      await real();
+      await real(() => !f.existsSync());
       expect(f.existsSync(), isFalse);
       await done(t);
     });
